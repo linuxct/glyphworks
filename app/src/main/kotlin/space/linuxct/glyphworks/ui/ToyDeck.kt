@@ -30,6 +30,7 @@ import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -49,6 +50,8 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,7 +82,6 @@ import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.ui.design.MATRIX_DISC_COLOR
 import space.linuxct.glyphworks.ui.design.drawMatrix
-import space.linuxct.glyphworks.ui.theme.LUCENT_SURFACE_ALPHA
 import space.linuxct.glyphworks.ui.theme.lucent
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -247,7 +249,18 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
         position = model.selectedIndex.toFloat()
         return true
     }
+
+    fun applyOrder(order: List<String>): Boolean {
+        if (!model.applyOrder(order)) return false
+        settle?.cancel()
+        releasedId = null
+        this.order = model.order
+        position = model.selectedIndex.toFloat()
+        return true
+    }
 }
+
+internal val LucentToyDeckHeight = 218.dp
 
 @Composable
 internal fun ToyDeck(
@@ -268,8 +281,25 @@ internal fun ToyDeck(
     val moveBefore = stringResource(R.string.toys_move_earlier)
     val moveAfter = stringResource(R.string.toys_move_later)
     val reportGesture by rememberUpdatedState(onGesture)
-    val cardShape = RoundedCornerShape(28.dp)
-    BoxWithConstraints(modifier.fillMaxWidth().height(218.dp).clipToBounds()) {
+    val lucent = MaterialTheme.lucent
+    val colors = MaterialTheme.colorScheme
+    val pageColor = colors.background.copy(alpha = 1f)
+    // Keep a little wallpaper color in the frost, without turning the overlapping
+    // cards into a single band of the dynamic palette's most saturated surface.
+    val faceColor = if (lucent) {
+        val neutral = if (pageColor.luminance() < 0.5f) Color(0xFF242424) else Color(0xFFF5F5F5)
+        lerp(neutral, colors.surfaceContainerHigh, 0.30f)
+    } else {
+        colors.surfaceContainerHigh
+    }
+    val surfaceColor = if (lucent) Color.Transparent else faceColor
+    val cardRadius = 28.dp
+    val cardShape = RoundedCornerShape(cardRadius)
+    val classicSideBlur = if (lucent) null else remember(density) {
+        val px = with(density) { 0.5.dp.toPx() }
+        BlurEffect(px, px, TileMode.Decal)
+    }
+    BoxWithConstraints(modifier.fillMaxWidth().height(if (lucent) LucentToyDeckHeight else 218.dp).clipToBounds()) {
         val cardWidth = (maxWidth * 0.39f).coerceIn(132.dp, 170.dp)
         val stride = with(density) { (cardWidth * 0.66f).toPx() }
         Box(
@@ -344,10 +374,7 @@ internal fun ToyDeck(
                         animationSpec = if (state.heldId != null) spring(stiffness = 550f) else spring(stiffness = 10000f),
                         label = "toyDeckSlot",
                     )
-                    val sideBlur = remember(density) {
-                        val px = with(density) { 0.5.dp.toPx() }
-                        BlurEffect(px, px, TileMode.Decal)
-                    }
+                    val visualSlot = { if (state.heldId != null) movingSlot else index - state.position }
                     var holdModifier: Modifier = Modifier
                     if (!request && (centered || held)) {
                         holdModifier = Modifier.pointerInput(id, state, stride, sign) {
@@ -375,7 +402,7 @@ internal fun ToyDeck(
                             .width(cardWidth).height(184.dp)
                             .zIndex(if (held || state.releasedId == id) 100f else 10f - abs(index - state.position))
                             .graphicsLayer {
-                                val slot = if (state.heldId != null) movingSlot else index - state.position
+                                val slot = visualSlot()
                                 val distance = abs(slot).coerceAtMost(3f)
                                 val offset = when {
                                     held -> state.heldOffset
@@ -388,13 +415,17 @@ internal fun ToyDeck(
                                 scaleX = scale
                                 scaleY = scale
                                 rotationZ = if (held) (state.heldOffset / stride) * 3f * sign else slot.coerceIn(-2f, 2f) * 3f * sign
-                                alpha = if (held) 1f else (1f - distance * 0.24f).coerceAtLeast(0.12f)
+                                if (!lucent) alpha = if (held) 1f else (1f - distance * 0.24f).coerceAtLeast(0.12f)
                             }
-                            // A drawn shadow avoids elevation-layer cutouts behind the
-                            // thumbnail on translucent cards, and fits within the deck gutter.
+                            // Draw the shadow outside the local face effect, within the deck gutter.
                             .dropShadow(cardShape, Shadow(
                                 radius = if (held) 5.dp else 3.dp,
-                                color = Color.Black.copy(alpha = if (held) 0.16f else if (centered) 0.10f else 0f),
+                                color = Color.Black.copy(alpha = when {
+                                    held -> 0.16f
+                                    lucent -> 0.09f
+                                    centered -> 0.10f
+                                    else -> 0f
+                                }),
                                 offset = DpOffset(0.dp, 2.dp),
                             ))
                             .then(holdModifier)
@@ -411,18 +442,19 @@ internal fun ToyDeck(
                                 )
                             },
                         shape = cardShape,
-                        color = if (MaterialTheme.lucent) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LUCENT_SURFACE_ALPHA)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
+                        color = surfaceColor,
+                        contentColor = if (lucent) colors.onSurface else contentColorFor(surfaceColor),
                         border = when {
-                            centered -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.72f))
-                            MaterialTheme.lucent -> null
-                            else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            lucent -> null // The Lucent rim follows visual position, not the selected ID.
+                            centered -> BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.72f))
+                            else -> BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f))
                         },
                     ) {
-                        Box(Modifier.fillMaxSize()) {
+                        val face = Modifier.fillMaxSize()
+                        Box(if (lucent) face.lucentToyDeckFace(
+                            faceColor, pageColor, colors.primary, cardRadius,
+                            visualSlot = { if (held) 0f else visualSlot() * sign },
+                        ) else face) {
                             Column(
                                 Modifier.fillMaxSize().padding(top = 26.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -432,12 +464,9 @@ internal fun ToyDeck(
                                     Canvas(Modifier.size(92.dp)
                                         .clip(CircleShape)
                                         .background(MATRIX_DISC_COLOR)
-                                        .graphicsLayer {
-                                            // Blur the LEDs inside a sharp circular disc. Decal
-                                            // samples transparent pixels beyond the layer instead
-                                            // of repeating its edge pixels into visible streaks.
-                                            renderEffect = if (!centered && abs(index - state.position) >= 0.85f) sideBlur else null
-                                        },
+                                        .then(if (lucent) Modifier else Modifier.graphicsLayer {
+                                            renderEffect = if (!centered && abs(index - state.position) >= 0.85f) classicSideBlur else null
+                                        }),
                                     ) {
                                         if (thumbnail != null) drawMatrix(center, size.minDimension / 2f, panelSize, thumbnail)
                                     }
@@ -453,9 +482,8 @@ internal fun ToyDeck(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            // Side cards can be focused by tap, but only the center exposes a toggle.
-                            // This keeps overlapping hit targets from enabling an unseen toy.
-                            if (!request && centered && state.heldId == null) {
+                            // Only Classic exposes the toggle, and only the center can change it.
+                            if (!lucent && !request && centered && state.heldId == null) {
                                 IconToggleButton(
                                     checked = enabled,
                                     onCheckedChange = { onToggle(id, it) },
@@ -465,7 +493,7 @@ internal fun ToyDeck(
                                         if (enabled) R.string.toys_disable else R.string.toys_enable, name,
                                     ))
                                 }
-                            } else if (!request) {
+                            } else if (!lucent && !request) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).padding(2.dp).size(48.dp),
                                     contentAlignment = Alignment.Center,

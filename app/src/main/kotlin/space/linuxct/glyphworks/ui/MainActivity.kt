@@ -60,6 +60,8 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -140,6 +142,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -187,6 +190,7 @@ import space.linuxct.glyphworks.ui.theme.backdropBlur
 import space.linuxct.glyphworks.ui.theme.recordBackdrop
 import space.linuxct.glyphworks.ui.theme.rememberBackdrop
 import space.linuxct.glyphworks.ui.theme.lucent
+import space.linuxct.glyphworks.ui.theme.lucentPillGlass
 import space.linuxct.glyphworks.ui.theme.navPill
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -257,10 +261,16 @@ private val NAV_PILL_GAP = 6.dp
 
 private val NAV_CHIP_SHAPE = RoundedCornerShape(percent = 50)
 
-private class NavOverlayPadding(
+private fun navPillBottomMargin(lucent: Boolean): Dp =
+    if (lucent) NAV_PILL_MARGIN_LUCENT else NAV_PILL_MARGIN
+
+internal class NavOverlayPadding(
     private val base: PaddingValues,
-    private val extraBottom: () -> Dp,
+    lucent: Boolean,
+    private val pillHeight: () -> Dp,
 ) : PaddingValues {
+    private val bottomMargin = navPillBottomMargin(lucent)
+
     override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
         base.calculateLeftPadding(layoutDirection)
 
@@ -269,7 +279,7 @@ private class NavOverlayPadding(
     override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
         base.calculateRightPadding(layoutDirection)
 
-    override fun calculateBottomPadding(): Dp = base.calculateBottomPadding() + extraBottom()
+    override fun calculateBottomPadding(): Dp = base.calculateBottomPadding() + bottomMargin + pillHeight()
 }
 
 private enum class Tab(
@@ -425,7 +435,7 @@ private fun MainScreen(startTab: Int = 0) {
             }
         }
     }
-    // Landing on a tab shows you where you are, so the label has to be readable.
+    // Restore the roomier bar when landing on a tab.
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { navExpanded = true }
     }
@@ -466,10 +476,8 @@ private fun MainScreen(startTab: Int = 0) {
                 )
             },
         ) { innerPadding ->
-            val pagePadding = remember(innerPadding) {
-                NavOverlayPadding(innerPadding) {
-                    pillHeight + if (lucent) NAV_PILL_MARGIN_LUCENT else NAV_PILL_MARGIN
-                }
+            val pagePadding = remember(innerPadding, lucent) {
+                NavOverlayPadding(innerPadding, lucent) { pillHeight }
             }
             HorizontalPager(
                 state = pagerState,
@@ -593,20 +601,20 @@ internal fun FloatingNavBar(
     // The spring undershoots past 0 and lerp extrapolates, so the bar would draw smaller than
     // its own collapsed size and then grow back into it. Clamp the geometry, keep the timing.
     val open = springing.coerceIn(0f, 1f)
-    // One gap on every side, so the selected circle is inset the same amount from the ends as
-    // it is from the top. The label is what makes the bar longer, not extra padding.
+    // Keep the end circles inset by the same amount as the top and bottom.
     val endGap = if (lucent) lerp(NAV_PAD_TIGHT, NAV_PAD_WIDE, open) else NAV_PILL_GAP
     val chipPad = if (lucent) lerp(NAV_CHIP_PAD_TIGHT, NAV_CHIP_PAD_WIDE, open) else NAV_CHIP_PAD
     val container = Modifier
         .onSizeChanged { onPillHeight(with(density) { it.height.toDp() }) }
         .clip(NAV_CHIP_SHAPE)
-    val frosted = if (lucent && backdrop != null) {
-        container.backdropBlur(backdrop, NAV_BLUR, backdropVersion).background(pill.container)
+    val frosted = if (lucent) {
+        val blur = if (backdrop == null) container else container.backdropBlur(backdrop, NAV_BLUR, backdropVersion)
+        blur.lucentPillGlass(pill.container, pill.border)
     } else {
         container
     }
     Box(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = if (lucent) NAV_PILL_MARGIN_LUCENT else NAV_PILL_MARGIN),
+        modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = navPillBottomMargin(lucent)),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -621,7 +629,9 @@ internal fun FloatingNavBar(
                 // page underneath cannot be scrolled until it finishes.
                 NoRipple {
                     Row(
-                        Modifier.padding(endGap),
+                        Modifier
+                            .padding(endGap)
+                            .then(if (lucent) Modifier.selectableGroup() else Modifier),
                         horizontalArrangement = Arrangement.spacedBy(if (lucent) 0.dp else 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -632,8 +642,6 @@ internal fun FloatingNavBar(
                                 selected = i == selected,
                                 position = position,
                                 pad = chipPad,
-                                // Collapsed shows icons only; the label belongs to the open bar.
-                                labelWidth = { open },
                                 badge = setupNeedsAttention && t == Tab.SETTINGS,
                             ) { onSelect(i) }
                         }
@@ -724,10 +732,10 @@ private fun NavChip(
     selected: Boolean,
     position: () -> Float,
     pad: Dp = NAV_CHIP_PAD,
-    labelWidth: () -> Float = { 1f },
     badge: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val lucent = MaterialTheme.lucent
     val pill = MaterialTheme.navPill
     val tint by animateColorAsState(
         targetValue = if (selected) pill.selectedContent else pill.content,
@@ -735,8 +743,7 @@ private fun NavChip(
         label = "navChipTint",
     )
     val fill = pill.selectedContainer
-    // Only the draw and layout lambdas below may call this. From the composable body it
-    // subscribes the chip to the pager offset and recomposes all four chips per frame.
+    // Read the pager offset only inside draw/layout so swiping does not recompose the chips.
     fun selectedness(): Float = (1f - abs(position() - index)).coerceIn(0f, 1f)
     Row(
         Modifier
@@ -748,13 +755,16 @@ private fun NavChip(
                     cornerRadius = CornerRadius(size.minDimension / 2f),
                 )
             }
-            .clickable(onClick = onClick)
+            .then(
+                if (lucent) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                else Modifier.clickable(onClick = onClick),
+            )
             .padding(pad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
             Icon(
-                if (MaterialTheme.lucent) tab.thinIcon else tab.icon,
+                if (lucent) tab.thinIcon else tab.icon,
                 contentDescription = stringResource(tab.caption),
                 tint = tint,
             )
@@ -766,27 +776,28 @@ private fun NavChip(
                 )
             }
         }
-        Box(
-            Modifier
-                .clearAndSetSemantics {}
-                .graphicsLayer { alpha = selectedness() * labelWidth() }
-                .clipToBounds()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val width = (placeable.width * selectedness() * labelWidth())
-                        .roundToInt()
-                        .coerceIn(0, placeable.width)
-                    layout(width, placeable.height) { placeable.place(0, 0) }
-                },
-        ) {
-            Text(
-                stringResource(tab.caption),
-                modifier = Modifier.padding(start = 8.dp),
-                style = MaterialTheme.typography.titleSmall,
-                color = tint,
-                maxLines = 1,
-                softWrap = false,
-            )
+        if (!lucent) {
+            Box(
+                Modifier
+                    .clearAndSetSemantics {}
+                    .graphicsLayer { alpha = selectedness() }
+                    .clipToBounds()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val width = (placeable.width * selectedness()).roundToInt()
+                            .coerceIn(0, placeable.width)
+                        layout(width, placeable.height) { placeable.place(0, 0) }
+                    },
+            ) {
+                Text(
+                    stringResource(tab.caption),
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = tint,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

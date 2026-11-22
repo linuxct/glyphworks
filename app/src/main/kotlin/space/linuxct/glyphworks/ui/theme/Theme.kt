@@ -125,6 +125,7 @@ data class NavPillColors(
     val fabContent: Color,
     val badgeContainer: Color,
     val badgeContent: Color,
+    val border: Color = Color.Transparent,
 )
 
 private val LightNavPill = NavPillColors(
@@ -217,7 +218,7 @@ fun GlyphWorksTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalLucent provides lucent,
         LocalNavPillColors provides
-            if (lucent) lucentNavPill(scheme, fallbackPill) else fallbackPill,
+            if (lucent) lucentNavPill(scheme, fallbackPill, dark) else fallbackPill,
         // `NoRipple` still nulls this out where it is provided further down.
         LocalRippleConfiguration provides if (lucent) {
             lucentRipple(

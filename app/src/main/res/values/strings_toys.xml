@@ -3,6 +3,12 @@
     <string name="toys_play">Play on Glyph</string>
     <string name="toys_active">Active on Glyph</string>
     <string name="toys_settings">Toy settings</string>
+    <string name="toys_rotation_active">Active</string>
+    <string name="toys_edit_order">Edit order</string>
+    <string name="toys_order_hint">Drag a handle to change the toy order.</string>
+    <string name="toys_order_handle">Reorder %1$s</string>
+    <string name="toys_order_position">%1$d. %2$s</string>
+    <string name="toys_order_save">Save order</string>
     <string name="toys_request_title">Request a toy</string>
     <string name="toys_request_description">Send your interactive toy designs to the developer.</string>
     <string name="toys_request_send">Send request</string>

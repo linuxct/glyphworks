@@ -71,6 +71,14 @@ internal class ToyDeckOrder(initial: List<String>, selectedId: String) {
     /** Move one adjacent slot for an accessibility action, only outside a drag. */
     fun moveSelected(direction: Int): Boolean = !reordering && moveAdjacent(direction)
 
+    /** Apply a completed list edit without changing which toy the user is browsing. */
+    fun applyOrder(order: List<String>): Boolean {
+        if (reordering || order == items || order.size != items.size || order.toSet() != items.toSet()) return false
+        items.clear()
+        items.addAll(order)
+        return true
+    }
+
     private fun moveAdjacent(direction: Int): Boolean {
         val step = when {
             direction > 0 -> 1

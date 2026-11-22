@@ -16,6 +16,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -322,19 +323,19 @@ internal fun lucentTypography(base: Typography): Typography = base.copy(
 /** Blur radius under the floating bar. Nothing frosts hard enough to lose all detail. */
 internal val NAV_BLUR = 28.dp
 
-// A thin scrim over the frost, not a solid bar: measured at roughly half alpha on their own.
-private const val NAV_SCRIM_ALPHA = 0.55f
+// Preserve the backdrop's broad shapes instead of painting a flat, contrasting capsule.
+private const val NAV_SCRIM_ALPHA = 0.48f
 
-internal fun lucentNavPill(scheme: ColorScheme, fallback: NavPillColors) = NavPillColors(
-    // Not `surface`: in light that is now the card white, which the selected chip would vanish into.
-    container = scheme.background.copy(alpha = NAV_SCRIM_ALPHA),
-    content = scheme.onSurface,
-    // The selected pill is opaque and a step brighter than the bar, in both themes.
-    selectedContainer = scheme.surfaceBright.copy(alpha = 1f),
-    selectedContent = scheme.onSurface,
-    // The + FAB keeps Nothing's red and blue in both looks.
-    fabContainer = fallback.fabContainer,
-    fabContent = fallback.fabContent,
-    badgeContainer = scheme.primary,
-    badgeContent = scheme.onPrimary,
-)
+internal fun lucentNavPill(scheme: ColorScheme, fallback: NavPillColors, dark: Boolean): NavPillColors {
+    val ink = scheme.onSurface
+    val tint = if (dark) scheme.surface else lerp(scheme.background, scheme.surface, 0.4f)
+    return fallback.copy(
+        container = tint.copy(alpha = NAV_SCRIM_ALPHA),
+        content = ink,
+        selectedContainer = scheme.surfaceBright.copy(alpha = if (dark) 0.76f else 0.87f),
+        selectedContent = ink,
+        badgeContainer = scheme.primary,
+        badgeContent = scheme.onPrimary,
+        border = ink.copy(alpha = if (dark) 0.10f else 0.075f),
+    )
+}

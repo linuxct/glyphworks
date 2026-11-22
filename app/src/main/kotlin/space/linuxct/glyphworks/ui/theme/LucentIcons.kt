@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Measured off Nothing OS 5: a 3 px stroke at 1.75 px/dp, so a hair under two.
-private const val THIN = 1.7f
+// Gallery's linework is around four physical pixels on the 440 dpi 4a Pro.
+private const val THIN = 1.35f
 
-private const val DOT = 2.4f
+private const val DOT = 2.15f
 
 private fun thin(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
     ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply(block).build()
