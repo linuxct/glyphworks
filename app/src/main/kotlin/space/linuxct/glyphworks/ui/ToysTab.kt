@@ -225,13 +225,6 @@ internal fun ToysTab(
                         onToggle = { toggle(deck.selectedId, it) },
                     )
                 }
-                item("lucent-order") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                        TextButton(onClick = { editingOrder = true }, enabled = deck.heldId == null) {
-                            Text(stringResource(R.string.toys_edit_order))
-                        }
-                    }
-                }
             }
             if (!lucent) item("caption") {
                 Column(
@@ -302,6 +295,15 @@ internal fun ToysTab(
             }
             item("deck") {
                 ToyDeck(deck, panelSize, thumbnails, ::toggle, ::persistOrder, onDeckGesture)
+            }
+            if (lucent) {
+                item("lucent-order") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                        TextButton(onClick = { editingOrder = true }, enabled = deck.heldId == null) {
+                            Text(stringResource(R.string.toys_edit_order))
+                        }
+                    }
+                }
             }
             if (!lucent) item("hint") {
                 Text(

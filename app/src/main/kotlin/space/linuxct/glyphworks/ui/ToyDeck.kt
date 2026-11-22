@@ -46,9 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -68,6 +66,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -117,7 +116,6 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
         if (heldId == null) {
             settle?.cancel()
             releasedId = null
-            // A new touch can interrupt settling: anchor to the visible card, not its target.
             swipeStartPosition = position
             model.select(position.roundToInt())
             selectedId = model.selectedId
@@ -136,7 +134,6 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
         settle?.cancel()
         releasedId = null
         val target = index.coerceIn(cards.indices)
-        // Select now for accessibility; position tracks it during a touch swipe instead.
         model.select(target)
         selectedId = model.selectedId
         settle = scope.launch {
@@ -166,8 +163,6 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
 
     fun dragHeld(delta: Float, stride: Float, scope: CoroutineScope, onStep: () -> Unit) {
         if (heldId == null || stride <= 0f) return
-        // A short drag moves exactly one slot. Return toward the center to rearm it;
-        // hysteresis prevents hand tremor around the threshold from moving extra slots.
         heldOffset = (heldOffset + delta).coerceIn(-stride * 1.7f, stride * 1.7f)
         val direction = when {
             abs(heldOffset) >= stride * 0.65f -> heldOffset.sign.toInt()
@@ -178,9 +173,6 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
             edge = direction
             if (direction != 0) moveHeld(direction, onStep)
         }
-
-        // Continuing through the deck needs a deliberate farther reach. Give the user
-        // time to release after the first swap, then advance slowly with one haptic per slot.
         val repeat = if (abs(heldOffset) >= stride * 1.25f) heldOffset.sign.toInt() else 0
         if (repeat == repeatDirection) return
         repeatDirection = repeat
@@ -262,6 +254,27 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
 
 internal val LucentToyDeckHeight = 218.dp
 
+/** A crisp, opaque face for the Lucent fan with a subtle position-based rim. */
+@Composable
+private fun LucentDeckFace(
+    faceColor: Color,
+    accent: Color,
+    cardRadius: Dp,
+    visualSlot: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    val focus = (1f - abs(visualSlot())).coerceAtLeast(0f)
+    Surface(
+        shape = RoundedCornerShape(cardRadius),
+        color = faceColor,
+        border = if (focus > 0f) BorderStroke(
+            2.dp,
+            accent.copy(alpha = 0.72f * focus),
+        ) else null,
+        content = content,
+    )
+}
+
 @Composable
 internal fun ToyDeck(
     state: ToyDeckState,
@@ -284,21 +297,15 @@ internal fun ToyDeck(
     val lucent = MaterialTheme.lucent
     val colors = MaterialTheme.colorScheme
     val pageColor = colors.background.copy(alpha = 1f)
-    // Keep a little wallpaper color in the frost, without turning the overlapping
-    // cards into a single band of the dynamic palette's most saturated surface.
+    // Opaque card surface; depth comes from one card overlapping another.
     val faceColor = if (lucent) {
         val neutral = if (pageColor.luminance() < 0.5f) Color(0xFF242424) else Color(0xFFF5F5F5)
         lerp(neutral, colors.surfaceContainerHigh, 0.30f)
     } else {
         colors.surfaceContainerHigh
     }
-    val surfaceColor = if (lucent) Color.Transparent else faceColor
     val cardRadius = 28.dp
     val cardShape = RoundedCornerShape(cardRadius)
-    val classicSideBlur = if (lucent) null else remember(density) {
-        val px = with(density) { 0.5.dp.toPx() }
-        BlurEffect(px, px, TileMode.Decal)
-    }
     BoxWithConstraints(modifier.fillMaxWidth().height(if (lucent) LucentToyDeckHeight else 218.dp).clipToBounds()) {
         val cardWidth = (maxWidth * 0.39f).coerceIn(132.dp, 170.dp)
         val stride = with(density) { (cardWidth * 0.66f).toPx() }
@@ -308,8 +315,6 @@ internal fun ToyDeck(
                 // slop. The enclosing tab pager must not compete for this same swipe.
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    // Grabbing a moving deck stops it immediately, before crossing touch
-                    // slop. The next flick is anchored to what the finger actually caught.
                     swiping = false
                     state.beginSwipe()
                     reportGesture(true)
@@ -335,8 +340,6 @@ internal fun ToyDeck(
                         velocity.reset(down.uptimeMillis, down.position.x)
                     },
                     onDragEnd = { up ->
-                        // Lift-off coordinates can jump as contact with the glass shrinks.
-                        // Use sustained drag motion before release, never the UP position.
                         state.finishSwipe(-velocity.atRelease(up.uptimeMillis) * sign / stride, scope)
                         swiping = false
                     },
@@ -442,44 +445,47 @@ internal fun ToyDeck(
                                 )
                             },
                         shape = cardShape,
-                        color = surfaceColor,
-                        contentColor = if (lucent) colors.onSurface else contentColorFor(surfaceColor),
+                        color = faceColor,
+                        contentColor = if (lucent) colors.onSurface else contentColorFor(faceColor),
                         border = when {
                             lucent -> null // The Lucent rim follows visual position, not the selected ID.
                             centered -> BorderStroke(1.5.dp, colors.primary.copy(alpha = 0.72f))
                             else -> BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f))
                         },
                     ) {
-                        val face = Modifier.fillMaxSize()
-                        Box(if (lucent) face.lucentToyDeckFace(
-                            faceColor, pageColor, colors.primary, cardRadius,
-                            visualSlot = { if (held) 0f else visualSlot() * sign },
-                        ) else face) {
-                            Column(
-                                Modifier.fillMaxSize().padding(top = 26.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                val thumbnail = thumbnails[id]
-                                Box(Modifier.weight(1f).width(92.dp), contentAlignment = Alignment.Center) {
-                                    Canvas(Modifier.size(92.dp)
-                                        .clip(CircleShape)
-                                        .background(MATRIX_DISC_COLOR)
-                                        .then(if (lucent) Modifier else Modifier.graphicsLayer {
-                                            renderEffect = if (!centered && abs(index - state.position) >= 0.85f) classicSideBlur else null
-                                        }),
-                                    ) {
-                                        if (thumbnail != null) drawMatrix(center, size.minDimension / 2f, panelSize, thumbnail)
-                                    }
+                        Box(Modifier.fillMaxSize()) {
+                            if (lucent) {
+                                LucentDeckFace(
+                                    faceColor, colors.primary, cardRadius,
+                                    visualSlot = { if (held) 0f else visualSlot() * sign },
+                                ) {
+                                    // Shift the visible side of the disc inward so the overlapping card
+                                    // doesn't cover the whole pattern. Mirrors for RTL via sign.
+                                    val discOffsetPx = if (!held) {
+                                        val slot = index - state.position
+                                        ((abs(slot) / 1.25f).coerceIn(0f, 1f) * stride * 0.24f * sign).toInt()
+                                    } else 0
+                                    val captionOffsetPx = if (!held) {
+                                        val slot = index - state.position
+                                        ((abs(slot) / 1.25f).coerceIn(0f, 1f) * stride * 0.24f * sign).toInt()
+                                    } else 0
+                                    CardContent(
+                                        thumbnails = thumbnails,
+                                        id = id,
+                                        panelSize = panelSize,
+                                        discOffsetPx = discOffsetPx,
+                                        captionOffsetPx = captionOffsetPx,
+                                        lucent = true,
+                                    )
                                 }
-                                Text(
-                                    name,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(24.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Normal,
-                                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            } else {
+                                CardContent(
+                                    thumbnails = thumbnails,
+                                    id = id,
+                                    panelSize = panelSize,
+                                    discOffsetPx = 0,
+                                    captionOffsetPx = 0,
+                                    lucent = false,
                                 )
                             }
                             // Only Classic exposes the toggle, and only the center can change it.
@@ -504,6 +510,53 @@ internal fun ToyDeck(
                 }
             } }
         }
+    }
+}
+
+/** Shared card content (disc + name) for both Lucent and Classic modes. */
+@Composable
+private fun CardContent(
+    thumbnails: Map<String, IntArray>,
+    id: String,
+    panelSize: Int,
+    discOffsetPx: Int,
+    captionOffsetPx: Int,
+    lucent: Boolean,
+) {
+    Column(
+        Modifier.fillMaxSize().padding(top = 26.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val thumbnail = thumbnails[id]
+        Box(
+            Modifier
+                .weight(1f)
+                .width(92.dp)
+                .graphicsLayer { translationX = discOffsetPx.toFloat() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(
+                Modifier.size(92.dp)
+                    .clip(CircleShape)
+                    .background(MATRIX_DISC_COLOR),
+            ) {
+                if (thumbnail != null) drawMatrix(center, size.minDimension / 2f, panelSize, thumbnail)
+            }
+        }
+        Text(
+            stringResource(if (id == ToyRequest.ID) R.string.toys_request_title else SCREEN_DISPLAY_NAMES.getValue(id)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .height(24.dp)
+                .graphicsLayer { translationX = captionOffsetPx.toFloat() },
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Normal,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 14.sp),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
