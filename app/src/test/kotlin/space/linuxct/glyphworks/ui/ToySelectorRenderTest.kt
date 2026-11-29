@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.HandlerThread
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,8 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -36,8 +40,12 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -46,6 +54,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -98,6 +107,153 @@ class ToySelectorRenderTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp-notnight-xxhdpi")
     fun shortViewportWithLargeText() = render(13, "short-large", fontScale = 1.6f)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun lucentFanHasShallowOverlapAndRigidCardsLtr() = checkDeckMotion(LayoutDirection.Ltr)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night-xxhdpi")
+    fun lucentFanHasShallowOverlapAndRigidCardsRtl() = checkDeckMotion(LayoutDirection.Rtl)
+
+    private fun checkDeckMotion(direction: LayoutDirection) {
+        val fixture = TestHarness(13)
+        fixture.prefs.putBoolean(PrefKeys.LUCENT_ENABLED, true)
+        val prefs = Core::class.java.getDeclaredField("prefs").apply { isAccessible = true }
+        prefs.set(null, fixture.prefs)
+        val state = ToyDeckState(listOf("clock", "battery", "dino"), "battery")
+        val rtl = direction == LayoutDirection.Rtl
+        // Asymmetric markers confirm that both side previews remain visible.
+        fun marker(firstColumn: Int) = IntArray(13 * 13).apply {
+            for (row in 5..7) for (column in firstColumn..firstColumn + 1) this[row * 13 + column] = 4095
+        }
+        val thumbnails = mapOf("clock" to marker(if (rtl) 4 else 7), "dino" to marker(if (rtl) 7 else 4))
+        var coloredBackdrop by mutableStateOf(false)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java)
+        activity.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+        try {
+            activity.setup()
+            activity.get().setContent {
+                RenderTheme(1f) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                if (coloredBackdrop) Color.Magenta else MaterialTheme.colorScheme.background,
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ToyDeck(state, 13, thumbnails, { _, _ -> }, {}, {})
+                        }
+                    }
+                }
+            }
+            val root = compose.onRoot()
+            val battery = compose.onNodeWithContentDescription("Battery")
+            val leftName = if (rtl) "Dino Run" else "Clock"
+            val rightName = if (rtl) "Clock" else "Dino Run"
+            fun topEdge(name: String): Offset {
+                val coordinates = compose.onNodeWithContentDescription(name).fetchSemanticsNode().layoutInfo.coordinates
+                return coordinates.localToRoot(Offset(coordinates.size.width.toFloat(), 0f)) -
+                    coordinates.localToRoot(Offset.Zero)
+            }
+            fun projectedWidth() = topEdge("Battery").getDistance()
+            val width = projectedWidth()
+            assertTrue("Left wing does not fan outward", topEdge(leftName).y < -1f)
+            assertTrue("Right wing does not fan outward", topEdge(rightName).y > 1f)
+            assertEquals("Wing tilt is not mirrored", -topEdge(leftName).y, topEdge(rightName).y, 1f)
+            fun assertBoundedOverlap(left: String, right: String) {
+                val leftBounds = compose.onNodeWithContentDescription(left).fetchSemanticsNode().boundsInRoot
+                val rightBounds = compose.onNodeWithContentDescription(right).fetchSemanticsNode().boundsInRoot
+                val overlap = leftBounds.right - rightBounds.left
+                assertTrue("Expected a tight stack with the preview exposed for $left and $right, got $overlap px",
+                    overlap > width * 0.18f && overlap < width * 0.32f)
+            }
+            val center = battery.fetchSemanticsNode().boundsInRoot.center
+            assertTrue("Side cards should sit behind and below the front card",
+                compose.onNodeWithContentDescription(leftName).fetchSemanticsNode().boundsInRoot.center.y >
+                    center.y + width * 0.075f)
+            val outerCard = compose.onNodeWithContentDescription("Request a toy").fetchSemanticsNode()
+            val outerCoordinates = outerCard.layoutInfo.coordinates
+            val outerBottom = outerCoordinates.localToRoot(Offset(
+                outerCoordinates.size.width * if (rtl) 0.75f else 0.25f,
+                outerCoordinates.size.height - 2f,
+            ))
+            assertTrue("The visible bottom edge of the outer card is clipped",
+                outerCard.boundsInRoot.bottom >= outerBottom.y - 1f)
+            val image = root.captureToImage().asAndroidBitmap()
+            fun litPixels(xRange: IntRange): Int {
+                var count = 0
+                for (y in (center.y - width * 0.23f).toInt()..(center.y + width * 0.12f).toInt()) {
+                    for (x in xRange) {
+                        val pixel = image.getPixel(x, y)
+                        if ((pixel shr 16 and 255) > 150 && (pixel shr 8 and 255) > 150 && (pixel and 255) > 150) count++
+                    }
+                }
+                return count
+            }
+            assertTrue("No lit thumbnail on the left wing",
+                litPixels(0..(center.x - width * 0.51f).toInt()) > 10)
+            assertTrue("No lit thumbnail on the right wing",
+                litPixels((center.x + width * 0.51f).toInt() until image.width) > 10)
+            assertBoundedOverlap(leftName, "Battery")
+            assertBoundedOverlap("Battery", rightName)
+            fun facePoint(name: String): Offset {
+                val coords = compose.onNodeWithContentDescription(name).fetchSemanticsNode().layoutInfo.coordinates
+                return coords.localToRoot(Offset(coords.size.width / 2f, coords.size.height * 0.11f))
+            }
+            val frontFace = facePoint("Battery")
+            val wingFace = facePoint(leftName)
+            fun Bitmap.facePixel(point: Offset) = getPixel(point.x.toInt(), point.y.toInt())
+            compose.runOnIdle { coloredBackdrop = true }
+            val overTint = root.captureToImage().asAndroidBitmap()
+            assertEquals("The front face should stay opaque", image.facePixel(frontFace), overTint.facePixel(frontFace))
+            assertTrue("The wing face should show through to its surroundings",
+                image.facePixel(wingFace) != overTint.facePixel(wingFace))
+            fun redChange(point: Offset) =
+                (overTint.facePixel(point) shr 16 and 255) - (image.facePixel(point) shr 16 and 255)
+            // Sample the farthest visible wing, where the defocus is strongest.
+            val outerX = outerCoordinates.size.width * if (rtl) 0.72f else 0.28f
+            fun outerFacePoint(heightFraction: Float) = outerCoordinates.localToRoot(
+                Offset(outerX, outerCoordinates.size.height * heightFraction),
+            )
+            val outerEdgePoint = outerFacePoint(0.009f)
+            val outerInterior = outerFacePoint(0.11f).copy(x = outerEdgePoint.x)
+            assertTrue("The glass must soften the card face, not only its preview",
+                redChange(outerEdgePoint) > redChange(outerInterior) + 6)
+            val screenEdge = outerInterior.copy(x = if (rtl) 0f else (image.width - 1).toFloat())
+            val edgePixel = overTint.facePixel(screenEdge)
+            assertTrue("The blurred card should remain visible up to the viewport edge",
+                (edgePixel shr 16 and 255) < 215)
+            compose.runOnIdle { coloredBackdrop = false }
+
+            val drag = width * 0.62f
+            root.performTouchInput {
+                down(center)
+                advanceEventTime(32)
+                moveBy(Offset(drag, 0f))
+            }
+            assertTrue("First drag did not move the fan",
+                battery.fetchSemanticsNode().boundsInRoot.center.x > center.x + width * 0.25f)
+            assertEquals(if (rtl) "dino" else "clock", compose.runOnIdle { state.selectedId })
+            assertEquals("Card changed width under the first drag", width, projectedWidth(), 1f)
+            assertBoundedOverlap(leftName, "Battery")
+            root.performTouchInput {
+                advanceEventTime(32)
+                moveBy(Offset(-2f * drag, 0f))
+            }
+            assertTrue("Reversing the drag did not move the fan",
+                battery.fetchSemanticsNode().boundsInRoot.center.x < center.x - width * 0.25f)
+            assertEquals(if (rtl) "clock" else "dino", compose.runOnIdle { state.selectedId })
+            assertEquals("Card changed width under the reverse drag", width, projectedWidth(), 1f)
+            assertBoundedOverlap("Battery", rightName)
+            root.performTouchInput { up() }
+            assertEquals("Card changed width on release", width, projectedWidth(), 1f)
+            assertBoundedOverlap("Battery", rightName)
+        } finally {
+            activity.close()
+            prefs.set(null, null)
+        }
+    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     private fun render(
@@ -160,7 +316,7 @@ class ToySelectorRenderTest {
             if (fontScale > 1f) compose.onNode(hasScrollAction()).performScrollToKey("deck")
             // Thumbnail work runs on Dispatchers.Default, outside Compose's test clock.
             // Wait for actual lit pixels inside the centered card's disc, not a fixed delay.
-            val selectedCard = compose.onNode(isSelected() and hasText(label))
+            val selectedCard = compose.onNode(isSelected() and hasContentDescription(label))
             compose.waitUntil(timeoutMillis = 10_000) {
                 val card = selectedCard.captureToImage().asAndroidBitmap()
                 var lit = 0
@@ -172,12 +328,21 @@ class ToySelectorRenderTest {
                 }
                 lit > 10
             }
+            val disc = selectedCard.captureToImage().asAndroidBitmap()
+            var backing = 0
+            for (y in (disc.height * 0.62f).toInt() until (disc.height * 0.68f).toInt()) {
+                for (x in (disc.width * 0.36f).toInt() until (disc.width * 0.64f).toInt()) {
+                    val pixel = disc.getPixel(x, y)
+                    if ((pixel shr 16 and 255) <= 24 && (pixel shr 8 and 255) <= 24 && (pixel and 255) <= 24) backing++
+                }
+            }
+            assertTrue("Matrix lost its black disc backing", backing > 10)
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             val output = File("build/reports/selector/$name.png")
             requireNotNull(output.parentFile).mkdirs()
             output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             val edit = compose.onNodeWithText("Edit order")
-            if (fontScale == 1f) edit.assertIsDisplayed()
+            edit.assertDoesNotExist()
             val nav = compose.onNodeWithContentDescription("Toys")
             assertTrue("Navigation covers the focused card",
                 selectedCard.fetchSemanticsNode().boundsInRoot.bottom <= nav.fetchSemanticsNode().boundsInRoot.top)
@@ -185,23 +350,81 @@ class ToySelectorRenderTest {
             if (focus == ToyRequest.ID) {
                 compose.onNodeWithText("Send request").assertIsDisplayed()
                 compose.onNodeWithContentDescription("Active").assertDoesNotExist()
+                compose.onNodeWithText("Play on Glyph").assertDoesNotExist()
+                compose.onNodeWithText("Toy settings").assertDoesNotExist()
+                selectedCard.performTouchInput { longClick() }
+                edit.assertDoesNotExist()
             }
             if (name == "battery") {
+                val deckY = selectedCard.fetchSemanticsNode().boundsInRoot.center.y
+                compose.onNodeWithContentDescription("Notifications").performClick()
+                val notifications = compose.onNode(isSelected() and hasContentDescription("Notifications"))
+                assertEquals("Changing toy controls moved the fan", deckY,
+                    notifications.fetchSemanticsNode().boundsInRoot.center.y, 1f)
+                compose.onNodeWithContentDescription("Battery").performClick()
                 compose.runOnIdle { fixture.prefs.putString(PrefKeys.CURRENT_SCREEN, "ambient") }
+                val play = compose.onNode(hasText("Play on Glyph") and hasClickAction())
+                val playBounds = play.fetchSemanticsNode().boundsInRoot
+                val screen = compose.onRoot().captureToImage().asAndroidBitmap()
+                val buttonFill = Color(screen.getPixel((playBounds.left + playBounds.width * 0.12f).toInt(), playBounds.center.y.toInt()))
+                val pageFill = Color(screen.getPixel(playBounds.left.toInt() / 2, playBounds.center.y.toInt()))
+                assertTrue("The light play button needs a distinct fill against the page",
+                    (pageFill.luminance() + 0.05f) / (buttonFill.luminance() + 0.05f) >= 3f)
                 val rotation = compose.onNodeWithContentDescription("Active")
                 rotation.assertIsOn().performClick().assertIsOff()
                 assertEquals("ambient", fixture.prefs.getString(PrefKeys.CURRENT_SCREEN, ""))
-                edit.performClick()
+                val page = compose.onRoot().fetchSemanticsNode().boundsInRoot
+                val orderDialog = compose.onNode(isDialog())
+                fun openOrderDialog() {
+                    val press = with(compose.density) { Offset(36.dp.toPx(), (-34).dp.toPx()) }
+                    val card = selectedCard.fetchSemanticsNode()
+                    val expected = card.positionOnScreen + card.boundsInRoot.center - card.boundsInRoot.topLeft + press
+                    selectedCard.performTouchInput { longClick(center + press) }
+                    edit.assertIsDisplayed()
+                    val menu = edit.fetchSemanticsNode()
+                    val menuCenter = menu.positionOnScreen + menu.boundsInRoot.center - menu.boundsInRoot.topLeft
+                    assertTrue("The Edit order menu did not follow the off-center long press: $expected vs $menuCenter",
+                        (expected - menuCenter).getDistance() <= with(compose.density) { 2.dp.toPx() })
+                    compose.onNodeWithText("Save order").assertDoesNotExist()
+                    edit.performClick()
+                }
+                openOrderDialog()
+                val dialogBounds = orderDialog.fetchSemanticsNode().boundsInRoot
+                assertTrue("The order dialog should use most of the screen width", dialogBounds.width > page.width * 0.85f)
+                assertTrue("The order dialog should use most of the screen height", dialogBounds.height > page.height * 0.60f)
                 val batteryHandle = compose.onNodeWithContentDescription("Reorder Battery")
                 val firstHandle = compose.onNodeWithContentDescription("Reorder Ambient (background)")
+                val handle = batteryHandle.fetchSemanticsNode().boundsInRoot
+                val labelBounds = compose.onNodeWithText("5. Battery").fetchSemanticsNode().boundsInRoot
+                val dialogImage = orderDialog.captureToImage().asAndroidBitmap()
+                var darkPixels = 0
+                var litPixels = 0
+                val sampleHeight = handle.height * 0.25f
+                for (y in (handle.center.y - dialogBounds.top - sampleHeight).toInt() until
+                    (handle.center.y - dialogBounds.top + sampleHeight).toInt()) {
+                    for (x in (handle.right - dialogBounds.left).toInt() until (labelBounds.left - dialogBounds.left).toInt()) {
+                        val pixel = dialogImage.getPixel(x, y)
+                        if ((pixel shr 16 and 255) < 30 && (pixel shr 8 and 255) < 30 && (pixel and 255) < 30) darkPixels++
+                        if ((pixel shr 16 and 255) > 235 && (pixel shr 8 and 255) > 235 && (pixel and 255) > 235) litPixels++
+                    }
+                }
+                assertTrue("Missing rendered Glyph preview between handle and name", darkPixels > 10 && litPixels > 10)
                 batteryHandle.performTouchInput { click() }
                 firstHandle.performTouchInput { click() }
                 compose.onNodeWithText("Save order").assertIsNotEnabled()
-                val distance = firstHandle.fetchSemanticsNode().boundsInRoot.center.y -
-                    batteryHandle.fetchSemanticsNode().boundsInRoot.center.y
-                batteryHandle.performTouchInput {
-                    swipe(center, center + Offset(0f, distance - height / 4f), durationMillis = 600)
+                fun dragBatteryToFirst() {
+                    val distance = firstHandle.fetchSemanticsNode().boundsInRoot.center.y -
+                        batteryHandle.fetchSemanticsNode().boundsInRoot.center.y
+                    batteryHandle.performTouchInput {
+                        swipe(center, center + Offset(0f, distance - height / 4f), durationMillis = 600)
+                    }
                 }
+                val originalOrder = fixture.prefs.getString(PrefKeys.SCREEN_ORDER, "")
+                dragBatteryToFirst()
+                compose.onNodeWithText("Cancel").performClick()
+                assertEquals(originalOrder, fixture.prefs.getString(PrefKeys.SCREEN_ORDER, ""))
+                openOrderDialog()
+                dragBatteryToFirst()
                 compose.onNodeWithText("Save order").performClick()
                 assertEquals("battery", fixture.prefs.getString(PrefKeys.SCREEN_ORDER, "").substringBefore(','))
                 selectedCard.assertIsDisplayed()

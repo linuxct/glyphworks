@@ -20,13 +20,10 @@ internal fun normalizeToyOrder(stored: String, known: List<String>): List<String
 
 /**
  * Selection follows a card ID while its position changes. [cards] includes a fixed trailing
- * request card; [order] contains only real toys suitable for persistence. Reordering is a transaction:
- * [order] exposes temporary moves, and [finishReorder] either keeps them or restores the
- * original order. The caller decides when to persist a completed change.
+ * request card; [order] contains only real toys suitable for persistence.
  */
 internal class ToyDeckOrder(initial: List<String>, selectedId: String) {
     private val items = initial.filter { it != ToyRequest.ID }.distinct().toMutableList()
-    private var beforeReorder: List<String>? = null
 
     /** Detached snapshot: retaining or mutating a returned list cannot change this model. */
     val order: List<String> get() = items.toList()
@@ -41,55 +38,16 @@ internal class ToyDeckOrder(initial: List<String>, selectedId: String) {
     /** Even an empty toy roster has the request card at index zero. */
     val selectedIndex: Int get() = if (selectedId == ToyRequest.ID) items.size else items.indexOf(selectedId)
 
-    val reordering: Boolean get() = beforeReorder != null
-
-    /** Ignore selection changes while holding a card so it remains the same toy on drop. */
     fun select(index: Int) {
-        if (reordering) return
         val target = index.coerceIn(0, items.size)
         selectedId = if (target == items.size) ToyRequest.ID else items[target]
     }
 
-    fun beginReorder(id: String): Boolean {
-        if (reordering || id != selectedId || id !in items) return false
-        beforeReorder = order
-        return true
-    }
-
-    fun moveHeld(direction: Int): Boolean = reordering && moveAdjacent(direction)
-
-    fun finishReorder(commit: Boolean): List<String> {
-        val original = beforeReorder ?: return order
-        if (!commit) {
-            items.clear()
-            items.addAll(original)
-        }
-        beforeReorder = null
-        return order
-    }
-
-    /** Move one adjacent slot for an accessibility action, only outside a drag. */
-    fun moveSelected(direction: Int): Boolean = !reordering && moveAdjacent(direction)
-
     /** Apply a completed list edit without changing which toy the user is browsing. */
     fun applyOrder(order: List<String>): Boolean {
-        if (reordering || order == items || order.size != items.size || order.toSet() != items.toSet()) return false
+        if (order == items || order.size != items.size || order.toSet() != items.toSet()) return false
         items.clear()
         items.addAll(order)
-        return true
-    }
-
-    private fun moveAdjacent(direction: Int): Boolean {
-        val step = when {
-            direction > 0 -> 1
-            direction < 0 -> -1
-            else -> return false
-        }
-        val from = items.indexOf(selectedId)
-        if (from < 0) return false
-        val to = from + step
-        if (to !in items.indices) return false
-        items.add(to, items.removeAt(from))
         return true
     }
 }

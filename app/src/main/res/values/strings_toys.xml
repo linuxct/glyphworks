@@ -21,8 +21,7 @@
     <string name="toys_move_earlier">Move earlier in the rotation</string>
     <string name="toys_move_later">Move later in the rotation</string>
     <string name="toys_keep_one">Keep at least one toy enabled.</string>
-    <string name="toys_deck_hint">Swipe to explore. Tap the check to enable.\nHold the center card and drag to reorder.</string>
-    <string name="toys_drag_hint">Drag left or right to move. Hold at either side to keep moving.</string>
+    <string name="toys_deck_hint">Swipe to explore. Tap the check to enable.\nPress and hold a toy card for Edit order.</string>
     <string name="toys_desc_ambient">Your essentials, always in view.</string>
     <string name="toys_desc_clock">Time at a glance. Digital or analog.</string>
     <string name="toys_desc_eyes">A playful pair of animated eyes.</string>

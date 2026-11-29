@@ -144,7 +144,7 @@ internal fun ToyStage(
     }
 }
 
-/** Zoom into the camera side, keeping the top outline visible rather than zooming around the disc. */
+/** Fit the phone vertically, keeping the display horizontally centered at every zoom level. */
 internal fun toyStageMatrix(viewport: Size, panelSize: Int): MatrixDisc {
     val matrix = if (panelSize == 25) {
         MatrixDisc(Offset(PHONE_THREE_MATRIX_X, PHONE_THREE_MATRIX_Y), PHONE_THREE_MATRIX_RADIUS)
@@ -152,13 +152,11 @@ internal fun toyStageMatrix(viewport: Size, panelSize: Int): MatrixDisc {
         DeviceBack.matrix
     }
     val top = viewport.height * 0.045f
-    // The leftmost 22% of the body sits offscreen, partially cropping the camera while
-    // bringing the enlarged matrix toward the center. Height limits still protect the
-    // top outline and bottom metadata in short windows.
+    // Fit above the metadata first; then position the entire sketch around its matrix.
     val phoneWidth = minOf(viewport.width * 1.10f, viewport.height * 0.78f / (matrix.center.y + matrix.radius))
-    val left = -phoneWidth * 0.22f
+    val centerX = viewport.width / 2f
     return MatrixDisc(
-        center = Offset(left + matrix.center.x * phoneWidth, top + matrix.center.y * phoneWidth),
+        center = Offset(centerX, top + matrix.center.y * phoneWidth),
         radius = matrix.radius * phoneWidth,
     )
 }

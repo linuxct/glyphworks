@@ -60,125 +60,32 @@ class ToyDeckOrderTest {
         val realOrder = listOf("weather", "clock", "ambient")
         assertEquals(realOrder, deck.order)
         assertEquals(realOrder + ToyRequest.ID, deck.cards)
-        assertEquals(realOrder, deck.finishReorder(commit = true))
-        assertEquals(realOrder, deck.finishReorder(commit = false))
         assertEquals(realOrder, normalizeToyOrder("${ToyRequest.ID},weather,clock,ambient", realOrder))
     }
 
     @Test
-    fun `request card can retain focus but cannot be dragged or moved by accessibility`() {
+    fun `request focus survives applying a new order`() {
         val deck = ToyDeckOrder(roster, ToyRequest.ID)
         assertEquals(ToyRequest.ID, deck.selectedId)
         assertEquals(roster.size, deck.selectedIndex)
-        assertFalse(deck.beginReorder(ToyRequest.ID))
-        assertFalse(deck.reordering)
-        assertFalse(deck.moveHeld(-1))
-        assertFalse(deck.moveSelected(-1))
-        assertFalse(deck.moveSelected(1))
-        assertEquals(roster, deck.order)
-        assertEquals(roster + ToyRequest.ID, deck.cards)
+        val edited = roster.reversed()
+        assertTrue(deck.applyOrder(edited))
+        assertEquals(edited, deck.order)
+        assertEquals(edited + ToyRequest.ID, deck.cards)
+        assertEquals(ToyRequest.ID, deck.selectedId)
         deck.select(0)
-        assertEquals("ambient", deck.selectedId)
+        assertEquals("weather", deck.selectedId)
     }
 
     @Test
-    fun `last real toy cannot move into or past the request slot`() {
+    fun `edited order must be an actual permutation of the toy roster`() {
         val deck = ToyDeckOrder(roster, "weather")
-        assertFalse(deck.moveSelected(1))
-        assertTrue(deck.beginReorder("weather"))
-        assertFalse(deck.moveHeld(1))
-        assertTrue(deck.moveHeld(-1))
-        assertEquals(listOf("ambient", "clock", "weather", "notifications", ToyRequest.ID), deck.cards)
-        assertTrue(deck.moveHeld(1))
-        assertFalse(deck.moveHeld(Int.MAX_VALUE))
-        assertEquals(roster, deck.finishReorder(commit = true))
-        assertEquals(roster + ToyRequest.ID, deck.cards)
-    }
-
-    @Test
-    fun `only the selected card can start a drag and another drag cannot replace it`() {
-        val deck = ToyDeckOrder(roster, "clock")
-        assertFalse(deck.beginReorder("weather"))
-        assertFalse(deck.beginReorder("missing"))
-        assertFalse(deck.reordering)
-        assertTrue(deck.beginReorder("clock"))
-        assertTrue(deck.reordering)
-        assertFalse(deck.beginReorder("clock"))
-        assertFalse(deck.beginReorder("weather"))
-    }
-
-    @Test
-    fun `held moves are single slots and preserve selected identity through commit`() {
-        val deck = ToyDeckOrder(roster, "clock")
-        assertTrue(deck.beginReorder("clock"))
-        assertTrue(deck.moveHeld(Int.MAX_VALUE))
-        assertEquals(listOf("ambient", "notifications", "clock", "weather"), deck.order)
-        assertEquals("clock", deck.selectedId)
-        assertEquals(2, deck.selectedIndex)
-        assertTrue(deck.moveHeld(1))
-        assertFalse(deck.moveHeld(1))
-        assertEquals(3, deck.selectedIndex)
-        val result = deck.finishReorder(commit = true)
-        assertEquals(listOf("ambient", "notifications", "weather", "clock"), result)
-        assertEquals(result, deck.order)
-        assertEquals(result + ToyRequest.ID, deck.cards)
-        assertEquals("clock", deck.selectedId)
-        assertFalse(deck.reordering)
-    }
-
-    @Test
-    fun `cancel restores the whole original order after several moves`() {
-        val deck = ToyDeckOrder(roster, "notifications")
-        assertTrue(deck.beginReorder("notifications"))
-        assertTrue(deck.moveHeld(-1))
-        assertTrue(deck.moveHeld(-1))
-        assertFalse(deck.moveHeld(-1))
-        assertTrue(deck.moveHeld(1))
-        assertEquals(roster, deck.finishReorder(commit = false))
-        assertEquals(roster + ToyRequest.ID, deck.cards)
-        assertEquals("notifications", deck.selectedId)
-        assertEquals(2, deck.selectedIndex)
-        assertFalse(deck.reordering)
-    }
-
-    @Test
-    fun `selection and accessibility actions cannot steal the held toy`() {
-        val deck = ToyDeckOrder(roster, "clock")
-        assertTrue(deck.beginReorder("clock"))
-        deck.select(roster.size)
-        assertEquals("clock", deck.selectedId)
-        assertFalse(deck.moveSelected(1))
-        assertTrue(deck.moveHeld(1))
-        deck.finishReorder(commit = false)
-        assertEquals("clock", deck.selectedId)
+        assertFalse(deck.applyOrder(roster))
+        assertFalse(deck.applyOrder(roster.dropLast(1)))
+        assertFalse(deck.applyOrder(roster + ToyRequest.ID))
+        assertFalse(deck.applyOrder(roster.dropLast(1) + "ambient"))
         assertEquals(roster, deck.order)
-    }
-
-    @Test
-    fun `accessibility moves outside drag follow the selected toy and reject boundary noops`() {
-        val deck = ToyDeckOrder(roster, "ambient")
-        assertFalse(deck.moveSelected(-1))
-        assertFalse(deck.moveSelected(0))
-        assertFalse(deck.moveHeld(1))
-        assertTrue(deck.moveSelected(1))
-        assertEquals(listOf("clock", "ambient", "notifications", "weather"), deck.order)
-        assertEquals("ambient", deck.selectedId)
-        assertEquals(1, deck.selectedIndex)
-        assertTrue(deck.moveSelected(Int.MIN_VALUE))
-        assertEquals(roster, deck.order)
-        assertFalse(deck.reordering)
-    }
-
-    @Test
-    fun `cancel uses the order at drag start and a repeated finish is harmless`() {
-        val deck = ToyDeckOrder(roster, "clock")
-        assertTrue(deck.moveSelected(1))
-        val baseline = deck.order
-        deck.beginReorder("clock")
-        deck.moveHeld(1)
-        assertEquals(baseline, deck.finishReorder(commit = false))
-        assertEquals(baseline, deck.finishReorder(commit = false))
-        assertEquals(baseline, deck.finishReorder(commit = true))
+        assertEquals("weather", deck.selectedId)
     }
 
     @Test
@@ -189,27 +96,24 @@ class ToyDeckOrderTest {
         val cardSnapshot = deck.cards
         input.clear()
         assertEquals(roster, deck.order)
-        deck.moveSelected(1)
+        val edited = roster.reversed().toMutableList()
+        assertTrue(deck.applyOrder(edited))
         assertEquals(roster, snapshot)
         assertEquals(roster + ToyRequest.ID, cardSnapshot)
-        val result = deck.finishReorder(commit = true)
-        deck.moveSelected(1)
-        assertEquals(listOf("ambient", "notifications", "clock", "weather"), result)
+        edited.clear()
+        assertEquals(roster.reversed(), deck.order)
     }
 
     @Test
-    fun `empty and single item decks safely reject moves`() {
+    fun `empty and single item decks keep the request slot`() {
         val empty = ToyDeckOrder(emptyList(), "removed")
         empty.select(7)
         assertEquals(ToyRequest.ID, empty.selectedId)
         assertEquals(0, empty.selectedIndex)
         assertEquals(listOf(ToyRequest.ID), empty.cards)
-        assertFalse(empty.beginReorder(ToyRequest.ID))
-        assertFalse(empty.moveSelected(1))
-        assertFalse(empty.moveSelected(-1))
         empty.select(Int.MIN_VALUE)
         assertEquals(ToyRequest.ID, empty.selectedId)
-        assertEquals(emptyList<String>(), empty.finishReorder(commit = false))
+        assertEquals(emptyList<String>(), empty.order)
 
         val requestOnly = ToyDeckOrder(listOf(ToyRequest.ID, ToyRequest.ID), "removed")
         assertEquals(emptyList<String>(), requestOnly.order)
@@ -217,14 +121,9 @@ class ToyDeckOrderTest {
         assertEquals(ToyRequest.ID, requestOnly.selectedId)
 
         val single = ToyDeckOrder(listOf("ambient"), "ambient")
-        assertTrue(single.beginReorder("ambient"))
-        assertFalse(single.moveHeld(1))
-        assertFalse(single.moveHeld(-1))
-        assertFalse(single.moveHeld(0))
-        assertEquals(listOf("ambient"), single.finishReorder(commit = true))
+        assertEquals(listOf("ambient"), single.order)
         single.select(1)
         assertEquals(ToyRequest.ID, single.selectedId)
-        assertFalse(single.beginReorder(ToyRequest.ID))
     }
 
     @Test

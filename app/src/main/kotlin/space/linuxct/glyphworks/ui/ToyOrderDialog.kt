@@ -6,10 +6,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
@@ -49,7 +52,13 @@ import space.linuxct.glyphworks.ui.theme.dialogSurface
 
 /** Drag by the handle. The real order changes only on confirmation. */
 @Composable
-internal fun ToyOrderDialog(order: List<String>, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
+internal fun ToyOrderDialog(
+    order: List<String>,
+    panelSize: Int,
+    thumbnails: Map<String, IntArray>,
+    onDismiss: () -> Unit,
+    onSave: (List<String>) -> Unit,
+) {
     var draft by rememberSaveable { mutableStateOf(ArrayList(order)) }
     val list = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
@@ -95,13 +104,15 @@ internal fun ToyOrderDialog(order: List<String>, onDismiss: () -> Unit, onSave: 
     }
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp).widthIn(max = 600.dp).fillMaxWidth(),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = dialogSurface(),
         title = { Text(stringResource(R.string.toys_edit_order)) },
         text = {
             DialogBackdropBlur()
             Column {
                 Text(stringResource(R.string.toys_order_hint), Modifier.padding(bottom = 8.dp))
-                LazyColumn(Modifier.heightIn(max = 360.dp), state = list) {
+                LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.9f), state = list) {
                     itemsIndexed(draft, key = { _, id -> id }) { index, id ->
                         val dragging = id == moving
                         val name = stringResource(SCREEN_DISPLAY_NAMES.getValue(id))
@@ -109,7 +120,7 @@ internal fun ToyOrderDialog(order: List<String>, onDismiss: () -> Unit, onSave: 
                         val earlier = stringResource(R.string.toys_move_earlier)
                         val later = stringResource(R.string.toys_move_later)
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                 .then(if (dragging) {
                                     Modifier.zIndex(1f).graphicsLayer {
                                         val slot = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
@@ -163,8 +174,9 @@ internal fun ToyOrderDialog(order: List<String>, onDismiss: () -> Unit, onSave: 
                                 }.padding(12.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            ToyThumbnail(thumbnails[id], panelSize, Modifier.size(36.dp))
                             Text(stringResource(R.string.toys_order_position, index + 1, name),
-                                Modifier.padding(end = 8.dp, top = 10.dp, bottom = 10.dp))
+                                Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp))
                         }
                     }
                 }

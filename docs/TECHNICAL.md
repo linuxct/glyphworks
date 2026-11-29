@@ -11,9 +11,9 @@ The toys have their own page — [TOYS.md](TOYS.md) — and so does the design f
 A Jetpack Compose app styled to feel native to Nothing OS, with four tabs behind a floating pill:
 
 - **Glyph Toys** — swipe the fan or tap a card to browse the full-size preview. **Play on Glyph**
-  selects the toy on the phone; browsing does not. Hold the centered card and drag to reorder.
-  In Lucent, the **Active** switch controls inclusion in the rotation, and **Edit order** lets
-  you drag toys by their handles. **Toy settings** opens that toy's options when available.
+  selects the toy on the phone; browsing does not. Press and hold a toy card to open **Edit order**,
+  then drag toys by their handles and save. In Lucent, **Active** controls inclusion in the rotation.
+  **Toy settings** opens that toy's options when available.
 - **Create** — one card for each of your designs, with the name, the author, the frame count, the
   sizes and the last edit. The ⋮ menu holds show on matrix, duplicate, delete, export and share. An
   import action sits at the top. The first visit offers the guided demo one time.
@@ -55,8 +55,9 @@ mode, and a black page with `#191C20` cards in dark mode. The **NType82-Regular*
 not in the repository. The app loads it at run time from `/system/fonts`, so the title matches the
 system, and no proprietary file enters the repository.
 
-Lucent keeps the Nothing-style phone preview and sharpens each fan card as it approaches the
-center. Its icon-only navigation blurs the page directly beneath the pill, with a translucent
+Lucent keeps the Nothing-style phone preview. Its toy cards keep their size while swiping.
+Nearby toy cards stay readable, with stronger blur toward the screen edges.
+The icon-only navigation blurs the page directly beneath the pill, with a translucent
 Lucent tint and a soft edge highlight that remains visible over a plain background.
 
 ### Quick Settings tile

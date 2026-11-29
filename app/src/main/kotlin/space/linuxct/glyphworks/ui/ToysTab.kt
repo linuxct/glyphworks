@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -44,19 +44,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -75,6 +80,8 @@ import space.linuxct.glyphworks.ui.theme.GlyphSwitch
 import space.linuxct.glyphworks.ui.theme.lucent
 
 private val INTERACTIVE_PREVIEWS = ScreenRegistry.create().filter { it.interactive }.map { it.id }.toSet()
+private val LucentToySectionGap = 24.dp
+private val LucentDeckSectionPadding = (LucentToySectionGap - LucentToyDeckTopInset).coerceAtLeast(0.dp)
 
 @Composable
 internal fun ToysTab(
@@ -100,8 +107,11 @@ internal fun ToysTab(
             textMeasurer.measure("Ag", style = descriptionStyle).size.height.toDp() + 2.dp
     } else 0.dp
     val actionStyle = MaterialTheme.typography.labelLarge
-    val playLabels = listOf(stringResource(R.string.toys_play), stringResource(R.string.toys_active)) +
-        if (lucent) emptyList() else listOf(stringResource(R.string.toys_request_send))
+    val playLabels = listOf(
+        stringResource(R.string.toys_play),
+        stringResource(R.string.toys_active),
+        stringResource(R.string.toys_request_send),
+    )
     // All primary labels occupy the same action slot.
     val playLabelWidth = with(density) {
         playLabels.maxOf { label ->
@@ -121,7 +131,6 @@ internal fun ToysTab(
     }
     val requestSelected = deck.selectedId == ToyRequest.ID
     LaunchedEffect(deck.selectedId) { savedFocus = deck.selectedId }
-    // A canceled gesture (including leaving the screen mid-drag) is never persisted.
     DisposableEffect(deck) { onDispose { deck.stop(); onDeckGesture(false) } }
     LaunchedEffect(visible) { if (!visible) { deck.stop(); onDeckGesture(false) } }
 
@@ -181,8 +190,7 @@ internal fun ToysTab(
         }
     }
     val reviewIdle = Modifier.reviewPromptWhenIdle(
-        available = visible && resumed && dialogId == null && !editingOrder && !listState.isScrollInProgress &&
-            deck.heldId == null && deck.releasedId == null,
+        available = visible && resumed && dialogId == null && !editingOrder && !listState.isScrollInProgress,
         activityKey = deck.position,
     )
     BoxWithConstraints(Modifier.fillMaxSize().then(reviewIdle)) {
@@ -190,8 +198,9 @@ internal fun ToysTab(
         val stageHeight = if (lucent) {
             // Give the fan and its controls room first. Compact windows can scroll without
             // cutting down the artwork or shrinking text beyond these normal-size bounds.
-            // Two 48 dp rows (actions and order), plus spacing above and below the identity.
-            val stageBudget = available - LucentToyDeckHeight - identityHeight - 134.dp
+            // Reserve the actions and section spacing, including the gap above the fan.
+            val controlsBudget = 76.dp + LucentToySectionGap + LucentDeckSectionPadding
+            val stageBudget = available - LucentToyDeckHeight - identityHeight - controlsBudget
             minOf(available * 0.43f, stageBudget).coerceIn(168.dp, 310.dp)
         } else (available * 0.43f).coerceIn(190.dp, 310.dp)
         LazyColumn(
@@ -216,7 +225,6 @@ internal fun ToysTab(
                         id = deck.selectedId,
                         active = currentToy == deck.selectedId && enabled,
                         inRotation = enabled,
-                        held = deck.heldId != null,
                         playLabelWidth = playLabelWidth,
                         onPlay = {
                             if (requestSelected) openToyRequest(context) else selectToy(deck.selectedId)
@@ -266,7 +274,7 @@ internal fun ToysTab(
                         onClick = {
                             if (requestSelected) openToyRequest(context) else selectToy(deck.selectedId)
                         },
-                        enabled = (requestSelected || enabled) && deck.heldId == null,
+                        enabled = requestSelected || enabled,
                     ) {
                         Icon(
                             when {
@@ -286,7 +294,7 @@ internal fun ToysTab(
                     }
                     TextButton(
                         onClick = { dialogId = deck.selectedId },
-                        enabled = deck.selectedId in CONFIGURABLE && deck.heldId == null,
+                        enabled = deck.selectedId in CONFIGURABLE,
                     ) {
                         Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp))
                         Text(stringResource(R.string.toys_settings), Modifier.padding(start = 8.dp))
@@ -294,22 +302,15 @@ internal fun ToysTab(
                 }
             }
             item("deck") {
-                ToyDeck(deck, panelSize, thumbnails, ::toggle, ::persistOrder, onDeckGesture)
-            }
-            if (lucent) {
-                item("lucent-order") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                        TextButton(onClick = { editingOrder = true }, enabled = deck.heldId == null) {
-                            Text(stringResource(R.string.toys_edit_order))
-                        }
-                    }
-                }
+                ToyDeck(
+                    deck, panelSize, thumbnails, ::toggle, { editingOrder = true }, onDeckGesture,
+                    modifier = if (lucent) Modifier.padding(top = LucentDeckSectionPadding) else Modifier,
+                )
             }
             if (!lucent) item("hint") {
                 Text(
                     stringResource(when {
                         requestSelected -> R.string.toys_request_hint
-                        deck.heldId != null -> R.string.toys_drag_hint
                         else -> R.string.toys_deck_hint
                     }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 36.dp, vertical = 14.dp),
@@ -323,8 +324,8 @@ internal fun ToysTab(
     dialogId?.let { id ->
         ScreenSettingsDialog(id) { dialogId = null; revision++ }
     }
-    if (lucent && editingOrder) {
-        ToyOrderDialog(deck.order, onDismiss = { editingOrder = false }) { order ->
+    if (editingOrder) {
+        ToyOrderDialog(deck.order, panelSize, thumbnails, onDismiss = { editingOrder = false }) { order ->
             if (deck.applyOrder(order)) persistOrder(deck.order)
         }
     }
@@ -335,35 +336,65 @@ private fun LucentToyControls(
     id: String,
     active: Boolean,
     inRotation: Boolean,
-    held: Boolean,
     playLabelWidth: Dp,
     onPlay: () -> Unit,
     onSettings: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
     val request = id == ToyRequest.ID
+    val hasSettings = id in CONFIGURABLE
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    val identities = remember(resources, configuration) {
+        SCREEN_DISPLAY_NAMES.map { (toy, name) ->
+            Triple(resources.getString(name), resources.getString(toyDescription(toy)), toy in CONFIGURABLE)
+        } + Triple(resources.getString(R.string.toys_request_title), resources.getString(R.string.toys_request_description), false)
+    }
+    val textMeasurer = rememberTextMeasurer()
+    val titleStyle = MaterialTheme.typography.headlineSmall
+    val descriptionStyle = MaterialTheme.typography.bodyMedium
+    val density = LocalDensity.current
+    val measureIdentityHeight = remember(identities, textMeasurer, titleStyle, descriptionStyle, density) {
+        // Cache the tallest identity at the measured width. Changing focus must not
+        // remeasure the roster or move the fan under the finger.
+        var lastWidth = -1
+        var lastNarrowWidth = -1
+        var height = 0
+        val measure: (Int, Int) -> Int = { width, narrowWidth ->
+            if (width != lastWidth || narrowWidth != lastNarrowWidth) {
+                lastWidth = width
+                lastNarrowWidth = narrowWidth
+                height = identities.maxOf { (name, description, hasSettings) ->
+                    val limits = Constraints(maxWidth = if (hasSettings) narrowWidth else width)
+                    textMeasurer.measure(name, titleStyle, constraints = limits).size.height +
+                        textMeasurer.measure(description, descriptionStyle, constraints = limits).size.height
+                } + with(density) { 2.dp.roundToPx() }
+            }
+            height
+        }
+        measure
+    }
     Column(
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(LucentToySectionGap),
     ) {
-        // An intrinsic row keeps the Settings action at the end; on a narrow or large-text
-        // screen it moves to its own line instead of squeezing the toy identity.
+        // Reserve the same space for every toy, whether or not it has Settings.
         Layout(
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         stringResource(if (request) R.string.toys_request_title else SCREEN_DISPLAY_NAMES.getValue(id)),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = titleStyle,
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         stringResource(toyDescription(id)),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = descriptionStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (id in CONFIGURABLE) {
-                    TextButton(onClick = onSettings, enabled = !held) {
+                ActionSlot(hasSettings) {
+                    TextButton(onClick = onSettings, enabled = hasSettings) {
                         Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp))
                         Text(stringResource(R.string.toys_settings), Modifier.padding(start = 6.dp))
                     }
@@ -373,70 +404,112 @@ private fun LucentToyControls(
         ) { measurables, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val width = constraints.maxWidth
-            val settings = measurables.getOrNull(1)?.measure(loose)
+            val settings = measurables[1].measure(loose)
             val gap = 8.dp.roundToPx()
-            val beside = settings != null && width - settings.width - gap >= width * 0.56f
-            val identity = measurables[0].measure(loose.copy(
-                maxWidth = if (beside) width - requireNotNull(settings).width - gap else width,
-            ))
-            val height = if (beside) maxOf(identity.height, requireNotNull(settings).height)
-                else identity.height + (settings?.height ?: 0)
+            val beside = width - settings.width - gap >= width * 0.56f
+            val narrowWidth = if (beside) width - settings.width - gap else width
+            val identity = measurables[0].measure(loose.copy(maxWidth = if (hasSettings) narrowWidth else width))
+            val identityHeight = maxOf(measureIdentityHeight(width, narrowWidth), identity.height)
+            val height = if (beside) maxOf(identityHeight, settings.height) else identityHeight + settings.height
             layout(width, height) {
                 identity.placeRelative(0, 0)
-                settings?.placeRelative(width - settings.width, if (beside) 0 else identity.height)
+                if (hasSettings) settings.placeRelative(width - settings.width, if (beside) 0 else identityHeight)
             }
         }
-        FlowRow(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (active) {
-                Row(
-                    Modifier.heightIn(min = 48.dp).widthIn(min = playLabelWidth + 74.dp).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
-                    Text(stringResource(R.string.toys_active), style = MaterialTheme.typography.labelLarge)
+        val playWidth = playLabelWidth + 74.dp
+        Layout(
+            modifier = Modifier.fillMaxWidth(),
+            content = {
+                ActionSlot(active && !request) {
+                    Row(
+                        Modifier.widthIn(min = playWidth).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
+                        Text(stringResource(R.string.toys_active), style = MaterialTheme.typography.labelLarge)
+                    }
                 }
-            } else {
-                FilledTonalButton(
-                    onClick = onPlay,
-                    enabled = (request || inRotation) && !held,
-                    modifier = if (request) Modifier else Modifier.widthIn(min = playLabelWidth + 74.dp),
-                ) {
-                    Icon(if (request) Icons.Outlined.Email else Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
-                    Text(stringResource(if (request) R.string.toys_request_send else R.string.toys_play),
-                        Modifier.padding(start = 8.dp))
+                ActionSlot(!active && !request) {
+                    val colors = MaterialTheme.colorScheme
+                    FilledTonalButton(
+                        onClick = onPlay, enabled = !active && !request && inRotation,
+                        modifier = Modifier.widthIn(min = playWidth),
+                        colors = if (colors.background.luminance() > 0.5f) {
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                            )
+                        } else ButtonDefaults.filledTonalButtonColors(),
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
+                        Text(stringResource(R.string.toys_play), Modifier.padding(start = 8.dp))
+                    }
                 }
-            }
-            if (!request) {
-                val label = stringResource(R.string.toys_rotation_active)
-                Row(
-                    modifier = Modifier.toggleable(
+                ActionSlot(request) {
+                    FilledTonalButton(onClick = onPlay, enabled = request, modifier = Modifier.widthIn(min = playWidth)) {
+                        Icon(Icons.Outlined.Email, null, Modifier.size(18.dp))
+                        Text(stringResource(R.string.toys_request_send), Modifier.padding(start = 8.dp))
+                    }
+                }
+                ActionSlot(!request) {
+                    val label = stringResource(R.string.toys_rotation_active)
+                    val interaction = if (request) Modifier else Modifier.toggleable(
                         value = inRotation,
-                        enabled = !held,
                         role = Role.Switch,
                         interactionSource = null,
                         indication = null,
                         onValueChange = onToggle,
-                    ).semantics { contentDescription = label },
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(label, Modifier.weight(1f, fill = false).clearAndSetSemantics {},
-                        style = MaterialTheme.typography.labelLarge)
-                    GlyphSwitch(
-                        checked = inRotation,
-                        onCheckedChange = null,
-                        enabled = !held,
-                    )
+                    ).semantics { contentDescription = label }
+                    Row(
+                        modifier = interaction,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, Modifier.weight(1f, fill = false).clearAndSetSemantics {},
+                            style = MaterialTheme.typography.labelLarge)
+                        GlyphSwitch(checked = inRotation, onCheckedChange = null)
+                    }
+                }
+            },
+        ) { measurables, constraints ->
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val activeMark = measurables[0].measure(loose)
+            val play = measurables[1].measure(loose)
+            val send = measurables[2].measure(loose)
+            val rotation = measurables[3].measure(loose)
+            val primary = when {
+                request -> send
+                active -> activeMark
+                else -> play
+            }
+            val primaryWidth = maxOf(activeMark.width, play.width, send.width)
+            val primaryHeight = maxOf(48.dp.roundToPx(), activeMark.height, play.height, send.height)
+            val width = constraints.maxWidth
+            val gap = 24.dp.roundToPx()
+            val groupWidth = primaryWidth + gap + rotation.width
+            val beside = groupWidth <= width
+            val rowGap = 2.dp.roundToPx()
+            val height = if (beside) maxOf(primaryHeight, rotation.height) else primaryHeight + rowGap + rotation.height
+            layout(width, height) {
+                val primaryX = if (beside && !request) (width - groupWidth + primaryWidth - primary.width) / 2
+                else (width - primary.width) / 2
+                val primaryY = ((if (beside) height else primaryHeight) - primary.height) / 2
+                primary.placeRelative(primaryX, primaryY)
+                if (!request) {
+                    val x = if (beside) (width - groupWidth) / 2 + primaryWidth + gap else (width - rotation.width) / 2
+                    val y = if (beside) (height - rotation.height) / 2 else primaryHeight + rowGap
+                    rotation.placeRelative(x, y)
                 }
             }
         }
     }
+}
+
+/** Inactive actions still determine the row size, but are neither placed nor exposed. */
+@Composable
+private fun ActionSlot(visible: Boolean, content: @Composable () -> Unit) {
+    Box(if (visible) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }) { content() }
 }
 
 private fun openToyRequest(context: Context) {
