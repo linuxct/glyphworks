@@ -4,7 +4,7 @@
 
     <!-- Accessibility service -->
     <string name="accessibility_service_label">GlyphWorks</string>
-    <string name="accessibility_service_description">Enables GlyphWorks to detect presses of the Essential Key so you can control Glyph Toys: press once for a toy action, including changing the Ambient background, twice to switch to the next toy, three times to return to the first toy. The service observes hardware key events and consumes recognised Essential Key presses; it also watches Essential Space window events to dismiss it when the system still reacts to a captured press. It cannot retrieve screen content. Local Android diagnostic logs include key codes and toy actions; accessibility data is never transmitted.</string>
+    <string name="accessibility_service_description">Lets GlyphWorks recognise Essential Key presses to control Glyph Toys and dismiss Essential Space or Recorder if one opens after a captured press. If you separately enable detection in AI App or Ambient settings, GlyphWorks also receives window events from other apps and checks their package names, plus the window class for Gemini in the shared Google app, to show when a supported AI app is open. It cannot retrieve screen content. That app-open signal is not logged, stored on disk, or sent anywhere. Local Android diagnostics log key events and toy actions.</string>
 
     <!-- Glyph toy registration -->
     <string name="toy_name">GlyphWorks</string>
@@ -12,10 +12,10 @@
 
     <!-- Disclosure -->
     <string name="disclosure_title">Accessibility permission needed</string>
-    <string name="disclosure_body">GlyphWorks uses Android’s AccessibilityService API to detect presses of your phone’s Essential Key, including on the lock screen and Always-On Display.\n\nWhat the service accesses:\n• Hardware key events, used to recognise Essential Key presses\n• Window-opened events from Essential Space and Essential Recorder only\n\nWhat it does with them:\n• Single press: the current toy’s action, including changing the Ambient background\n• Double press: switch to the next toy, or open the picker in Menu mode\n• Triple press: return to the first toy in your list\n• It consumes Essential Key presses so Essential Space does not open over your toy; if Essential Space opens anyway, it closes it once, straight after\n\nYour data:\n• The service cannot retrieve your screen content\n• Press counts are held in memory to choose toy actions. Local Android diagnostic logs include key codes, click counts and service events\n• Accessibility information is never transmitted or used for advertising, analytics or profiling\n• Optional Weather uses separate location access and sends approximate coordinates to Open-Meteo, which also receives your IP address. Notification counting uses separate notification access and keeps its metadata on the phone\n\nYou can decline. The Essential Key then keeps its stock behaviour and the rest of the app works normally.\n\nTap “Continue to Settings” to enable “GlyphWorks” under Downloaded apps.</string>
+    <string name="disclosure_body">GlyphWorks uses Android’s AccessibilityService API to detect presses of your phone’s Essential Key, including on the lock screen and Always-On Display.\n\nWhat the service accesses:\n• Hardware key events, used to recognise Essential Key presses\n• By default, window events from Essential Space and Essential Recorder only\n• If you separately enable detection in AI App or Ambient settings, the service receives window events from other apps too. It checks their package names and, for the shared Google app, the window class to recognise Gemini. It shows a supported app’s icon while it is open, not whether AI is doing anything. The current match stays in memory and is not logged, stored on disk, or sent anywhere\n\nWhat the key does:\n• Single press: the current toy’s action, including changing the Ambient background\n• Double press: switch to the next toy, or open the picker in Menu mode\n• Triple press: return to the first toy in your list\n• GlyphWorks consumes recognised presses and dismisses Essential Space or Recorder if one opens anyway in response\n\nYour data:\n• The service cannot retrieve your screen content\n• Press counts are held in memory to choose toy actions. Local Android diagnostic logs include key codes, click counts and key-service events\n• Accessibility information is never transmitted or used for advertising, analytics or profiling\n• Optional Weather uses separate location access and sends approximate coordinates to Open-Meteo, which also receives your IP address. Notification counting uses separate notification access and keeps its metadata on the phone\n\nYou can decline. The Essential Key keeps its stock behaviour and GlyphWorks cannot detect open AI apps; the other toys still work.\n\nTap “Continue to Settings” to enable “GlyphWorks” under Downloaded apps.</string>
     <!-- Shown in place of nothing when the user taps the decline button in
          onboarding: declining has to be visibly acknowledged, and reversible. -->
-    <string name="disclosure_declined_note">Not enabled. The Essential Key keeps its stock behaviour and every other part of GlyphWorks still works. You can turn this on here, or later from Settings → Initial setup.</string>
+    <string name="disclosure_declined_note">Not enabled. The Essential Key keeps its stock behaviour and GlyphWorks cannot detect open AI apps. The other toys still work. You can turn this on here, or later from Settings → Initial setup.</string>
     <string name="disclosure_accept">Continue to Settings</string>
     <string name="disclosure_decline">Not now</string>
 
@@ -257,6 +257,12 @@
     <string name="screen_timer">Timer</string>
     <string name="screen_compass">Compass</string>
     <string name="screen_level">Level</string>
+    <string name="screen_fluid">Fluid Simulation</string>
+    <string name="screen_ai_app">AI App</string>
+    <string name="pref_fluid_material">Material</string>
+    <string name="pref_fluid_sand">Sand</string>
+    <string name="pref_fluid_water">Water</string>
+    <string name="pref_fluid_goo">Goo</string>
     <string name="screen_visualizer">Music Visualizer</string>
     <string name="screen_custom">Custom Design</string>
 
@@ -272,6 +278,9 @@
     <string name="pref_ambient_night">Show background at night (23:00–06:00)</string>
     <string name="pref_ambient_shake">Only show background for 30 s after a shake</string>
     <string name="pref_ambient_charging">Charging indicator</string>
+    <string name="pref_ambient_ai_app">AI app open on Glyph</string>
+    <string name="pref_ai_app_toy">Detect open AI apps</string>
+    <string name="pref_ambient_ai_app_disclosure">Off by default. If you turn this on, the GlyphWorks accessibility service receives window events from all apps to detect when you enter or leave ChatGPT, Claude, or Gemini. It checks package names and, only for the shared Google app, the window class to distinguish supported Gemini windows from Google Search. It shows the app’s icon, not whether AI is responding. GlyphWorks cannot read window contents and does not log, save, or send app-open data.\n\nRequires the GlyphWorks accessibility service and Capture Essential Key to be enabled. Phone (3) users without the service enabled will not see these icons.</string>
     <string name="pref_ambient_shared_settings">Individual toy settings also apply in Ambient. The charging display and Battery gauge background use your Battery settings. Configure Notifications, Weather, Clock (themed), and Visualizer through their own settings.</string>
     <string name="pref_ambient_battery_settings">Battery settings</string>
     <string name="pref_visualizer_theme">Visualizer theme</string>

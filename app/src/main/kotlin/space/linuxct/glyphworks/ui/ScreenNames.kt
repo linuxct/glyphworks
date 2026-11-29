@@ -24,8 +24,16 @@ internal val SCREEN_DISPLAY_NAMES = mapOf(
     "timer" to R.string.screen_timer,
     "compass" to R.string.screen_compass,
     "level" to R.string.screen_level,
+    "fluid" to R.string.screen_fluid,
+    "ai_app" to R.string.screen_ai_app,
     "visualizer" to R.string.screen_visualizer,
     "custom" to R.string.screen_custom,
+    "cellular" to R.string.screen_cellular,
+    "wifi" to R.string.screen_wifi,
+    "ringer" to R.string.screen_ringer,
+    "airplane" to R.string.screen_airplane,
+    "flashlight" to R.string.screen_flashlight,
+    "hotspot" to R.string.screen_hotspot,
 )
 
 internal fun screenDisplayName(context: Context, id: String): String =

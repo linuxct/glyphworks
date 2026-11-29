@@ -24,7 +24,10 @@ import space.linuxct.glyphworks.core.TimerSignalPort
 import space.linuxct.glyphworks.core.TiltPort
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.NotificationPort
+import space.linuxct.glyphworks.core.PhoneStatusPort
+import space.linuxct.glyphworks.core.PhoneStatusSnapshot
 import space.linuxct.glyphworks.core.WeatherPort
+import space.linuxct.glyphworks.core.ambient.AmbientAiAppState
 import space.linuxct.glyphworks.core.weather.WeatherSnapshot
 import space.linuxct.glyphworks.core.weather.WeatherStatus
 
@@ -262,10 +265,14 @@ class TestHarness(
     val design = FakeDesignPort()
     val notifications = FakeNotifications()
     val weather = FakeWeather()
+    val ambientAiApp = AmbientAiAppState()
+    var phoneStatus = PhoneStatusSnapshot()
 
     val ports = Ports(
         clock, random, battery, speed, spectrum, azimuth, shake, tilt, incline, light,
         connectivity, location, timer, design, notifications, weather,
+        ambientAiApp,
+        PhoneStatusPort { phoneStatus },
     )
 
     val frames = mutableListOf<IntArray>()

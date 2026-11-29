@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.screens
 
 import space.linuxct.glyphworks.core.GlyphScreen
+import space.linuxct.glyphworks.core.PhoneStatusKind
 import space.linuxct.glyphworks.screens.ambient.AmbientScreen
 
 /**
@@ -31,7 +32,15 @@ object ScreenRegistry {
         TimerScreen(),
         CompassScreen(),
         LevelScreen(),
+        FluidScreen(),
+        AiAppScreen(),
         VisualizerScreen(),
         CustomScreen(),
+        PhoneStatusScreen(PhoneStatusKind.CELLULAR),
+        PhoneStatusScreen(PhoneStatusKind.WIFI),
+        PhoneStatusScreen(PhoneStatusKind.RINGER),
+        PhoneStatusScreen(PhoneStatusKind.AIRPLANE),
+        PhoneStatusScreen(PhoneStatusKind.FLASHLIGHT),
+        PhoneStatusScreen(PhoneStatusKind.HOTSPOT),
     )
 }

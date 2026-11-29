@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="screen_cellular">Cellular</string>
+    <string name="screen_wifi">Wi-Fi</string>
+    <string name="screen_ringer">Ringer</string>
+    <string name="screen_airplane">Airplane mode</string>
+    <string name="screen_flashlight">Flashlight</string>
+    <string name="screen_hotspot">Hotspot</string>
+
+    <string name="toys_desc_cellular">Mobile data, network type, and signal strength.</string>
+    <string name="toys_desc_wifi">Wi-Fi connection and signal strength.</string>
+    <string name="toys_desc_ringer">Sound, vibrate, or silent at a glance.</string>
+    <string name="toys_desc_airplane">A plane takes flight when airplane mode is on.</string>
+    <string name="toys_desc_flashlight">See whether the flashlight is on.</string>
+    <string name="toys_desc_hotspot">See when your phone is sharing its connection.</string>
+
+    <string name="ambient_phone_status_title">Phone status indicators</string>
+    <string name="ambient_phone_status_intro">Show these icons over the Ambient background. Music and charging take priority.</string>
+    <string name="ambient_phone_status_off">Off</string>
+    <string name="ambient_phone_status_changes">On changes</string>
+    <string name="ambient_phone_status_while_on">While enabled</string>
+    <string name="ambient_phone_status_both">On changes and while enabled</string>
+</resources>

@@ -22,8 +22,16 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Timer | ✅ | Press to start. The matrix is an hourglass with no hourglass in it: grains fall and the sand rises until every LED is lit, then it chimes. Survives toy switches and process death. |
 | Compass | – | A sensor-fused needle with a cardinal ring. |
 | Level | – | A bubble that centres in a target ring when the phone is flat and rolls toward the low edge when it isn't. The ring lights up within a few degrees of level. |
+| Fluid Simulation | – | Tilt the phone to pour sand, water, or goo around the matrix. Pick a material in Toy settings. |
 | Music Visualizer | – | An FFT spectrum with log-spaced bands, three themes, an adjustable response speed, and a noise floor while audio plays. |
+| AI App | – | Shows an animated icon while ChatGPT, Claude, or Gemini is open; otherwise the matrix is blank. Turn on **Detect open AI apps** in Toy settings. |
 | Custom Design | ✅ | Plays a design you drew in the Create tab. Its cog picks which one; a press plays, pauses or replays it depending on the design's key mode. |
+| Cellular | – | Scrolls the mobile network generation or `OFF` into five signal bars. Phone permission enables more complete network information. |
+| Wi-Fi | – | Wi-Fi arcs indicate signal strength; a slash means disconnected. |
+| Ringer | – | Shows sound, vibrate, or silent. |
+| Airplane mode | – | The plane flies up and holds when enabled, then flies off the top when disabled. |
+| Flashlight | – | A flashlight icon with rays when the torch is on. |
+| Hotspot | – | A dot when off. Rings spread outward when enabled and retract when disabled. |
 
 Swipe through the card stack in Glyph Toys to preview each toy with sample data. Use **Active** (Lucent) or the check on the centered card (Classic) to include it in your rotation; keep at least one toy enabled. To reorder, press and hold a toy card, choose **Edit order**, then drag the handles beside the previews and tap **Save order**. The first card is your home toy. **Play on Glyph** and **Toy settings** sit above the cards. Browsing previews does not change the active toy.
 
@@ -38,6 +46,21 @@ A press advances the selected background even if music or charging currently cov
 cycling pauses while an overlay, night setting, or shake setting hides the background. It gives the
 background a fresh 15 seconds when it returns, and a manual press also restarts that interval.
 Music has priority over charging. Phone (3)'s Glyph Button uses the same background action.
+
+Enable **AI app open on Glyph** in Ambient settings to show a Glyph icon while ChatGPT, Claude,
+or Gemini is in the foreground. Recognized full-screen Gemini windows hosted by the Google app
+also count; Google Search, floating Assistant windows, and browser chatbots don't. Detection
+depends on the window events Android provides. This is off by default, requires the GlyphWorks
+accessibility service, and doesn't read screen contents or tell whether a model is responding.
+Gemini and Claude pulse in place. ChatGPT keeps its shape while a highlight sweeps around it.
+Music and charging take priority; the normal background resumes when you leave the AI app.
+The standalone **AI App** toy uses the same detection and icons, with a separate opt-in.
+
+**Phone status indicators** in Ambient settings can show ringer, airplane mode, flashlight, and
+hotspot changes. Airplane mode, flashlight, and hotspot can also stay on the matrix while enabled.
+They are off by default. Music and charging take priority, then status changes, then persistent
+icons (flashlight, hotspot, airplane mode), then AI App and the normal background. Cellular and
+Wi-Fi are only available as standalone toys. A `?` means the system hasn't made the status available.
 
 Configure appearance in each individual toy's settings: Ambient shares the Notifications style,
 Weather units, clock preferences, and visualizer settings. Its charging indicator and Battery gauge

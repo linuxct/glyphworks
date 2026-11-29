@@ -619,6 +619,14 @@ private fun toyDescription(id: String): Int = when (id) {
     "timer" -> R.string.toys_desc_timer
     "compass" -> R.string.toys_desc_compass
     "level" -> R.string.toys_desc_level
+    "fluid" -> R.string.toys_desc_fluid
+    "ai_app" -> R.string.toys_desc_ai_app
     "visualizer" -> R.string.toys_desc_visualizer
+    "cellular" -> R.string.toys_desc_cellular
+    "wifi" -> R.string.toys_desc_wifi
+    "ringer" -> R.string.toys_desc_ringer
+    "airplane" -> R.string.toys_desc_airplane
+    "flashlight" -> R.string.toys_desc_flashlight
+    "hotspot" -> R.string.toys_desc_hotspot
     else -> R.string.toys_desc_custom
 }

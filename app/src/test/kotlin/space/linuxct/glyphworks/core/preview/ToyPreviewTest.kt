@@ -4,6 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import space.linuxct.glyphworks.FakePrefs
 import space.linuxct.glyphworks.core.NotificationPrefs
+import space.linuxct.glyphworks.core.PhoneStatusKind
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.WeatherPrefs
@@ -14,10 +15,39 @@ import space.linuxct.glyphworks.core.weather.WeatherStatus
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.PanelMask
 import space.linuxct.glyphworks.screens.*
+import space.linuxct.glyphworks.screens.ambient.PhoneStatusOverlayMode
+import space.linuxct.glyphworks.screens.ambient.overlayPreferenceKey
 
 class ToyPreviewTest {
     private fun masked(frame: IntArray, size: Int) = IntArray(frame.size) { index ->
         if (PanelMask.contains(index % size, index / size, size)) frame[index] else 0
+    }
+
+    @Test fun `Ambient demonstrates selected backgrounds even when live status indicators are enabled`() {
+        for (size in listOf(13, 25)) {
+            val backgroundPrefs = FakePrefs().apply {
+                putString(PrefKeys.AMBIENT_BACKGROUNDS, "text_clock,analog_clock")
+            }
+            val prefs = FakePrefs().apply {
+                putString(PrefKeys.AMBIENT_BACKGROUNDS, "text_clock,analog_clock")
+                putInt(PhoneStatusKind.FLASHLIGHT.overlayPreferenceKey(), PhoneStatusOverlayMode.WHILE_ON.ordinal)
+                putInt(PhoneStatusKind.RINGER.overlayPreferenceKey(), PhoneStatusOverlayMode.CHANGES.ordinal)
+            }
+            ToyPreview(size, backgroundPrefs).use { background ->
+                ToyPreview(size, prefs).use { preview ->
+                    background.select("ambient")
+                    preview.select("ambient")
+                    val first = preview.frame
+                    assertArrayEquals(background.frame, first)
+                    repeat(20) {
+                        background.advance(700)
+                        preview.advance(700)
+                        assertArrayEquals(background.frame, preview.frame)
+                    }
+                    assertFalse(first.contentEquals(preview.frame))
+                }
+            }
+        }
     }
 
     @Test fun `every registered toy has a deterministic valid preview on both panels`() {

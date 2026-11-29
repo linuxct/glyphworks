@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.core.preview
 
 import space.linuxct.glyphworks.core.*
+import space.linuxct.glyphworks.core.ambient.AmbientAiAppState
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.KeyMode
 import space.linuxct.glyphworks.core.weather.WeatherCondition
@@ -8,6 +9,7 @@ import space.linuxct.glyphworks.core.weather.WeatherSnapshot
 import space.linuxct.glyphworks.core.weather.WeatherStatus
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.PanelMask
+import space.linuxct.glyphworks.screens.AI_APP_TOY_ID
 import space.linuxct.glyphworks.screens.BottleScreen
 import space.linuxct.glyphworks.screens.CoinScreen
 import space.linuxct.glyphworks.screens.DiceScreen
@@ -62,6 +64,10 @@ class ToyPreview(
             // Use demo key presses at a readable pace, without changing the user's cycle setting.
             localPrefs.putBoolean(PrefKeys.AMBIENT_AUTO_CYCLE, false)
         }
+        if (id == AI_APP_TOY_ID) {
+            localPrefs.putBoolean(PrefKeys.AI_APP_TOY_ENABLED, true)
+            localPrefs.putBoolean(PrefKeys.MASTER_TOGGLE, true)
+        }
         if (id == "counter") localPrefs.putInt(PrefKeys.COUNTER, 7)
         if (id == "timer") {
             val duration = localPrefs.getInt(PrefKeys.TIMER_DURATION, PrefKeys.TIMER_DURATION_DEF).coerceAtLeast(5)
@@ -82,6 +88,13 @@ class ToyPreview(
         when (id) {
             "ambient" -> queue.repeat(AMBIENT_CYCLE_MS, AMBIENT_CYCLE_MS) { screen.onEvent(Events.CHANGE) }
             "dice", "coin" -> queue.repeat(500, 3_000) { screen.onEvent(Events.CHANGE) }
+            AI_APP_TOY_ID -> {
+                var demoApp = 0
+                queue.repeat(2_400, 2_400) {
+                    demoApp = (demoApp + 1) % AI_APP_DEMO_PACKAGES.size
+                    ports.ambientAiApp?.onWindow(AI_APP_DEMO_PACKAGES[demoApp])
+                }
+            }
             "bottle" -> queue.repeat(500, BottleScreen.SPIN_MS + 3_500) { screen.onEvent(Events.CHANGE) }
             "counter" -> queue.repeat(1_000, 1_000) { screen.onEvent(Events.CHANGE) }
             "breathing" -> screen.onEvent(Events.CHANGE)
@@ -163,12 +176,34 @@ class ToyPreview(
                 override fun snapshot() = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY)
                 override fun setActive(active: Boolean) = Unit
             },
+            ambientAiApp = if (id == AI_APP_TOY_ID) {
+                AmbientAiAppState().apply { onWindow(AI_APP_DEMO_PACKAGES.first()) }
+            } else null,
+            // Ambient demonstrates its selected backgrounds. Status toys have their own demos.
+            phoneStatus = if (PhoneStatusKind.entries.any { it.id == id }) PhoneStatusPort {
+                val elapsed = clock.elapsed
+                PhoneStatusSnapshot(
+                    cellular = if (id == PhoneStatusKind.CELLULAR.id) CellularStatus(true, "5G", 4) else null,
+                    wifi = if (id == PhoneStatusKind.WIFI.id) WifiStatus(true, 5) else null,
+                    ringer = when (clock.elapsed / 3_000 % 3) {
+                        0L -> RingerStatus.SOUND
+                        1L -> RingerStatus.VIBRATE
+                        else -> RingerStatus.SILENT
+                    },
+                    airplane = elapsed / 4_000 % 2 == 0L,
+                    flashlight = (elapsed + 1_000) / 4_000 % 2 == 0L,
+                    hotspot = (elapsed + 2_000) / 4_000 % 2 == 0L,
+                )
+            } else NoPhoneStatusPort,
         )
     }
 
     companion object {
         const val AMBIENT_CYCLE_MS = 4_000L
         private val NOTIFICATION_COUNTS = intArrayOf(7, 3, 10, 0)
+        private val AI_APP_DEMO_PACKAGES = listOf(
+            "com.openai.chatgpt", "com.anthropic.claude", "com.google.android.apps.bard",
+        )
 
         /** Stable card poses use the real artwork without sampling an arbitrary interaction frame. */
         fun thumbnail(id: String, size: Int, prefs: Prefs, design: Design? = null): IntArray {

@@ -40,6 +40,8 @@
     <string name="toys_desc_timer">Set the time. Watch it count down.</string>
     <string name="toys_desc_compass">Find north. Get your bearings.</string>
     <string name="toys_desc_level">Check the angle. Find your level.</string>
+    <string name="toys_desc_fluid">Tilt your phone to pour sand, water, or goo.</string>
+    <string name="toys_desc_ai_app">Shows ChatGPT, Claude, or Gemini while open. Enable detection in Toy settings.</string>
     <string name="toys_desc_visualizer">See your sound.</string>
     <string name="toys_desc_custom">Your design. Your display.</string>
 </resources>

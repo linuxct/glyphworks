@@ -1,7 +1,7 @@
 # Privacy Policy — GlyphWorks for Nothing
 
-Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`), version 3.3.0, as distributed
-on Google Play and GitHub. Last updated: 2026-09-11.
+Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`), version 3.5.0, as distributed
+on Google Play and GitHub. Last updated: 2026-11-29.
 
 GlyphWorks is an independent, noncommercial, open-source app under AGPL-3.0. It has no advertising,
 analytics, crash-report uploads, or GlyphWorks accounts. The optional Weather toy uses the network
@@ -79,7 +79,7 @@ The accessibility service receives hardware key events so it can recognise Essen
 including while locked or on AOD. It consumes recognised presses to control toys. Its
 `canRetrieveWindowContent` setting is false, so it cannot retrieve your screen contents.
 
-It also receives window-state events scoped to Essential Space and Essential Recorder
+By default, it also receives window-state events scoped to Essential Space and Essential Recorder
 (`com.nothing.ntessentialspace`, `com.nothing.ntessentialrecorder`). If one opens within three seconds
 of a captured press, the service closes it once using Back when unlocked or Home when locked.
 This is disabled when key capture is off. The service is declared `isAccessibilityTool="false"`.
@@ -88,6 +88,34 @@ Press counts are held in memory to choose toy actions. Local Android diagnostic 
 hardware key codes, click counts, toy actions, and service events; they are not uploaded by
 GlyphWorks. The service does not use accessibility information for advertising or profiling, or
 send it with weather requests. You can disable it in Android's Accessibility settings.
+
+### Optional AI app icons
+
+The standalone **AI App** toy and the **AI app open on Glyph** overlay in Ambient have separate
+opt-ins, both off by default. When either is on and **Capture Essential Key** is enabled, the
+GlyphWorks accessibility service receives window-state events from all apps so it can
+detect both entering and leaving a supported app. While the phone is unlocked, the feature checks
+the event's package name. Only for the shared Google app does it also check the reported window
+class, to distinguish a known Gemini window from Google Search. It keeps just the current match
+in memory, with no log, disk storage, history, or transmission. The service still cannot retrieve
+window contents, including prompts and responses.
+
+It indicates a reported open app window, not model activity. It recognises ChatGPT, Claude,
+and Gemini windows reported under its dedicated Android package or known fullscreen Gemini
+classes in the shared Google app. It does not recognise browser chatbots, ordinary Google Search,
+or floating Gemini overlays in the shared Google app. Detection depends on the window metadata
+Android reports, and system windows can clear the icon until the app is reported again. The match
+also clears when the phone locks, the feature or key capture is switched off, or the service
+disconnects. Without the enabled GlyphWorks service, including on Phone (3), no app detection
+is available.
+
+## Phone status toys
+
+The phone status toys use the available cellular and Wi-Fi signal, ringer mode, airplane mode,
+flashlight, and hotspot state to draw icons. Cellular can use optional Android Phone permission
+for the mobile network type; it does not read phone numbers, call logs, or contacts. GlyphWorks
+does not read Wi-Fi names or addresses for these toys. Status stays on-device, with no history or
+transmission. Ambient status indicators are off by default.
 
 ## Designs, settings and alarms
 
@@ -108,7 +136,7 @@ Timer data stays on the device.
 | Permission or access | Why |
 |---|---|
 | `com.nothing.ketchum.permission.ENABLE` | Draw on the Glyph Matrix through Nothing's SDK. |
-| Accessibility service (`BIND_ACCESSIBILITY_SERVICE`) | Recognise Essential Key presses and dismiss the related Essential pop-up. Cannot retrieve screen content. |
+| Accessibility service (`BIND_ACCESSIBILITY_SERVICE`) | Recognise Essential Key presses, dismiss the related Essential pop-up, and optionally show a supported open app in Ambient using window-event package names and known Gemini window classes. Cannot retrieve screen content. |
 | Notification access (`BIND_NOTIFICATION_LISTENER_SERVICE`) | Count outstanding dismissible notifications locally. Optional. |
 | `RECORD_AUDIO` | On-device output-mix analysis for the visualizer. Optional. |
 | `MODIFY_AUDIO_SETTINGS` | Required by Android to analyse the output mix; no audio settings are changed. |

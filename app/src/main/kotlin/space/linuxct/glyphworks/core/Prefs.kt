@@ -45,7 +45,7 @@ object PrefKeys {
     // resolve, so the toy keeps its place for when it returns.
     const val SCREEN_ORDER_DEF =
         "ambient,clock,eyes,speed,battery,notifications,weather,solar,moon,dice,coin,dino,bottle,rps,counter,breathing," +
-            "timer,compass,level,visualizer,custom"
+            "timer,compass,level,visualizer,custom,fluid,ai_app,cellular,wifi,ringer,airplane,flashlight,hotspot"
 
     fun screenEnabled(id: String) = "screen_enabled_$id"
 
@@ -65,6 +65,9 @@ object PrefKeys {
 
     const val SELECTED_DICE = "diceType"
     const val SELECTED_DICE_DEF = "D6"
+
+    const val FLUID_MATERIAL = "fluidMaterial"
+    const val FLUID_MATERIAL_DEF = 0
 
     const val COIN_DESIGN = "coinDesign"
     const val COIN_DESIGN_DEF = 0
@@ -120,6 +123,12 @@ object PrefKeys {
 
     const val AMBIENT_USE_CHARGING = "ambientShowCharging"
     const val AMBIENT_USE_CHARGING_DEF = true
+
+    const val AMBIENT_SHOW_AI_APP = "ambientShowAiApp"
+    const val AMBIENT_SHOW_AI_APP_DEF = false
+
+    const val AI_APP_TOY_ENABLED = "aiAppToyEnabled"
+    const val AI_APP_TOY_ENABLED_DEF = false
 
     const val VISUALIZER_THEME = "visualizerTheme"
     const val VISUALIZER_THEME_DEF = 0

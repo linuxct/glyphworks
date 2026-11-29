@@ -42,7 +42,7 @@
 The Phone (4a) Pro has a Glyph Matrix but no Glyph Button, so Nothing gives it a single always-on
 toy that you can't tap or switch.
 
-GlyphWorks remaps the **Essential Key** to do that job. You get 20 toys, a pixel editor for your own
+GlyphWorks remaps the **Essential Key** to do that job. You get 28 toys, a pixel editor for your own
 designs, and control of all of them from the key — on the lock screen, on the always-on display, and
 while you use the phone. The Phone (3) works too, through its real Glyph Button.
 
@@ -72,7 +72,8 @@ Nothing OS.
 Spin the Bottle · Counter · Breathing · Timer · Custom Design
 
 **Passive:** Clock · Eyes · Download Speed · Battery · Solar Path · Moon Phase · Notifications ·
-Weather · Compass · Level · Music Visualizer
+Weather · Compass · Level · Fluid Simulation · Music Visualizer · AI App
+· Cellular · Wi-Fi · Ringer · Airplane mode · Flashlight · Hotspot
 
 Ambient cycles through the backgrounds you enable, with a single press or optionally every
 15 seconds. Its 12 choices include the new **Notifications** and **Weather** displays, and music
@@ -80,6 +81,12 @@ and charging still take priority. Notifications shows **0–9**, then **9+**, wi
 lowercase “txt”, notification dot, or a full-size bell/count marquee. Ambient uses the individual
 toys' settings, including Battery's charging display and the Notifications style.
 Weather alternates a condition icon and temperature with a leftward marquee, in Celsius or Fahrenheit.
+
+The **AI App** toy shows a supported foreground app’s icon, or leaves the matrix dark. The same
+icons are available as an Ambient overlay. Both are opt-in and need the GlyphWorks accessibility
+service. They do not read screen contents or detect model activity.
+Ambient can also show changes to ringer, airplane mode, flashlight, or hotspot, and keep the last
+three visible while enabled. Cellular and Wi-Fi signal are dedicated toys.
 
 All of them can be switched off, reordered and configured in the app. [`docs/TOYS.md`](docs/TOYS.md)
 says what each one actually does.
@@ -94,6 +101,9 @@ GlyphWorks. The format is documented in [`docs/glyph-design-format.md`](docs/gly
 Import also accepts some third-party Glyph design formats: open one and it converts on the way in,
 keeping its frames, timings and per-pixel brightness, and lands as an ordinary design.
 The Tutorials tab has a guided walkthrough of the editor.
+
+Try [Dark Knight](docs/designs/dark-knight.json), a static bat emblem for both phones. Download
+the JSON and choose **Create → Import**. It plays as a Custom Design, not an incoming-call alert.
 
 ## Setup
 

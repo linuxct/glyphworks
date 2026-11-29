@@ -209,9 +209,12 @@ AGPL-3.0 continues to cover GlyphWorks' source; weather data uses CC BY 4.0.
 
 ## Essential Key coexistence
 
-The accessibility service watches window events from the Essential Space and Essential Recorder
-packages. On some firmware the system acts on the key before the key filter can consume it. GlyphWorks
-then closes the pop-up: BACK when the phone is unlocked, HOME when it's locked.
+By default the accessibility service receives window events from Essential Space and Essential
+Recorder only. On some firmware the system acts on the key before the key filter can consume it.
+GlyphWorks then closes the pop-up: BACK when the phone is unlocked, HOME when it's locked.
+
+Opting in from **AI App** or Ambient settings broadens window events to detect when supported
+apps come to the foreground and when you leave them. It does not read screen contents.
 
 The clean answer is still the hand-off in the system settings. Keep both apps on.
 

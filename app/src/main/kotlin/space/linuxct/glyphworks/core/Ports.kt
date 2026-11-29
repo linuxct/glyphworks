@@ -1,5 +1,6 @@
 package space.linuxct.glyphworks.core
 
+import space.linuxct.glyphworks.core.ambient.AmbientAiAppState
 import space.linuxct.glyphworks.core.design.Design
 
 interface ClockPort {
@@ -98,4 +99,6 @@ class Ports(
     val design: DesignPort,
     val notifications: NotificationPort = NotificationPort { null },
     val weather: WeatherPort = NoWeatherPort,
+    val ambientAiApp: AmbientAiAppState? = null,
+    val phoneStatus: PhoneStatusPort = NoPhoneStatusPort,
 )

@@ -2,11 +2,14 @@ package space.linuxct.glyphworks.key
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.VibratorManager
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
@@ -14,7 +17,10 @@ import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.PrefKeys
+import space.linuxct.glyphworks.core.ambient.GOOGLE_APP_PACKAGE
+import space.linuxct.glyphworks.core.ambient.aiAppWindowEventsEnabled
 import space.linuxct.glyphworks.ui.screenDisplayName
+import space.linuxct.glyphworks.util.ScreenStateWatcher
 
 /** Settings.Secure stores this class's component name. Never rename or move it. */
 class EssentialKeyService : AccessibilityService() {
@@ -23,6 +29,17 @@ class EssentialKeyService : AccessibilityService() {
     private val counter = ClickCounter()
     private var expiry: Runnable? = null
     @Volatile private var lastConsumedPressAt = 0L
+    private var observingAiAppWindows = false
+    private val aiScreenState = ScreenStateWatcher(this) { on ->
+        if (!on) Core.ports.ambientAiApp?.clear()
+    }
+    private val onWindowPrefsChanged: (String) -> Unit = { key ->
+        if (key == PrefKeys.AMBIENT_SHOW_AI_APP || key == PrefKeys.AI_APP_TOY_ENABLED ||
+            key == PrefKeys.MASTER_TOGGLE
+        ) {
+            updateWindowEventFilter()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -34,6 +51,12 @@ class EssentialKeyService : AccessibilityService() {
         super.onServiceConnected()
         Core.init(this)
         logAndEnsureKeyFilterFlag()
+        if (!observingAiAppWindows) {
+            observingAiAppWindows = true
+            Core.prefs.addChangeListener(onWindowPrefsChanged)
+        }
+        Core.ports.ambientAiApp?.clear()
+        updateWindowEventFilter()
         Core.prefs.putLong(PrefKeys.SERVICE_HEARTBEAT, System.currentTimeMillis())
         Core.router.onAction = ::announce
         Core.arbiter.revive()
@@ -83,6 +106,39 @@ class EssentialKeyService : AccessibilityService() {
         }
     }
 
+    private fun updateWindowEventFilter() {
+        val optedIn = Core.prefs.aiAppWindowEventsEnabled()
+        if (optedIn) {
+            aiScreenState.start()
+        } else {
+            aiScreenState.stop()
+            Core.ports.ambientAiApp?.clear()
+        }
+        val info = serviceInfo ?: return
+        if (optedIn == info.packageNames.isNullOrEmpty()) return
+        // Delivery must include non-AI apps to know when to remove the icon.
+        info.packageNames = if (optedIn) null else ESSENTIAL_PACKAGES.toTypedArray()
+        serviceInfo = info
+    }
+
+    private fun observeAiAppWindow(event: AccessibilityEvent, packageName: String?) {
+        val ai = Core.ports.ambientAiApp ?: return
+        if (!observingAiAppWindows || !Core.prefs.aiAppWindowEventsEnabled()) return
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!aiScreenState.isInteractive() || keyguard?.isKeyguardLocked != false) {
+            ai.clear()
+            return
+        }
+        if (packageName == null) return
+        val inputMethodPackage = if (ai.app != null) {
+            Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.substringBefore('/')
+        } else {
+            null
+        }
+        val windowClass = if (packageName == GOOGLE_APP_PACKAGE) event.className else null
+        ai.onWindow(packageName, inputMethodPackage, windowClass)
+    }
+
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val desc = "action=${event.action} keyCode=${event.keyCode} scanCode=${event.scanCode} " +
             "repeat=${event.repeatCount} device=${event.deviceId}"
@@ -126,16 +182,17 @@ class EssentialKeyService : AccessibilityService() {
     // so consuming the key cannot stop it. Dismiss the window it opens instead.
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg !in ESSENTIAL_PACKAGES) return
+        val pkg = event.packageName?.toString()
+        observeAiAppWindow(event, pkg)
+        if (pkg == null || pkg !in ESSENTIAL_PACKAGES) return
         val sincePress = SystemClock.uptimeMillis() - lastConsumedPressAt
-        DebugLog.i(C, "$pkg window appeared (${event.className}) ${sincePress} ms after last consumed press")
+        DebugLog.i(C, "$pkg window appeared ${sincePress} ms after last consumed press")
         if (!Core.prefs.getBoolean(PrefKeys.MASTER_TOGGLE, PrefKeys.MASTER_TOGGLE_DEF)) return
         if (lastConsumedPressAt == 0L || sincePress > LEAK_WINDOW_MS) {
             DebugLog.d(C, "not correlated with a consumed press; leaving it alone")
             return
         }
-        val locked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         if (Core.prefs.getBoolean(PrefKeys.KEY_ACTION_TOASTS, PrefKeys.KEY_ACTION_TOASTS_DEF)) {
             mainHandler.post {
                 Toast.makeText(this, R.string.key_action_dismissed_essential, Toast.LENGTH_SHORT).show()
@@ -164,12 +221,27 @@ class EssentialKeyService : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        Core.ports.ambientAiApp?.clear()
+    }
 
-    override fun onUnbind(intent: android.content.Intent?): Boolean {
+    override fun onUnbind(intent: Intent?): Boolean {
         DebugLog.w(C, "onUnbind (service disabled or system rebinding)")
         Core.router.onAction = null
+        stopObservingAiAppWindows()
         return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        stopObservingAiAppWindows()
+        super.onDestroy()
+    }
+
+    private fun stopObservingAiAppWindows() {
+        observingAiAppWindows = false
+        aiScreenState.stop()
+        Core.prefs.removeChangeListener(onWindowPrefsChanged)
+        Core.ports.ambientAiApp?.clear()
     }
 
     companion object {

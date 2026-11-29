@@ -30,6 +30,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Connection-status background and weather connectivity. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The Wi-Fi, hotspot and cellular status toys read connection and signal state. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- Approximate location is sufficient for weather, declination, and sunrise. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Optional separate grant: Weather follows location changes on the locked AOD. -->

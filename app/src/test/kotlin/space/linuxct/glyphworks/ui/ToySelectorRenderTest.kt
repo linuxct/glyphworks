@@ -50,6 +50,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -103,6 +104,14 @@ class ToySelectorRenderTest {
     fun batteryMidFanDark() = render(13, "battery-dark", "battery", "Battery")
 
     @Test fun requestAtEnd() = render(13, "request", ToyRequest.ID, "Request a toy")
+
+    @Test fun fluidPreviewAndMaterialSettings() = render(13, "fluid", "fluid", "Fluid Simulation")
+
+    @Test fun aiAppPreviewAndOptIn() = render(13, "ai-app", "ai_app", "AI App")
+
+    @Test fun wifiStatusPreview() = render(13, "wifi-status", "wifi", "Wi-Fi")
+
+    @Test fun ambientPhoneStatusSettings() = render(13, "ambient-phone-status")
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-notnight-xxhdpi")
@@ -354,6 +363,28 @@ class ToySelectorRenderTest {
                 compose.onNodeWithText("Toy settings").assertDoesNotExist()
                 selectedCard.performTouchInput { longClick() }
                 edit.assertDoesNotExist()
+            }
+            if (focus == "fluid") {
+                compose.onNodeWithText("Toy settings").performClick()
+                compose.onNodeWithText("Material").assertIsDisplayed()
+                compose.onNodeWithText("Water").performClick()
+                compose.onNode(isSelected() and hasText("Water")).assertIsDisplayed()
+            }
+            if (focus == "ai_app") {
+                compose.onNodeWithText("Toy settings").performClick()
+                compose.onNodeWithText("Detect open AI apps").assertIsDisplayed()
+                assertEquals(false, fixture.prefs.getBoolean(PrefKeys.AI_APP_TOY_ENABLED, false))
+            }
+            if (name == "ambient-phone-status") {
+                compose.onNodeWithText("Toy settings").performClick()
+                compose.onNodeWithText("Phone status indicators").assertIsDisplayed()
+                val flashlight = compose.onNode(hasText("Flashlight") and hasClickAction())
+                flashlight.assertIsDisplayed()
+                compose.onNode(hasText("Flashlight") and hasText("Off") and hasClickAction()).performClick()
+                compose.onNodeWithText("On changes and while enabled").performClick()
+                compose.onNode(hasText("Flashlight") and hasText("On changes and while enabled") and hasClickAction())
+                    .assertIsDisplayed()
+                compose.onNodeWithText("Background displays").performScrollTo().assertIsDisplayed()
             }
             if (name == "battery") {
                 val deckY = selectedCard.fetchSemanticsNode().boundsInRoot.center.y

@@ -1,5 +1,6 @@
 package space.linuxct.glyphworks.screens.ambient
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,6 +10,7 @@ import space.linuxct.glyphworks.TestHarness
 import space.linuxct.glyphworks.core.ConnectionState
 import space.linuxct.glyphworks.core.Events
 import space.linuxct.glyphworks.core.PrefKeys
+import space.linuxct.glyphworks.core.ambient.AmbientAiApp
 import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
 import space.linuxct.glyphworks.screens.BatteryScreen
 import space.linuxct.glyphworks.screens.VisualizerScreen
@@ -156,7 +158,7 @@ class AmbientScreenTest {
 
     @Test
     fun `hidden backgrounds pause auto cycling and get fresh interval after return`() {
-        for (gate in listOf("charging", "audio", "night", "shake", "disabled")) {
+        for (gate in listOf("charging", "audio", "AI app", "night", "shake", "disabled")) {
             val (screen, h) = harness()
             h.prefs.putString(PrefKeys.AMBIENT_BACKGROUNDS, "text_clock,connection")
             h.prefs.putBoolean(PrefKeys.AMBIENT_AUTO_CYCLE, true)
@@ -166,6 +168,10 @@ class AmbientScreenTest {
             when (gate) {
                 "charging" -> h.battery.charging = true
                 "audio" -> h.spectrum.values = FloatArray(32) { 0.8f }
+                "AI app" -> {
+                    h.prefs.putBoolean(PrefKeys.AMBIENT_SHOW_AI_APP, true)
+                    h.ambientAiApp.onWindow("com.openai.chatgpt")
+                }
                 "night" -> {
                     h.prefs.putBoolean(PrefKeys.AMBIENT_NIGHT_VISIBLE, false)
                     h.clock.hour = 23
@@ -178,6 +184,7 @@ class AmbientScreenTest {
             screen.composite(h.context)
             h.battery.charging = false
             h.spectrum.values = null
+            h.ambientAiApp.onWindow("com.nothing.launcher")
             h.clock.hour = 12
             h.prefs.putBoolean(PrefKeys.AMBIENT_SHAKE_ACTIVATE, false)
             h.prefs.putBoolean(PrefKeys.AMBIENT_USE_BACKGROUND, true)
@@ -203,6 +210,49 @@ class AmbientScreenTest {
         assertTrue(screen.composite(h.context).contentEquals(BatteryScreen.renderFrame(13, 80, true, h.clock.now)))
         h.battery.charging = false
         assertTrue(screen.composite(h.context).contentEquals(BackgroundRenderers.create("connection").render(h.context, h.clock.now)))
+    }
+
+    @Test
+    fun `Ambient shows the matched AI app icon only when opted in and below music and charging`() {
+        for (size in listOf(13, 25)) {
+            val (screen, h) = harness(size)
+            screen.onActivate(h.context)
+            val background = h.lastFrame()
+            h.ambientAiApp.onWindow("com.openai.chatgpt")
+            assertArrayEquals(background, screen.composite(h.context))
+            screen.onDeactivate()
+
+            h.prefs.putBoolean(PrefKeys.AMBIENT_SHOW_AI_APP, true)
+            h.ambientAiApp.onWindow("com.anthropic.claude")
+            screen.onActivate(h.context)
+            val claude = AmbientAiAppIcons.frame(size, AmbientAiApp.CLAUDE, h.clock.elapsed)
+            assertArrayEquals(claude, h.lastFrame())
+            h.battery.charging = true
+            h.battery.level = 65
+            h.spectrum.values = FloatArray(32) { 0.8f }
+            assertArrayEquals(
+                VisualizerScreen.renderFrame(size, h.spectrum.bands(size)!!, 0),
+                screen.composite(h.context),
+            )
+            h.spectrum.values = null
+            assertArrayEquals(BatteryScreen.renderFrame(size, 65, true, h.clock.now), screen.composite(h.context))
+            h.battery.level = 100
+            assertArrayEquals(claude, screen.composite(h.context))
+
+            h.ambientAiApp.onWindow("com.openai.chatgpt")
+            assertArrayEquals(
+                AmbientAiAppIcons.frame(size, AmbientAiApp.CHATGPT, h.clock.elapsed),
+                screen.composite(h.context),
+            )
+            h.ambientAiApp.onWindow("com.google.android.apps.bard")
+            assertArrayEquals(
+                AmbientAiAppIcons.frame(size, AmbientAiApp.GEMINI, h.clock.elapsed),
+                screen.composite(h.context),
+            )
+            h.prefs.putBoolean(PrefKeys.MASTER_TOGGLE, false)
+            assertArrayEquals(background, screen.composite(h.context))
+            screen.onDeactivate()
+        }
     }
 
     @Test

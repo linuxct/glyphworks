@@ -6,11 +6,12 @@ import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.ScreenContext
 import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
 import space.linuxct.glyphworks.core.ambient.AmbientCarousel
+import space.linuxct.glyphworks.core.ambient.ambientAiAppEnabled
 import space.linuxct.glyphworks.screens.BatteryScreen
 import space.linuxct.glyphworks.screens.VisualizerScreen
 
 /**
- * The ambient home screen. Audio wins over charging, then the selected background.
+ * The ambient home screen. Audio wins over charging, phone status, the AI app icon, then the background.
  * Covered backgrounds are suspended so their animation and automatic cycle can resume cleanly.
  */
 class AmbientScreen : GlyphScreen {
@@ -20,6 +21,7 @@ class AmbientScreen : GlyphScreen {
     private var ctx: ScreenContext? = null
     private val backgrounds = HashMap<String, AmbientBackground>()
     private val carousel = AmbientCarousel()
+    private val phoneStatus = PhoneStatusOverlays()
     private var visibleId: String? = null
     private var visibleContext: ScreenContext? = null
     private var weatherActive = false
@@ -32,6 +34,7 @@ class AmbientScreen : GlyphScreen {
     override fun onDeactivate() {
         hideBackground()
         carousel.pause()
+        phoneStatus.reset()
         if (weatherActive) ctx?.ports?.weather?.setActive(false)
         weatherActive = false
         ctx = null
@@ -61,7 +64,10 @@ class AmbientScreen : GlyphScreen {
         val chargingVisible = c.prefs.getBoolean(PrefKeys.AMBIENT_USE_CHARGING, PrefKeys.AMBIENT_USE_CHARGING_DEF) &&
             c.ports.battery.isCharging() &&
             c.ports.battery.levelPercent() != PERCENT_FULL
-        val showBackground = !audioVisible && !chargingVisible &&
+        val statusFrame = phoneStatus.frame(c, elapsedMs, canShow = !audioVisible && !chargingVisible)
+        val canShowAi = !audioVisible && !chargingVisible && statusFrame == null
+        val aiApp = c.ports.ambientAiApp?.app?.takeIf { canShowAi && c.prefs.ambientAiAppEnabled() }
+        val showBackground = canShowAi && aiApp == null &&
             c.prefs.getBoolean(PrefKeys.AMBIENT_USE_BACKGROUND, PrefKeys.AMBIENT_USE_BACKGROUND_DEF) &&
             backgroundVisible(c)
         val selected = carousel.update(showBackground, elapsedMs)
@@ -78,6 +84,10 @@ class AmbientScreen : GlyphScreen {
         if (chargingVisible) {
             return BatteryScreen.renderFrame(c, nowMs)
         }
+
+        if (statusFrame != null) return statusFrame
+
+        if (aiApp != null) return AmbientAiAppIcons.frame(c.size, aiApp, elapsedMs)
 
         if (showBackground && selected != null) {
             val renderer = backgrounds.getOrPut(selected) { BackgroundRenderers.create(selected) }

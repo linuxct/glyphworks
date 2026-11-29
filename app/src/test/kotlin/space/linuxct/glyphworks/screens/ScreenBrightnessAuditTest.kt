@@ -4,9 +4,13 @@ import org.junit.Assert.fail
 import org.junit.Test
 import space.linuxct.glyphworks.FakeClock
 import space.linuxct.glyphworks.TestHarness
+import space.linuxct.glyphworks.core.CellularStatus
 import space.linuxct.glyphworks.core.Events
 import space.linuxct.glyphworks.core.GlyphScreen
+import space.linuxct.glyphworks.core.PhoneStatusSnapshot
 import space.linuxct.glyphworks.core.PrefKeys
+import space.linuxct.glyphworks.core.RingerStatus
+import space.linuxct.glyphworks.core.WifiStatus
 import space.linuxct.glyphworks.core.design.DEFAULT_LEVELS
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignFrame
@@ -27,6 +31,7 @@ class ScreenBrightnessAuditTest {
         "eyes" to "closed blink frames are all rim, by definition",
         "breathing" to "the idle resting disc is dimmer than the breath it rests at",
         "timer" to "the first seconds of a run are a sub-row sand surface",
+        "ai_app" to "the Gemini icon pulses between full scale and low brightness",
     )
 
     @Test
@@ -114,6 +119,14 @@ class ScreenBrightnessAuditTest {
         incline.roll = -14f
         light.lux = 300f
         location.value = 41.4 to 2.2
+        phoneStatus = PhoneStatusSnapshot(
+            cellular = CellularStatus(true, "5G", 4),
+            wifi = WifiStatus(true, 4),
+            ringer = RingerStatus.SOUND,
+            airplane = true,
+            flashlight = true,
+            hotspot = true,
+        )
     }
 
     private class State(
@@ -198,6 +211,10 @@ class ScreenBrightnessAuditTest {
                 it.incline.roll = null
             },
         )
+        AI_APP_TOY_ID -> listOf(State("Gemini open", press = false) {
+            it.prefs.putBoolean(PrefKeys.AI_APP_TOY_ENABLED, true)
+            it.ambientAiApp.onWindow("com.google.android.apps.bard")
+        })
         "visualizer" -> buildList {
             for (theme in 0..2) {
                 add(

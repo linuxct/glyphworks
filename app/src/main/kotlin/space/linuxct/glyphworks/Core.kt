@@ -18,6 +18,7 @@ import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.PrefsMigration
 import space.linuxct.glyphworks.core.ScreenManager
 import space.linuxct.glyphworks.core.SessionArbiter
+import space.linuxct.glyphworks.core.ambient.AmbientAiAppState
 import space.linuxct.glyphworks.designs.AndroidDesignPort
 import space.linuxct.glyphworks.designs.DesignStore
 import space.linuxct.glyphworks.key.KeyActionRouter
@@ -32,6 +33,7 @@ import space.linuxct.glyphworks.toy.AndroidTimerSignal
 import space.linuxct.glyphworks.util.AndroidConnectivityPort
 import space.linuxct.glyphworks.util.AndroidLocationPort
 import space.linuxct.glyphworks.util.AndroidPrefs
+import space.linuxct.glyphworks.util.AndroidPhoneStatusPort
 import space.linuxct.glyphworks.util.BatteryReader
 import space.linuxct.glyphworks.util.JavaRandomPort
 import space.linuxct.glyphworks.util.ScreenStateWatcher
@@ -78,6 +80,8 @@ object Core {
         private set
     lateinit var weather: AndroidWeatherPort
         private set
+    internal lateinit var phoneStatus: AndroidPhoneStatusPort
+        private set
 
     @Synchronized
     fun init(context: Context) {
@@ -100,6 +104,7 @@ object Core {
         audio = AudioVisualizerEngine(app, prefs)
 
         weather = AndroidWeatherPort(app, prefs)
+        phoneStatus = AndroidPhoneStatusPort(app)
         ports = Ports(
             clock = SystemClockPort(),
             random = JavaRandomPort(),
@@ -117,6 +122,8 @@ object Core {
             design = AndroidDesignPort(prefs, designStore),
             notifications = NotificationSource.initialize(app),
             weather = weather,
+            phoneStatus = phoneStatus,
+            ambientAiApp = AmbientAiAppState(),
         )
 
         screenManager = ScreenManager(
