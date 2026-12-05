@@ -20,8 +20,12 @@ import space.linuxct.glyphworks.matrix.PanelMask
  * rather than a ticker, because each frame carries its own `durationMs` and a screen
  * has a single ticker at a single interval.
  */
-class CustomScreen : GlyphScreen {
-    override val id = ID
+class CustomScreen(
+    feedId: String? = null,
+    /** A design that is its own feed entry names itself; the original slot follows the selection. */
+    private val fixedDesign: (() -> Design?)? = null,
+) : GlyphScreen {
+    override val id = feedId ?: ID
     override val interactive = true
 
     private var ctx: ScreenContext? = null
@@ -88,7 +92,7 @@ class CustomScreen : GlyphScreen {
         keyMode = KeyMode.PLAY_PAUSE
         loop = false
 
-        val design: Design = ctx.ports.design.selected() ?: return
+        val design: Design = (if (fixedDesign != null) fixedDesign.invoke() else ctx.ports.design.selected()) ?: return
         val codename = PokemonCodename.ofSize(ctx.size) ?: return
         val variant = design.variantFor(codename) ?: return
         if (variant.frames.isEmpty()) return
@@ -112,6 +116,8 @@ class CustomScreen : GlyphScreen {
     }
 
     private fun animated(): Boolean = frames.size > 1
+
+    override val demoPressOnStart: Boolean get() = keyMode == KeyMode.PLAY_ONCE && animated()
 
     private fun push() {
         val c = ctx ?: return

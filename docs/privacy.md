@@ -1,7 +1,7 @@
 # Privacy Policy — GlyphWorks for Nothing
 
 Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`), version 3.5.0, as distributed
-on Google Play and GitHub. Last updated: 2026-11-29.
+on Google Play and GitHub. Last updated: 2026-12-03.
 
 GlyphWorks is an independent, noncommercial, open-source app under AGPL-3.0. It has no advertising,
 analytics, crash-report uploads, or GlyphWorks accounts. The optional Weather toy uses the network
@@ -154,7 +154,7 @@ release are available in the repository.
 
 ## GitHub builds
 
-The GitHub build includes two additional network features whose code is absent from the Play build:
+The GitHub build includes three additional network features whose code is absent from the Play build:
 
 - The **design assistant** sends your prompts and the design inputs you provide to OpenAI over
   HTTPS using your account. Review the feature's setup information and
@@ -162,6 +162,17 @@ The GitHub build includes two additional network features whose code is absent f
 - The **update checker** requests release information from GitHub's Releases API, normally once a
   day, and can download a release you choose. GitHub receives the request and your IP address;
   see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+- The **community toy gallery** (Toy builder, Community tab) is off until you open it. Browsing and
+  installing need no account: the app asks the gallery's server (a Supabase project) for the list of shared
+  toys and their files, and sends your search text and your IP address as part of that connection.
+  **Sharing, deleting and reporting** use an anonymous identity (a random ID, no name, email or sign-in),
+  created the first time you need it after a one-time Cloudflare Turnstile check, which runs in a web view
+  and sees your IP address and basic browser signals. The identity is kept on your phone and is not backed up.
+  A toy you share, its title, the author name you typed in it and the time are **public**: anyone can see,
+  install and report it, and you can delete it from the app while you still have the identity. Reports (the
+  toy, your anonymous ID and the reason you chose) are visible to the gallery's operator, not to other users.
+  Nothing is sent unless you use these features.
 
 These requests are separate from local notification counting and optional Weather.
 

@@ -29,6 +29,16 @@ interface GlyphScreen {
     /** Take [Events.CHANGE] on the first press, before the multi-press window can tell it apart. */
     val instantAction: Boolean get() = false
 
+    /**
+     * True while this screen wants every Essential Key press for itself (a game). The router then
+     * sends short presses straight to the screen and leaves the multi-click shortcuts alone;
+     * changing screen takes two long presses. May be read from any thread.
+     */
+    val capturesKey: Boolean get() = false
+
+    /** Previews press once after starting, for screens that wait for a press to show anything. */
+    val demoPressOnStart: Boolean get() = false
+
     fun onActivate(ctx: ScreenContext)
     fun onDeactivate()
     fun onEvent(event: String) {}

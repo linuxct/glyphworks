@@ -22,6 +22,7 @@ class InclineSensor(app: Context) : InclinePort, SensorEventListener {
 
     @Volatile private var pitch: Float? = null
     @Volatile private var roll: Float? = null
+    @Volatile private var faceUp: Float? = null
     @Volatile private var lastPollAt = 0L
     private var started = false
 
@@ -35,6 +36,7 @@ class InclineSensor(app: Context) : InclinePort, SensorEventListener {
                         haveGravity = false
                         pitch = null
                         roll = null
+                        faceUp = null
                     }
                 } else {
                     mainHandler.postDelayed(this, IDLE_STOP_MS)
@@ -68,6 +70,11 @@ class InclineSensor(app: Context) : InclinePort, SensorEventListener {
         return roll
     }
 
+    override fun faceUpPercent(): Float? {
+        poll()
+        return faceUp
+    }
+
     override fun onSensorChanged(event: SensorEvent) {
         if (event.values.size < 3) return
         if (haveGravity) {
@@ -81,6 +88,7 @@ class InclineSensor(app: Context) : InclinePort, SensorEventListener {
         val gravityZ = gravity[2]
         roll = InclineMath.rollDegrees(gravityX, gravityZ)
         pitch = InclineMath.pitchDegrees(gravityY, gravityZ)
+        faceUp = (gravityZ / SensorManager.GRAVITY_EARTH * 100f).coerceIn(-100f, 100f)
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

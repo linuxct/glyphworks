@@ -19,6 +19,10 @@
   hardware is a decision with its own edge cases; re-picking a few preferences
   costs a minute, whereas a redrawn design is gone forever.
 
+  TOYS (toyengine/ToyStore) live in the same device-protected storage as designs and are listed
+  for the same reason: a hand-built toy is as unrecoverable as a hand-drawn design. The community
+  sign-in session is NOT, for the same reason as the OpenAI token below.
+
   THE OPENAI TOKEN IS DELIBERATELY ABSENT, and this note exists so that stays
   true on purpose rather than by accident. ai/TokenStore keeps the refresh and
   access tokens in CREDENTIAL-protected storage — the one thing in this app that
@@ -32,8 +36,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="device_file" path="designs" />
+        <include domain="device_file" path="toys" />
     </cloud-backup>
     <device-transfer>
         <include domain="device_file" path="designs" />
+        <include domain="device_file" path="toys" />
     </device-transfer>
 </data-extraction-rules>

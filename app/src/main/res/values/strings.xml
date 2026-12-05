@@ -387,6 +387,7 @@
     <string name="editor_brush_level">%1$d%% brightness</string>
     <string name="editor_shade">Shade</string>
     <string name="editor_shade_reshade">Change shade</string>
+    <string name="editor_shade_add">Add a shade</string>
     <string name="editor_variant_hint">Each Glyph Matrix size is its own drawing — nothing is scaled between them.</string>
     <!-- The way back from "this phone only" at creation: names the size the design
          does NOT have yet, by product name. Adding it is not undoable from here —
