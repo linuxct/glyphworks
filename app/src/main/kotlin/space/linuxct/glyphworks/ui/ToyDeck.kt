@@ -286,7 +286,7 @@ internal fun ToyDeck(
                         }
                         checked
                     }
-                    val name = stringResource(if (request) R.string.toys_request_title else SCREEN_DISPLAY_NAMES.getValue(id))
+                    val name = if (request) stringResource(R.string.toys_request_title) else ToyRoster.title(id, rememberFeedEntries())
                     val status = if (request) null else stringResource(if (enabled) R.string.toys_enabled else R.string.toys_disabled)
                     val slot = index - state.position
                     val materialDistance = if (lucent) abs(slot) else 0f

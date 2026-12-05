@@ -151,6 +151,26 @@ class EssentialKeyService : AccessibilityService() {
             return super.onKeyEvent(event)
         }
 
+        // A game that asked for the key gets every press itself, and two long presses leave it.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && Core.screenManager.keyCaptured()) {
+            vibrate()
+            Core.prefs.putLong(PrefKeys.SERVICE_HEARTBEAT, System.currentTimeMillis())
+            lastConsumedPressAt = SystemClock.uptimeMillis()
+            capturedPress = true
+            captured.down()
+            mainHandler.removeCallbacks(longPress)
+            mainHandler.postDelayed(longPress, CapturedKey.LONG_PRESS_MS)
+            return true
+        }
+        if (capturedPress) {
+            if (event.action == KeyEvent.ACTION_UP) {
+                capturedPress = false
+                mainHandler.removeCallbacks(longPress)
+                if (captured.up() == CapturedKey.Outcome.TOY_PRESS) Core.router.capturedPress()
+            }
+            return true       // repeats and the release are ours too
+        }
+
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             vibrate()
             Core.prefs.putLong(PrefKeys.SERVICE_HEARTBEAT, System.currentTimeMillis())
@@ -164,6 +184,17 @@ class EssentialKeyService : AccessibilityService() {
         }
         // An unconsumed UP still triggers Essential Space, so consume UP and repeats too.
         return true
+    }
+
+    private val captured = CapturedKey()
+    private var capturedPress = false
+
+    /** Runs when the key has been held long enough to count as a long press. */
+    private val longPress = Runnable {
+        when (captured.held(SystemClock.uptimeMillis())) {
+            CapturedKey.Outcome.EXIT -> { vibrate(strong = true); Core.router.capturedExit() }
+            else -> vibrate(strong = true)       // the first long press: you were heard, hold again to leave
+        }
     }
 
     private fun restartClickWindow() {
@@ -205,9 +236,13 @@ class EssentialKeyService : AccessibilityService() {
         }, DISMISS_DELAY_MS)
     }
 
-    private fun vibrate() {
+    private fun vibrate(strong: Boolean = false) {
         try {
             val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+            if (strong) {
+                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
+                return
+            }
             val clickSupported = vibrator.areAllEffectsSupported(VibrationEffect.EFFECT_CLICK) ==
                 android.os.Vibrator.VIBRATION_EFFECT_SUPPORT_YES
             val effect = if (clickSupported) {

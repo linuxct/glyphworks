@@ -1,0 +1,268 @@
+package space.linuxct.glyphworks.toyengine
+
+private enum class K { NUM, STR, NAME, OP, NEWLINE, INDENT, DEDENT, EOF }
+private data class Tok(val k: K, val text: String, val line: Int)
+
+private fun tokenize(src: String): List<Tok> {
+    val out = ArrayList<Tok>()
+    val indents = ArrayList<Int>().apply { add(0) }
+    val lines = src.replace("\r", "").split('\n')
+    var lastLine = 1
+    for ((i, raw) in lines.withIndex()) {
+        val ln = i + 1
+        lastLine = ln
+        var ind = 0
+        while (ind < raw.length && raw[ind] == ' ') ind++
+        if (ind < raw.length && raw[ind] == '\t') throw ToyParseException(ln, "tabs are not allowed")
+        if (ind == raw.length || raw[ind] == '#') continue
+        if (ind > indents.last()) { indents.add(ind); out.add(Tok(K.INDENT, "", ln)) }
+        else while (ind < indents.last()) {
+            indents.removeAt(indents.size - 1)
+            if (ind > indents.last()) throw ToyParseException(ln, "inconsistent indentation")
+            out.add(Tok(K.DEDENT, "", ln))
+        }
+        var p = ind
+        while (p < raw.length) {
+            val c = raw[p]
+            when {
+                c == ' ' -> p++
+                c == '#' -> p = raw.length
+                c.isDigit() -> {
+                    var q = p
+                    while (q < raw.length && raw[q].isDigit()) q++
+                    if (q + 1 < raw.length && raw[q] == '.' && raw[q + 1].isDigit()) {
+                        q++
+                        while (q < raw.length && raw[q].isDigit()) q++
+                    }
+                    out.add(Tok(K.NUM, raw.substring(p, q), ln)); p = q
+                }
+                c == '_' || (c in 'a'..'z') || (c in 'A'..'Z') -> {
+                    var q = p
+                    while (q < raw.length && (raw[q] == '_' || raw[q] in 'a'..'z' || raw[q] in 'A'..'Z' || raw[q].isDigit())) q++
+                    out.add(Tok(K.NAME, raw.substring(p, q), ln)); p = q
+                }
+                c == '"' || c == '\'' -> {
+                    val sb = StringBuilder()
+                    var q = p + 1
+                    while (true) {
+                        if (q >= raw.length) throw ToyParseException(ln, "unterminated string")
+                        val d = raw[q]
+                        if (d == c) break
+                        if (d == '\\') {
+                            q++
+                            if (q >= raw.length) throw ToyParseException(ln, "unterminated string")
+                            sb.append(when (raw[q]) { 'n' -> '\n'; 't' -> '\t'; else -> raw[q] })
+                        } else sb.append(d)
+                        q++
+                    }
+                    out.add(Tok(K.STR, sb.toString(), ln)); p = q + 1
+                }
+                else -> {
+                    val two = if (p + 1 < raw.length) raw.substring(p, p + 2) else ""
+                    if (two in setOf("==", "!=", "<=", ">=", "//")) { out.add(Tok(K.OP, two, ln)); p += 2 }
+                    else if (c in "+-*/%<>=(),.:") { out.add(Tok(K.OP, c.toString(), ln)); p++ }
+                    else throw ToyParseException(ln, "unexpected character '$c'")
+                }
+            }
+        }
+        out.add(Tok(K.NEWLINE, "", ln))
+    }
+    while (indents.size > 1) { indents.removeAt(indents.size - 1); out.add(Tok(K.DEDENT, "", lastLine)) }
+    out.add(Tok(K.EOF, "", lastLine))
+    return out
+}
+
+internal class ToyParser(src: String) {
+    private val t = tokenize(src)
+    private var i = 0
+    private var depth = 0
+
+    private fun peek() = t[i]
+    private fun next() = t[i++]
+    private fun fail(msg: String, tok: Tok = peek()): Nothing = throw ToyParseException(tok.line, msg)
+    private fun isOp(s: String) = peek().k == K.OP && peek().text == s
+    private fun isWord(s: String) = peek().k == K.NAME && peek().text == s
+    private fun expectOp(s: String) { if (!isOp(s)) fail("expected '$s'"); i++ }
+    private fun expectWord(s: String) { if (!isWord(s)) fail("expected '$s'"); i++ }
+    private fun expectNewline() { if (peek().k != K.NEWLINE) fail("unexpected '${peek().text}'"); i++ }
+    private inline fun <T> nested(f: () -> T): T {
+        if (++depth > ToyCode.MAX_DEPTH) fail("nested too deeply")
+        try { return f() } finally { depth-- }
+    }
+
+    fun parseProgram(): ToyProgram {
+        val hooks = HashMap<String, List<Stmt>>()
+        while (peek().k != K.EOF) {
+            expectWord("def")
+            val nameTok = next()
+            if (nameTok.k != K.NAME || nameTok.text !in setOf("on_start", "on_press", "on_tick"))
+                fail("only on_start, on_press and on_tick may be defined", nameTok)
+            if (nameTok.text in hooks) fail("${nameTok.text} defined twice", nameTok)
+            expectOp("("); expectOp(")"); expectOp(":")
+            hooks[nameTok.text] = block()
+        }
+        return ToyProgram(hooks["on_start"].orEmpty(), hooks["on_press"].orEmpty(), hooks["on_tick"].orEmpty())
+    }
+
+    private fun block(): List<Stmt> = nested {
+        expectNewline()
+        if (peek().k != K.INDENT) fail("expected an indented block")
+        i++
+        val out = ArrayList<Stmt>()
+        while (peek().k != K.DEDENT && peek().k != K.EOF) statement()?.let(out::add)
+        if (peek().k == K.DEDENT) i++
+        out
+    }
+
+    private fun statement(): Stmt? {
+        val tok = peek()
+        if (tok.k == K.NAME) when (tok.text) {
+            "pass" -> { i++; expectNewline(); return null }
+            "if" -> return ifStmt()
+            "for" -> return forStmt()
+            "while" -> return whileStmt()
+            "def", "elif", "else", "in" -> fail("unexpected '${tok.text}'")
+        }
+        val e = expr()
+        if (isOp("=")) {
+            i++
+            val ok = e is Name || (e is Attr && e.obj is Name && e.name in setOf("x", "y"))
+            if (!ok) fail("can only assign to a variable or a poly's x / y", tok)
+            if (e is Name && e.id in ToyCode.RESERVED) fail("'${e.id}' is reserved", tok)
+            val v = expr(); expectNewline()
+            return Assign(e, v)
+        }
+        if (e !is Call && e !is MethodCall) fail("expected a statement", tok)
+        expectNewline()
+        return ExprStmt(e)
+    }
+
+    private fun ifStmt(): Stmt {
+        val branches = ArrayList<Pair<Expr, List<Stmt>>>()
+        expectWord("if"); var c = expr(); expectOp(":"); branches.add(c to block())
+        while (isWord("elif")) { i++; c = expr(); expectOp(":"); branches.add(c to block()) }
+        var orelse: List<Stmt>? = null
+        if (isWord("else")) { i++; expectOp(":"); orelse = block() }
+        return If(branches, orelse)
+    }
+
+    private fun forStmt(): Stmt {
+        expectWord("for")
+        val v = next()
+        if (v.k != K.NAME || v.text in ToyCode.RESERVED) fail("bad loop variable", v)
+        expectWord("in"); expectWord("polys"); expectOp("(")
+        var tag: String? = null
+        if (peek().k == K.STR) tag = next().text
+        expectOp(")"); expectOp(":")
+        return ForEach(v.text, tag, block())
+    }
+
+    private fun whileStmt(): Stmt {
+        expectWord("while")
+        val f = next()
+        val mode = when (f.text) { "every" -> LoopMode.HOLD; "every_bg" -> LoopMode.ASYNC; else -> fail("use while every(sec,cond) or while every_bg(sec,cond)", f) }
+        expectOp("(")
+        val n = next()
+        if (n.k != K.NUM) fail("the interval must be a plain number", n)
+        val sec = n.text.toDouble()
+        expectOp(","); val cond = expr(); expectOp(")"); expectOp(":")
+        return While(cond, sec, mode, block())
+    }
+
+    fun expr(): Expr = nested { orExpr() }
+
+    private fun orExpr(): Expr {
+        var l = andExpr()
+        while (isWord("or")) { i++; l = Bin("or", l, andExpr()) }
+        return l
+    }
+    private fun andExpr(): Expr {
+        var l = notExpr()
+        while (isWord("and")) { i++; l = Bin("and", l, notExpr()) }
+        return l
+    }
+    private fun notExpr(): Expr = nested {
+        if (isWord("not")) { i++; Unary("not", notExpr()) } else cmpExpr()
+    }
+    private val cmpOps = setOf("==", "!=", "<", "<=", ">", ">=")
+    private fun cmpExpr(): Expr {
+        val l = addExpr()
+        if (peek().k == K.OP && peek().text in cmpOps) {
+            val op = next().text
+            val r = addExpr()
+            if (peek().k == K.OP && peek().text in cmpOps) fail("chained comparisons are not supported")
+            return Bin(op, l, r)
+        }
+        return l
+    }
+    private fun addExpr(): Expr {
+        var l = mulExpr()
+        while (isOp("+") || isOp("-")) { val op = next().text; l = Bin(op, l, mulExpr()) }
+        return l
+    }
+    private fun mulExpr(): Expr {
+        var l = unaryExpr()
+        while (isOp("*") || isOp("/") || isOp("//") || isOp("%")) { val op = next().text; l = Bin(op, l, unaryExpr()) }
+        return l
+    }
+    private fun unaryExpr(): Expr = nested {
+        if (isOp("-")) { i++; Unary("-", unaryExpr()) } else postfix()
+    }
+
+    private fun postfix(): Expr {
+        var e = atom()
+        while (isOp(".")) {
+            i++
+            val n = next()
+            if (n.k != K.NAME) fail("expected a name after '.'", n)
+            e = if (isOp("(")) MethodCall(e, n.text, args(null).first) else Attr(e, n.text)
+        }
+        return e
+    }
+
+    private fun args(fn: String?): Pair<List<Expr>, List<Pair<String, Expr>>> {
+        expectOp("(")
+        val pos = ArrayList<Expr>(); val kw = ArrayList<Pair<String, Expr>>()
+        if (!isOp(")")) while (true) {
+            if (peek().k == K.NAME && t[i + 1].k == K.OP && t[i + 1].text == "=") {
+                val k = next().text; i++
+                if (fn != "poly" || k !in setOf("tag", "brightness")) fail("unexpected keyword '$k'")
+                kw.add(k to expr())
+            } else {
+                if (kw.isNotEmpty()) fail("positional argument after keyword")
+                pos.add(expr())
+            }
+            if (isOp(",")) i++ else break
+        }
+        expectOp(")")
+        return pos to kw
+    }
+
+    private fun atom(): Expr {
+        val tok = next()
+        return when (tok.k) {
+            K.NUM -> if ('.' in tok.text) FloatLit(tok.text.toDouble())
+            else FloatLitOrInt(tok)
+            K.STR -> StrLit(tok.text)
+            K.NAME -> when (tok.text) {
+                "True" -> BoolLit(true)
+                "False" -> BoolLit(false)
+                else -> if (isOp("(")) {
+                    if (tok.text !in ToyCode.BUILTINS) fail("unknown function '${tok.text}'", tok)
+                    val (p, k) = args(tok.text); Call(tok.text, p, k)
+                } else {
+                    if (tok.text in ToyCode.RESERVED) fail("unexpected '${tok.text}'", tok)
+                    Name(tok.text)
+                }
+            }
+            K.OP -> if (tok.text == "(") {
+                val a = expr()
+                if (isOp(",")) { i++; val b = expr(); expectOp(")"); Point(a, b) } else { expectOp(")"); a }
+            } else fail("unexpected '${tok.text}'", tok)
+            else -> fail("unexpected end of input", tok)
+        }
+    }
+
+    private fun FloatLitOrInt(tok: Tok): Expr =
+        tok.text.toLongOrNull()?.let { IntLit(it) } ?: fail("number too large", tok)
+}

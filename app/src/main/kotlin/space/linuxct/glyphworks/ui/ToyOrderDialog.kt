@@ -115,7 +115,7 @@ internal fun ToyOrderDialog(
                 LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.9f), state = list) {
                     itemsIndexed(draft, key = { _, id -> id }) { index, id ->
                         val dragging = id == moving
-                        val name = stringResource(SCREEN_DISPLAY_NAMES.getValue(id))
+                        val name = ToyRoster.title(id, rememberFeedEntries())
                         val handle = stringResource(R.string.toys_order_handle, name)
                         val earlier = stringResource(R.string.toys_move_earlier)
                         val later = stringResource(R.string.toys_move_later)

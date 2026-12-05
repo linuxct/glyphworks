@@ -154,25 +154,36 @@ class DesignEditorActivity : ComponentActivity() {
         requestPeakRefreshRateWhileVisible()
         enableEdgeToEdge()
         val designId = intent.getStringExtra(EXTRA_DESIGN_ID).orEmpty()
+        // The Toy builder edits its frames in this same editor, on a scratch design that never
+        // reaches the Create tab. Only a folder inside this app's own storage is accepted.
+        val scratch = intent.getStringExtra(EXTRA_STORE_DIR)?.let { path -> java.io.File(path) }?.takeIf {
+            it.canonicalPath.startsWith(filesDir.canonicalPath) ||
+                it.canonicalPath.startsWith(createDeviceProtectedStorageContext().filesDir.canonicalPath)
+        }
         setContent {
             GlyphWorksTheme {
-                DesignEditor(designId = designId, onClose = ::finish)
+                DesignEditor(designId = designId, scratchDir = scratch, onClose = ::finish)
             }
         }
     }
 
     companion object {
         private const val EXTRA_DESIGN_ID = "designId"
+        private const val EXTRA_STORE_DIR = "storeDir"
 
         fun intent(context: Context, designId: String): Intent =
             Intent(context, DesignEditorActivity::class.java).putExtra(EXTRA_DESIGN_ID, designId)
+
+        /** Edit the design [designId] held in a different store folder, e.g. the Toy builder's scratch one. */
+        fun intent(context: Context, designId: String, storeDir: java.io.File): Intent =
+            intent(context, designId).putExtra(EXTRA_STORE_DIR, storeDir.absolutePath)
     }
 }
 
 @Composable
-private fun DesignEditor(designId: String, onClose: () -> Unit) {
+private fun DesignEditor(designId: String, scratchDir: java.io.File?, onClose: () -> Unit) {
     val context = LocalContext.current
-    val store = remember { Core.designStore }
+    val store = remember { scratchDir?.let { DesignStore(it) } ?: Core.designStore }
     val openFailed = stringResource(R.string.editor_open_failed)
 
     var state by remember { mutableStateOf<EditorState?>(null) }
@@ -790,11 +801,14 @@ private fun shadeLabel(level: Int): String = if (level == 0) {
 @Composable
 private fun PaletteRow(state: EditorState, onChanged: () -> Unit) {
     var shading by remember { mutableStateOf<Int?>(null) }
+    var adding by remember { mutableStateOf(false) }
     val reshade = stringResource(R.string.editor_shade_reshade)
+    val addShade = stringResource(R.string.editor_shade_add)
     NoRipple {
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).selectableGroup(),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             state.brushIndices.forEach { index ->
                 val level = state.levelAt(index)
@@ -802,7 +816,6 @@ private fun PaletteRow(state: EditorState, onChanged: () -> Unit) {
                 val label = shadeLabel(level)
                 Box(
                     Modifier
-                        .padding(horizontal = 8.dp)
                         .size(SWATCH_SIZE)
                         .demoTarget(DemoTarget.PALETTE, index)
                         .combinedClickable(
@@ -820,8 +833,18 @@ private fun PaletteRow(state: EditorState, onChanged: () -> Unit) {
                     SwatchFace(level = level, selected = isSelected, modifier = Modifier.fillMaxSize())
                 }
             }
+            if (state.canAddShade) Box(
+                Modifier
+                    .size(SWATCH_SIZE)
+                    .combinedClickable(role = Role.Button, onClick = { adding = true })
+                    .semantics { contentDescription = addShade },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("+", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
+    if (adding) NewShadeDialog(state, onChanged, onDismiss = { adding = false })
     shading?.let { index ->
         ShadeDialog(
             state = state,
@@ -832,12 +855,21 @@ private fun PaletteRow(state: EditorState, onChanged: () -> Unit) {
     }
 }
 
+/** Picks a brightness for a new swatch; closing it adds the swatch and makes it the brush. */
 @Composable
-private fun ShadeDialog(state: EditorState, index: Int, onChanged: () -> Unit, onDismiss: () -> Unit) {
-    var level by remember(index) { mutableIntStateOf(state.levelAt(index)) }
+private fun NewShadeDialog(state: EditorState, onChanged: () -> Unit, onDismiss: () -> Unit) {
+    // start between the brush and the next brightness up, so the first slider position is useful
+    val start = remember { (state.brushValue() + DesignFrames.MAX_BRIGHTNESS) / 2 }
+    ShadeDialog(state, index = -1, initial = start, onChanged = onChanged, onDismiss = onDismiss)
+}
+
+@Composable
+private fun ShadeDialog(state: EditorState, index: Int, onChanged: () -> Unit, onDismiss: () -> Unit, initial: Int? = null) {
+    var level by remember(index) { mutableIntStateOf(initial ?: state.levelAt(index)) }
     MotionDialog(
         onDismiss = {
-            if (state.setBrushLevel(index, level)) onChanged()
+            val changed = if (index < 0) state.addBrushLevel(level) else state.setBrushLevel(index, level)
+            if (changed) onChanged()
             onDismiss()
         },
     ) { dismiss ->
@@ -1158,6 +1190,24 @@ internal class EditorState(design: Design, codename: PokemonCodename) {
         return true
     }
 
+    /**
+     * A new swatch, like a new colour in a paint program: it becomes the brush. A shade the design
+     * already has is just selected, so the palette never holds the same brightness twice.
+     */
+    fun addBrushLevel(level: Int): Boolean {
+        val wanted = level.coerceIn(0, DesignFrames.MAX_BRIGHTNESS)
+        val existing = design.levels.indexOf(wanted)
+        if (existing in 0 until MAX_SWATCHES) { brushIndex = existing; return false }
+        if (design.levels.size >= DesignFrames.MAX_PALETTE || brushIndices.size >= MAX_SWATCHES) return false
+        val levels = design.levels + wanted
+        design = design.copy(levels = levels, variants = repaletted(levels))
+        brushIndex = levels.lastIndex
+        markEdited()
+        return true
+    }
+
+    val canAddShade: Boolean get() = design.levels.size < DesignFrames.MAX_PALETTE && brushIndices.size < MAX_SWATCHES
+
     private fun stillPainted(level: Int): Boolean =
         frames.any { entry -> entry.frame.copyOfCells().any { it == level } } ||
             closedVariantCells().any { cells -> cells.any { it == level } }
@@ -1471,6 +1521,6 @@ internal class EditorState(design: Design, codename: PokemonCodename) {
     }
 
     private companion object {
-        const val MAX_SWATCHES = 3
+        const val MAX_SWATCHES = 8
     }
 }

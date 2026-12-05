@@ -55,6 +55,8 @@ interface TiltPort {
 interface InclinePort {
     fun pitchDegrees(): Float?
     fun rollDegrees(): Float?
+    /** 100 lying face up, 0 on its edge, -100 face down; null when the phone has no such sensor. */
+    fun faceUpPercent(): Float? = null
 }
 
 interface LightPort {

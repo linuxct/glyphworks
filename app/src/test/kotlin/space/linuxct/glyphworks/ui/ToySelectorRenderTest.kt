@@ -34,6 +34,15 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
@@ -402,8 +411,30 @@ class ToySelectorRenderTest {
                 assertTrue("The light play button needs a distinct fill against the page",
                     (pageFill.luminance() + 0.05f) / (buttonFill.luminance() + 0.05f) >= 3f)
                 val rotation = compose.onNodeWithContentDescription("Active")
-                rotation.assertIsOn().performClick().assertIsOff()
+                rotation.assertIsOn().performClick()
                 assertEquals("ambient", fixture.prefs.getString(PrefKeys.CURRENT_SCREEN, ""))
+                // a toy that is switched off leaves the deck; the chooser is where it comes back
+                compose.waitForIdle()
+                compose.onAllNodesWithContentDescription("Battery").assertCountEquals(0)
+                compose.onNodeWithTag("manage-toys").performScrollTo()
+                compose.onNodeWithTag("manage-toys").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                compose.waitForIdle()
+                run {
+                    val end = System.currentTimeMillis() + 10_000
+                    while (compose.onAllNodesWithTag("manager-search").fetchSemanticsNodes().isEmpty() && System.currentTimeMillis() < end) {
+                        org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        compose.mainClock.advanceTimeBy(20); compose.waitForIdle(); Thread.sleep(10)
+                    }
+                    compose.onNodeWithTag("manager-search").performTextInput("Battery")
+                    while (compose.onAllNodesWithTag("manager-row-battery").fetchSemanticsNodes().isEmpty() && System.currentTimeMillis() < end) {
+                        org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+                        compose.mainClock.advanceTimeBy(20); compose.waitForIdle(); Thread.sleep(10)
+                    }
+                }
+                compose.onNodeWithTag("manager-row-battery").performClick()
+                compose.onNodeWithTag("manager-done").performClick()
+                compose.waitForIdle()
+                compose.onNodeWithContentDescription("Battery").performClick()
                 val page = compose.onRoot().fetchSemanticsNode().boundsInRoot
                 val orderDialog = compose.onNode(isDialog())
                 fun openOrderDialog() {

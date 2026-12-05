@@ -17,6 +17,7 @@ import space.linuxct.glyphworks.screens.DinoGame
 import space.linuxct.glyphworks.screens.DinoScreen
 import space.linuxct.glyphworks.screens.EyesScreen
 import space.linuxct.glyphworks.screens.ScreenRegistry
+import space.linuxct.glyphworks.screens.ToyScreen
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.PriorityQueue
@@ -34,6 +35,8 @@ class ToyPreview(
     val size: Int,
     private val prefs: Prefs,
     design: Design? = null,
+    /** Makes a fresh screen for a toy or design in the person's feed, or null if [id] is not one. */
+    private val feedScreen: (String) -> GlyphScreen? = { null },
 ) : AutoCloseable {
     init { require(size == 13 || size == 25) { "Unsupported preview panel: $size" } }
 
@@ -50,9 +53,15 @@ class ToyPreview(
     private var scheduler: PreviewScheduler? = null
     private var closed = false
 
+    /** True when the selected toy is being pressed on its own to show what it does. */
+    var demoPresses = false
+        private set
+
     fun select(id: String) {
+        demoPresses = false
         check(!closed) { "Preview is closed" }
         val registered = ScreenRegistry.create().firstOrNull { it.id == id }
+            ?: feedScreen(id)
             ?: throw IllegalArgumentException("Unknown toy: $id")
         deactivate()
         selectedId = id
@@ -85,6 +94,11 @@ class ToyPreview(
         screen.onActivate(ScreenContext(size, localPrefs, ports, queue) { incoming ->
             pixels = mask(incoming, size)
         })
+        if (FeedIds.isFeed(id) && screen.demoPressOnStart) {
+            // a toy that shows nothing until pressed gets pressed, so its card and preview are alive
+            demoPresses = true
+            if (screen is ToyScreen) queue.repeat(350, 450) { screen.onEvent(Events.CHANGE) } else screen.onEvent(Events.CHANGE)
+        }
         when (id) {
             "ambient" -> queue.repeat(AMBIENT_CYCLE_MS, AMBIENT_CYCLE_MS) { screen.onEvent(Events.CHANGE) }
             "dice", "coin" -> queue.repeat(500, 3_000) { screen.onEvent(Events.CHANGE) }
@@ -206,7 +220,10 @@ class ToyPreview(
         )
 
         /** Stable card poses use the real artwork without sampling an arbitrary interaction frame. */
-        fun thumbnail(id: String, size: Int, prefs: Prefs, design: Design? = null): IntArray {
+        fun thumbnail(
+            id: String, size: Int, prefs: Prefs, design: Design? = null,
+            feedScreen: (String) -> GlyphScreen? = { null },
+        ): IntArray {
             require(size == 13 || size == 25) { "Unsupported preview panel: $size" }
             val frame = when (id) {
                 "bottle" -> BottleScreen.renderIdle(size)
@@ -214,9 +231,10 @@ class ToyPreview(
                 "coin" -> CoinScreen.renderResult(size, heads = true,
                     design = prefs.getInt(PrefKeys.COIN_DESIGN, PrefKeys.COIN_DESIGN_DEF))
                 "eyes" -> EyesScreen.renderFrame(size, pupilX = -1f, pupilY = -1f, blinkPhase = -1)
-                else -> ToyPreview(size, prefs, design).use { preview ->
+                else -> ToyPreview(size, prefs, design, feedScreen).use { preview ->
                     preview.select(id)
-                    preview.advance(700)
+                    // a toy that waits for a press is shown a few presses in, not as an empty disc
+                    preview.advance(if (preview.demoPresses) 2_000 else 700)
                     preview.frame
                 }
             }

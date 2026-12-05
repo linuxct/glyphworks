@@ -135,6 +135,26 @@ class KeyActionRouter(
         }
     }
 
+    /** A short press while a game has the key: straight to the toy, no click window, no shortcuts. */
+    fun capturedPress() {
+        scheduler.run {
+            if (!screenManager.sessionLive) return@run
+            DebugLog.i(C, "captured press -> EVENT_CHANGE to '${screenManager.currentScreen().id}'")
+            screenManager.dispatchGlyphEvent(Events.CHANGE)
+            report(1, KeyAction.TOY_ACTION)
+        }
+    }
+
+    /** Two long presses while a game has the key: the way out. */
+    fun capturedExit() {
+        scheduler.run {
+            if (!screenManager.sessionLive) return@run
+            DebugLog.i(C, "captured exit -> next screen")
+            screenManager.next()
+            report(2, KeyAction.NEXT_TOY)
+        }
+    }
+
     fun glyphButtonChange() {
         scheduler.run {
             val menuModeOn = prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF)
