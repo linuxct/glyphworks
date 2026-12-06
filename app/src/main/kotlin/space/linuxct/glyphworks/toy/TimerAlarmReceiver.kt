@@ -3,8 +3,6 @@ package space.linuxct.glyphworks.toy
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.core.BrightnessScale
 import space.linuxct.glyphworks.core.PrefKeys
@@ -23,22 +21,17 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         Core.prefs.putLong(PrefKeys.TIMER_CHIMED_FOR, start)
         Core.ports.timer.chime()
 
-        // This push skips ScreenManager and takes its own lease, so nothing else stops
-        // it painting over a live session or the design editor's preview.
-        val matrixIsFree = !Core.screenManager.sessionLive && !Core.screenManager.livePreviewActive
-        if (matrixIsFree) {
-            val pendingResult = goAsync()
+        // The chime is independent of permission to light the matrix.
+        val pendingResult = goAsync()
+        Core.arbiter.showAlarmIfIdle(RENDER_SETTLE_MS, show = {
             val lease = Core.glyphLink.acquire("timer-alarm")
             val frame = BrightnessScale.scale(
                 TimerScreen.renderDone(Core.glyphLink.size),
                 Core.prefs.getFloat(PrefKeys.BRIGHTNESS, PrefKeys.BRIGHTNESS_DEF),
             )
             lease.pushFrame(frame)
-            Handler(Looper.getMainLooper()).postDelayed({
-                lease.release()
-                pendingResult.finish()
-            }, RENDER_SETTLE_MS)
-        }
+            lease
+        }, finished = pendingResult::finish)
     }
 
     private companion object {

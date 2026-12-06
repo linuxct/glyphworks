@@ -176,6 +176,59 @@ class SessionArbiterTest {
         arbiter.revive()
         assertFalse(manager.sessionLive)
     }
+    @Test fun `manual off releases immediately and only a settings change restores the toy`() = with(Fixture()) {
+        bind()
+        val first = leases.single()
+        first.firstFrameDelivered()
+        setting(PrefKeys.TOY_MANUALLY_OFF)
+        assertEquals(true, first.releaseImmediate)
+        assertEquals(listOf(true, false), sensorTransitions)
+        arbiter.setToyBound(false)
+        bind()
+        arbiter.revive()
+        router.glyphButtonChange()
+        router.firstPress()
+        router.execute(1)
+        arbiter.setPreviewActive(true)
+        manager.pushLivePreview(IntArray(625) { 127 })
+        arbiter.setPreviewActive(false)
+        advance(600_000)
+        assertEquals(1, leases.size)
+        assertFalse(manager.sessionLive)
+        setting(10)
+        assertTrue(manager.sessionLive)
+        leases.last().firstFrameDelivered()
+        advance(10_000)
+        assertFalse(manager.sessionLive)
+    }
+
+    @Test fun `saved off on cold launch blocks alarm frames and preview until explicitly enabled`() =
+        with(Fixture(PrefKeys.TOY_MANUALLY_OFF)) {
+            var finished = 0
+            arbiter.revive()
+            bind()
+            arbiter.setPreviewActive(true)
+            arbiter.showAlarmIfIdle(4000, { error("alarm must stay dark") }, { finished++ })
+            assertEquals(1, finished)
+            assertTrue(leases.isEmpty())
+            setting(0)
+            assertTrue(manager.sessionLive)
+            arbiter.setPreviewActive(false)
+            assertTrue(manager.sessionLive)
+        }
+
+    @Test fun `manual off interrupts an already visible timer alarm exactly once`() = with(Fixture()) {
+        val alarm = Lease {}
+        var finished = 0
+        arbiter.showAlarmIfIdle(4000, { alarm }, { finished++ })
+        assertEquals(0, finished)
+        setting(PrefKeys.TOY_MANUALLY_OFF)
+        assertEquals(true, alarm.releaseImmediate)
+        advance(4000)
+        assertEquals(1, finished)
+        assertTrue(leases.isEmpty())
+    }
+
 
     @Test fun `editor preview outlives timeout but closing it does not flash or wake a sleeping toy`() = with(Fixture()) {
         bind()

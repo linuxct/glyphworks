@@ -154,7 +154,8 @@
     <string name="toy_timeout_10s">10 seconds</string>
     <string name="toy_timeout_30s">30 seconds</string>
     <string name="toy_timeout_1m">1 minute</string>
-    <string name="toy_timeout_5m">5 minutes</string>
+    <string name="toy_timeout_off">Off until enabled again</string>
+    <string name="toy_timeout_off_summary">Off until enabled again. Choose a different option here to turn GlyphWorks back on. Other Glyph toys are unaffected.</string>
     <string name="screens_title">Glyph Toys</string>
     <string name="settings">Settings</string>
 

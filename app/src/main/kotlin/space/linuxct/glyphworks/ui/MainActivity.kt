@@ -1165,18 +1165,19 @@ private val toyTimeoutChoices = listOf(
     10 to R.string.toy_timeout_10s,
     30 to R.string.toy_timeout_30s,
     60 to R.string.toy_timeout_1m,
-    300 to R.string.toy_timeout_5m,
+    PrefKeys.TOY_MANUALLY_OFF to R.string.toy_timeout_off,
 )
 
 @Composable
 internal fun ToyTimeoutRow(prefs: Prefs = Core.prefs) {
-    val seconds by rememberPref(PrefKeys.TOY_TIMEOUT, prefs) { it.getInt(PrefKeys.TOY_TIMEOUT, PrefKeys.TOY_TIMEOUT_DEF) }
+    val seconds by rememberPref(PrefKeys.TOY_TIMEOUT, prefs, PrefKeys::toyTimeout)
     val label = toyTimeoutChoices.firstOrNull { it.first == seconds }?.second ?: R.string.toy_timeout_never
     var expanded by remember { mutableStateOf(false) }
     Box {
         SetupRow(
             title = stringResource(R.string.toy_timeout),
-            subtitle = stringResource(R.string.toy_timeout_summary, stringResource(label)),
+            subtitle = if (seconds == PrefKeys.TOY_MANUALLY_OFF) stringResource(R.string.toy_timeout_off_summary)
+                else stringResource(R.string.toy_timeout_summary, stringResource(label)),
             good = null,
             leading = Icons.Outlined.Schedule,
         ) { expanded = true }

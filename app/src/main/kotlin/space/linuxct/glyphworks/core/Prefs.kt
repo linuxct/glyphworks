@@ -30,6 +30,12 @@ object PrefKeys {
     // Seconds of inactivity before releasing a normal toy session; zero preserves always-on.
     const val TOY_TIMEOUT = "toyTimeoutSeconds"
     const val TOY_TIMEOUT_DEF = 0
+    const val TOY_MANUALLY_OFF = -1
+
+    fun toyTimeout(prefs: Prefs): Int = when (val value = prefs.getInt(TOY_TIMEOUT, TOY_TIMEOUT_DEF)) {
+        TOY_MANUALLY_OFF, 10, 30, 60 -> value
+        else -> TOY_TIMEOUT_DEF
+    }
 
     const val KEY_ACTION_TOASTS = "keyActionToasts"
     const val KEY_ACTION_TOASTS_DEF = false

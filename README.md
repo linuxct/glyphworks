@@ -132,11 +132,15 @@ Matrix.
 ### Turn off an idle GlyphWorks toy
 
 In **Settings → App settings → Turn off inactive toys**, choose 10 seconds, 30 seconds,
-1 minute or 5 minutes. The default, **Never**, keeps the existing always-on behavior.
+or 1 minute. The default, **Never**, keeps the existing always-on behavior.
 When the time runs out, GlyphWorks releases the matrix. Nothing OS’s Glyph settings and
 other carousel toys are unchanged. Press the Glyph Button (or the captured Essential Key)
 once to wake the toy, then press again to use it. Selecting GlyphWorks again in the
 system carousel or selecting a toy in the app also wakes it.
+
+Choose **Off until enabled again** to turn GlyphWorks off immediately. It stays off across
+restarts, button presses, previews and timer alarms until you choose another option here.
+Timer alarms still sound.
 
 ### The Nothing OS 5 look
 

@@ -34,6 +34,7 @@ class SessionArbiter(
     private var displayed = false
     private var previewActive = false
     private var lease: MatrixLease? = null
+    private var stopAlarm: (() -> Unit)? = null
     private var sessionId = 0L
 
     fun setToyBound(bound: Boolean) = scheduler.run {
@@ -55,8 +56,9 @@ class SessionArbiter(
     }
 
     fun onTimeoutChanged() = scheduler.run {
+        val wasManuallyOff = timeoutSeconds == PrefKeys.TOY_MANUALLY_OFF
         timeoutSeconds = readTimeout()
-        if (timeoutSeconds == 0) sleeping = false
+        if (wasManuallyOff || timeoutSeconds == 0) sleeping = false
         recompute(resetDeadline = true)
     }
 
@@ -64,6 +66,7 @@ class SessionArbiter(
     fun revive() = scheduler.run { recompute() }
 
     override fun onInteraction(): Boolean {
+        if (timeoutSeconds == PrefKeys.TOY_MANUALLY_OFF) return false
         val alreadyRunning = owner != Owner.NONE
         sleeping = false
         recompute(resetDeadline = true)
@@ -74,7 +77,23 @@ class SessionArbiter(
         lease?.pushFrame(frame)
     }
 
-    private fun readTimeout() = prefs.getInt(PrefKeys.TOY_TIMEOUT, PrefKeys.TOY_TIMEOUT_DEF)
+    /** Serialize the alarm's independent lease with switching the matrix off or selecting a toy. */
+    fun showAlarmIfIdle(durationMs: Long, show: () -> MatrixLease, finished: () -> Unit) = scheduler.run {
+        if (owner != Owner.NONE || timeoutSeconds == PrefKeys.TOY_MANUALLY_OFF || stopAlarm != null) {
+            finished()
+            return@run
+        }
+        val alarm = show()
+        val expiry = scheduler.postDelayed(durationMs) { stopAlarm?.invoke() }
+        stopAlarm = {
+            stopAlarm = null
+            expiry.cancel()
+            alarm.release(immediate = true)
+            finished()
+        }
+    }
+
+    private fun readTimeout() = PrefKeys.toyTimeout(prefs)
 
     private fun armTimeout() {
         deadline?.cancel()
@@ -94,12 +113,14 @@ class SessionArbiter(
 
     private fun recompute(resetDeadline: Boolean = false) {
         val newOwner = when {
+            timeoutSeconds == PrefKeys.TOY_MANUALLY_OFF -> Owner.NONE
             previewActive -> Owner.PREVIEW
             sleeping -> Owner.NONE
             toyBound -> Owner.TOY
             masterOn() && isSupported -> Owner.DIRECT
             else -> Owner.NONE
         }
+        if (newOwner != Owner.NONE || timeoutSeconds == PrefKeys.TOY_MANUALLY_OFF) stopAlarm?.invoke()
         if (newOwner == owner) {
             if (resetDeadline) armTimeout()
             return
@@ -123,7 +144,7 @@ class SessionArbiter(
             onSessionChanged(true)
         } else if (!shouldRun && wasRunning) {
             screenManager.stopSession()
-            lease?.release(immediate = timeoutSeconds > 0)
+            lease?.release(immediate = timeoutSeconds != 0)
             lease = null
             onSessionChanged(false)
         }

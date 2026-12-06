@@ -40,12 +40,12 @@ class ToyTimeoutSettingsTest {
             val row = compose.onNodeWithText("Turn off inactive toys")
             compose.onNodeWithText("Never.", substring = true).assertIsDisplayed()
             row.performClick()
-            for (choice in listOf("Never", "10 seconds", "30 seconds", "1 minute", "5 minutes")) {
+            for (choice in listOf("Never", "10 seconds", "30 seconds", "1 minute", "Off until enabled again")) {
                 compose.onNodeWithText(choice).assertIsDisplayed()
             }
-            compose.onNodeWithText("5 minutes").performClick()
-            compose.onNodeWithText("5 minutes.", substring = true).assertIsDisplayed()
-            assertEquals(300, AndroidPrefs(activity.get()).getInt(PrefKeys.TOY_TIMEOUT, -1))
+            compose.onNodeWithText("Off until enabled again").performClick()
+            compose.onNodeWithText("Off until enabled again.", substring = true).assertIsDisplayed()
+            assertEquals(PrefKeys.TOY_MANUALLY_OFF, AndroidPrefs(activity.get()).getInt(PrefKeys.TOY_TIMEOUT, 0))
             val bitmap = row.captureToImage().asAndroidBitmap()
             val file = File("build/reports/selector/toy-timeout.png")
             file.parentFile!!.mkdirs()
