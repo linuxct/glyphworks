@@ -34,6 +34,7 @@ class ToyPreview(
     val size: Int,
     private val prefs: Prefs,
     design: Design? = null,
+    private val cellularAvailable: Boolean = false,
 ) : AutoCloseable {
     init { require(size == 13 || size == 25) { "Unsupported preview panel: $size" } }
 
@@ -183,7 +184,7 @@ class ToyPreview(
             phoneStatus = if (PhoneStatusKind.entries.any { it.id == id }) PhoneStatusPort {
                 val elapsed = clock.elapsed
                 PhoneStatusSnapshot(
-                    cellular = if (id == PhoneStatusKind.CELLULAR.id) CellularStatus(true, "5G", 4) else null,
+                    cellular = if (cellularAvailable && id == PhoneStatusKind.CELLULAR.id) CellularStatus(true, "5G", 4) else null,
                     wifi = if (id == PhoneStatusKind.WIFI.id) WifiStatus(true, 5) else null,
                     ringer = when (clock.elapsed / 3_000 % 3) {
                         0L -> RingerStatus.SOUND
@@ -206,7 +207,7 @@ class ToyPreview(
         )
 
         /** Stable card poses use the real artwork without sampling an arbitrary interaction frame. */
-        fun thumbnail(id: String, size: Int, prefs: Prefs, design: Design? = null): IntArray {
+        fun thumbnail(id: String, size: Int, prefs: Prefs, design: Design? = null, cellularAvailable: Boolean = false): IntArray {
             require(size == 13 || size == 25) { "Unsupported preview panel: $size" }
             val frame = when (id) {
                 "bottle" -> BottleScreen.renderIdle(size)
@@ -214,7 +215,7 @@ class ToyPreview(
                 "coin" -> CoinScreen.renderResult(size, heads = true,
                     design = prefs.getInt(PrefKeys.COIN_DESIGN, PrefKeys.COIN_DESIGN_DEF))
                 "eyes" -> EyesScreen.renderFrame(size, pupilX = -1f, pupilY = -1f, blinkPhase = -1)
-                else -> ToyPreview(size, prefs, design).use { preview ->
+                else -> ToyPreview(size, prefs, design, cellularAvailable).use { preview ->
                     preview.select(id)
                     preview.advance(700)
                     preview.frame

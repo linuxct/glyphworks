@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="phone_status_cellular_permission">Phone permission</string>
-    <string name="phone_status_cellular_permission_needed">Allow access to show mobile data and signal strength.</string>
+    <string name="phone_status_cellular_permission_needed">Lets the Cellular toy show your network type and signal strength. Without it, the toy shows a question mark.</string>
 </resources>

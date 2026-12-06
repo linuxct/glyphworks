@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
@@ -20,10 +21,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 
+internal fun Context.hasCellularHardware(): Boolean =
+    packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+
+internal fun Context.canPreviewCellular(): Boolean = hasCellularHardware() &&
+    checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+
 @Composable
 internal fun CellularStatusPermission() {
     val context = LocalContext.current
-    if (!remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY) }) return
+    if (!remember(context) { context.hasCellularHardware() }) return
     val permission = Manifest.permission.READ_PHONE_STATE
     var granted by remember(context) { mutableStateOf(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {

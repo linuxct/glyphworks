@@ -26,7 +26,7 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Music Visualizer | – | An FFT spectrum with log-spaced bands, three themes, an adjustable response speed, and a noise floor while audio plays. |
 | AI App | – | Shows an animated icon while ChatGPT, Claude, or Gemini is open; otherwise the matrix is blank. Turn on **Detect open AI apps** in Toy settings. |
 | Custom Design | ✅ | Plays a design you drew in the Create tab. Its cog picks which one; a press plays, pauses or replays it depending on the design's key mode. |
-| Cellular | – | Scrolls the mobile network generation or `OFF` into five signal bars. Phone permission enables more complete network information. |
+| Cellular | – | Scrolls the mobile network generation or `OFF` into five signal bars. Without Phone permission the toy and its preview show `?`. Grant access during setup or in **Cellular → Toy settings**. |
 | Wi-Fi | – | Wi-Fi arcs indicate signal strength; a slash means disconnected. |
 | Ringer | – | Shows sound, vibrate, or silent. |
 | Airplane mode | – | The plane flies up and holds when enabled, then flies off the top when disabled. |

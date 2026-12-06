@@ -157,9 +157,10 @@ internal fun ToysTab(
     )
     var thumbnails by remember { mutableStateOf<Map<String, IntArray>>(emptyMap()) }
     LaunchedEffect(panelSize, revision, design) {
+        val cellularAvailable = context.canPreviewCellular()
         thumbnails = withContext(Dispatchers.Default) {
             SCREEN_DISPLAY_NAMES.keys.associateWith { id ->
-                ToyPreview.thumbnail(id, panelSize, Core.prefs, design)
+                ToyPreview.thumbnail(id, panelSize, Core.prefs, design, cellularAvailable)
             } + (ToyRequest.ID to requestFrame.value)
         }
     }
@@ -569,9 +570,10 @@ private fun rememberToyPlayer(
     motion: Boolean,
 ): ToyPlayerState {
     val state = remember(size) { ToyPlayerState(size) }
+    val context = LocalContext.current
     LaunchedEffect(id, size, revision, design, running, motion) {
         if (!running) return@LaunchedEffect
-        val engine = ToyPreview(size, Core.prefs, design)
+        val engine = ToyPreview(size, Core.prefs, design, cellularAvailable = id == "cellular" && context.canPreviewCellular())
         state.engine = engine
         try {
             engine.select(id)

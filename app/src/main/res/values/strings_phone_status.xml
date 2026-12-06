@@ -7,7 +7,7 @@
     <string name="screen_flashlight">Flashlight</string>
     <string name="screen_hotspot">Hotspot</string>
 
-    <string name="toys_desc_cellular">Mobile data, network type, and signal strength.</string>
+    <string name="toys_desc_cellular">Signal and network type. Requires Phone permission in Toy settings.</string>
     <string name="toys_desc_wifi">Wi-Fi connection and signal strength.</string>
     <string name="toys_desc_ringer">Sound, vibrate, or silent at a glance.</string>
     <string name="toys_desc_airplane">A plane takes flight when airplane mode is on.</string>

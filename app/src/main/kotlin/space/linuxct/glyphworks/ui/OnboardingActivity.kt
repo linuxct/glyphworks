@@ -379,6 +379,7 @@ private fun PermsPage(refreshTick: Int, onRefresh: () -> Unit) {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { onRefresh() }
 
+    val hasCellular = remember(context) { context.hasCellularHardware() }
     PageScaffold(ART_LOCK, stringResource(R.string.onb_perms_title)) {
         BodyText(stringResource(R.string.onb_perms_body))
         Spacer(Modifier.height(16.dp))
@@ -394,6 +395,14 @@ private fun PermsPage(refreshTick: Int, onRefresh: () -> Unit) {
                 R.string.information_notification_onboarding,
                 granted = remember(refreshTick) { NotificationAccess.isGranted(context) },
             ) { openInformationSettings(context, NotificationAccess.settingsIntent(context)) }
+            if (hasCellular) {
+                HorizontalDivider()
+                PermRow(
+                    R.string.phone_status_cellular_permission,
+                    R.string.phone_status_cellular_permission_needed,
+                    granted = remember(refreshTick) { hasAny(context, Manifest.permission.READ_PHONE_STATE) },
+                ) { launcher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE)) }
+            }
             HorizontalDivider()
             PermRow(
                 R.string.onb_perm_mic,
@@ -575,13 +584,15 @@ private fun DonePage(refreshTick: Int) {
                 R.string.onb_recap_key to isEssentialKeyServiceEnabled(context),
                 R.string.onb_perm_notif to hasAny(context, Manifest.permission.POST_NOTIFICATIONS),
                 R.string.information_notification_access to NotificationAccess.isGranted(context),
+                if (context.hasCellularHardware()) R.string.phone_status_cellular_permission to
+                    hasAny(context, Manifest.permission.READ_PHONE_STATE) else null,
                 R.string.onb_perm_mic to hasAny(context, Manifest.permission.RECORD_AUDIO),
                 R.string.onb_perm_loc to hasAny(
                     context,
                     Manifest.permission.ACCESS_COARSE_LOCATION,
                 ),
                 R.string.onb_perm_alarm to canExactAlarm(context),
-            )
+            ).filterNotNull()
         }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.padding(vertical = 6.dp)) {

@@ -23,6 +23,23 @@ class ToyPreviewTest {
         if (PanelMask.contains(index % size, index / size, size)) frame[index] else 0
     }
 
+    @Test fun `cellular permission controls both the card and the animated demo`() {
+        val prefs = FakePrefs()
+        for (size in listOf(13, 25)) {
+            val unknown = PhoneStatusRenderer.renderCellular(size, null, 0)
+            for (granted in listOf(false, true)) {
+                ToyPreview(size, prefs, cellularAvailable = granted).use { preview ->
+                    preview.select("cellular")
+                    preview.advance(700)
+                    assertEquals(!granted, unknown.contentEquals(preview.frame))
+                    assertArrayEquals(preview.frame, ToyPreview.thumbnail("cellular", size, prefs, cellularAvailable = granted))
+                    preview.advance(2_000)
+                    assertEquals(!granted, unknown.contentEquals(preview.frame))
+                }
+            }
+        }
+    }
+
     @Test fun `Ambient demonstrates selected backgrounds even when live status indicators are enabled`() {
         for (size in listOf(13, 25)) {
             val backgroundPrefs = FakePrefs().apply {

@@ -111,6 +111,8 @@ class ToySelectorRenderTest {
 
     @Test fun wifiStatusPreview() = render(13, "wifi-status", "wifi", "Wi-Fi")
 
+    @Test fun cellularWithoutPhonePermission() = render(13, "cellular-no-permission", "cellular", "Cellular")
+
     @Test fun ambientPhoneStatusSettings() = render(13, "ambient-phone-status")
 
     @Test
