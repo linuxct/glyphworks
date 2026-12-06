@@ -7,7 +7,7 @@ class WeatherCacheCodecTest {
     private val now = 1_783_000_000_000L
     private val entry = WeatherCacheEntry(
         WeatherLocation.create(40.41689, -3.70381, now)!!,
-        WeatherObservation(-12.5, WeatherCondition.SNOW, false, now), now,
+        WeatherObservation(-12.5, WeatherCondition.SNOW, false, now, surfacePressureHpa = 942.3), now,
     )
 
     @Test fun `cache round trips only rounded location and minimal observation`() {
@@ -15,6 +15,13 @@ class WeatherCacheCodecTest {
         assertEquals(entry, WeatherCacheCodec.decode(encoded, now))
         assertFalse(encoded.contains("40.41689"))
         assertTrue(encoded.length < WeatherCacheCodec.MAX_BYTES)
+    }
+
+    @Test fun `older v1 observation without pressure still restores its weather`() {
+        val legacy = """{"version":1,"latitude":40.42,"longitude":-3.7,"locatedAtMillis":$now,
+            "temperatureC":-12.5,"condition":"SNOW","isDay":false,"observedAtMillis":$now,"fetchedAtMillis":$now}"""
+        assertEquals(entry.copy(observation = entry.observation.copy(surfacePressureHpa = null)),
+            WeatherCacheCodec.decode(legacy, now))
     }
 
     @Test fun `saved fetch and observation times both bound expiry across process restarts`() {

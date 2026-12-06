@@ -257,6 +257,10 @@ class ToyPreviewTest {
                 preview.advance(4_000)
                 val weather = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY)
                 assertArrayEquals(WeatherRenderer.renderFrame(size, weather, 4_000, true, WeatherPrefs.NOTHING_INSPIRED), preview.frame)
+                prefs.putBoolean(WeatherPrefs.SHOW_PRESSURE, true)
+                preview.advance(4_000)
+                assertArrayEquals(WeatherRenderer.renderFrame(size, weather.copy(surfacePressureHpa = 1013.2),
+                    8_000, showPressure = true), preview.frame)
             }
         }
     }

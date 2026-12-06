@@ -19,6 +19,18 @@ class OpenMeteoResponseTest {
         assertNotNull(OpenMeteoResponse.parse(response(temp = "50.0"), now))
     }
 
+    @Test fun `surface pressure requires an hPa value and never falls back to sea level pressure`() {
+        fun observation(value: String, unit: String = "hPa") = OpenMeteoResponse.parse(response()
+            .replace("\"current_units\":{", "\"current_units\":{\"surface_pressure\":\"$unit\",")
+            .replace("\"current\":{", "\"current\":{\"surface_pressure\":$value,\"pressure_msl\":1014.3,"), now)!!
+        assertEquals(775.2, observation("775.2").surfacePressureHpa!!, 0.0)
+        assertNull(OpenMeteoResponse.parse(response(), now)!!.surfacePressureHpa)
+        assertNull(observation("775.2", "Pa").surfacePressureHpa)
+        for (invalid in listOf("null", "\"775.2\"", "0", "99999")) {
+            assertNull(observation(invalid).surfacePressureHpa)
+        }
+    }
+
     @Test fun `all documented WMO codes map to appropriate artwork`() {
         val expected = mapOf(
             WeatherCondition.CLEAR to listOf(0, 1),
@@ -57,7 +69,7 @@ class OpenMeteoResponseTest {
         val url = OpenMeteoResponse.requestUrl(WeatherLocation.create(40.41689, -3.70381, now)!!)
         assertTrue(url.startsWith("https://api.open-meteo.com/v1/forecast?"))
         assertTrue(url.contains("latitude=40.42&longitude=-3.7"))
-        assertTrue(url.contains("current=temperature_2m,weather_code,is_day"))
+        assertTrue(url.contains("current=temperature_2m,weather_code,is_day,surface_pressure&"))
         assertTrue(url.contains("timeformat=unixtime"))
         assertFalse(url.contains("apikey"))
     }

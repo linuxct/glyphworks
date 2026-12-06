@@ -15,4 +15,5 @@ data class WeatherSnapshot(
     val condition: WeatherCondition? = null,
     val isDay: Boolean = true,
     val observedAtMillis: Long = 0,
+    val surfacePressureHpa: Double? = null,
 )

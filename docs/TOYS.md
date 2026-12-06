@@ -13,7 +13,7 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Moon Phase | – | Tonight's moon on a textured lunar surface: dim maria, bright highlands, a soft terminator and faint earthshine. |
 | Notifications | – | Outstanding dismissible notifications: 0–9, then 9+. Choose a large envelope, lowercase “txt”, count with notification dot, or full-size bell/count marquee. Requires Android notification access; unavailable access is different from zero. |
 | Now Playing | – | Scrolls the current track title and artist across the matrix. Reads the active player's media session with optional notification access, not microphone access. |
-| Weather | – | Current conditions and temperature from Open-Meteo. Hold the icon for 3 seconds, slide left into temperature, hold for 3 seconds, then slide left into the returning icon. Celsius or Fahrenheit. Requires opt-in and approximate location. |
+| Weather | – | Current conditions and temperature (°C or °F) from Open-Meteo, with optional local atmospheric pressure (hPa). Requires opt-in and approximate location. |
 | Dice | ✅ | D4, D6, D8, D12 or D20. Press or shake to roll. |
 | Coin Flip | ✅ | Press or shake to flip. Two looks: H/T letters, or a monarch's profile and a euro-style "1". |
 | Dino Run | ✅ | An endless runner. Press to start, press to jump. Clip a cactus and your score blinks; one more press starts again. |
@@ -116,7 +116,10 @@ approximate-location access clears its cache; disabling device location preserve
 as stale until it expires.
 
 The weather icon and temperature each hold for 3 seconds, separated by a roughly 1-second slide
-from right to left. The temperature sits above its °C or °F label. Returning to Weather restarts
+from right to left. Enable **Show atmospheric pressure** in Weather settings to add a third panel
+after temperature, including in Ambient. It shows local surface pressure at the approximate location’s
+elevation (not pressure adjusted to sea level), rounded to the nearest hectopascal (hPa). If the
+observation has no pressure reading, Weather skips that panel. Returning to Weather restarts
 at the icon. Conditions include clear day/night,
 partly cloudy, overcast, fog, rain, snow and thunderstorms. Artwork is drawn separately for the
 Phone (4a) Pro's 13×13 panel and Phone (3)'s 25×25 panel.

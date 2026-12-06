@@ -145,6 +145,11 @@ class InformationAmbientBackgroundsTest {
             assertTrue(screen.composite(c).contentEquals(WeatherRenderer.renderFrame(size, weather.value, 4_000)))
             h.prefs.putString(WeatherPrefs.UNIT, WeatherPrefs.FAHRENHEIT)
             assertTrue(screen.composite(c).contentEquals(WeatherRenderer.renderFrame(size, weather.value, 4_000, true)))
+            weather.value = weather.value.copy(surfacePressureHpa = 842.7)
+            h.prefs.putBoolean(WeatherPrefs.SHOW_PRESSURE, true)
+            h.clock.advance(4_000)
+            assertArrayEquals(WeatherRenderer.renderFrame(size, weather.value, 8_000, showPressure = true),
+                screen.composite(c))
             h.spectrum.values = FloatArray(32) { 0.8f }
             screen.composite(c)
             h.clock.advance(10_000)

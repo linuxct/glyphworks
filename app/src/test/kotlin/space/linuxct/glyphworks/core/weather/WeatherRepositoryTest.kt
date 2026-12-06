@@ -39,6 +39,19 @@ class WeatherRepositoryTest {
             elapsed + WeatherPolicy.REFRESH_MS))
     }
 
+    @Test fun `refresh publishes current pressure without retaining a previous reading when missing`() {
+        val repository = repository()
+        val first = repository.beginRequest(now, elapsed)!!
+        repository.succeed(first, observation.copy(surfacePressureHpa = 832.4), now, elapsed)
+        assertEquals(832.4, repository.snapshot(now).surfacePressureHpa!!, 0.0)
+        val next = now + WeatherPolicy.REFRESH_MS
+        val nextElapsed = elapsed + WeatherPolicy.REFRESH_MS
+        val refresh = repository.beginRequest(next, nextElapsed)!!
+        repository.succeed(refresh, observation.copy(observedAtMillis = next), next, nextElapsed)
+        assertEquals(WeatherStatus.READY, repository.snapshot(next).status)
+        assertNull(repository.snapshot(next).surfacePressureHpa)
+    }
+
     @Test fun `manual refresh respects request minimum and provider backoff`() {
         val repository = repository()
         val request = repository.beginRequest(now, elapsed)!!

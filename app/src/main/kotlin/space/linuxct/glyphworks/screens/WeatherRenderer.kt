@@ -9,7 +9,7 @@ import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.MatrixCanvas
 import kotlin.math.roundToInt
 
-/** The two panels move left along one repeating strip; the incoming panel starts on the right. */
+/** Panels move left along one repeating strip; the incoming panel starts on the right. */
 object WeatherRenderer {
     const val HOLD_MS = 3_000L
     const val SLIDE_MS = 1_000L
@@ -21,6 +21,7 @@ object WeatherRenderer {
         elapsedMs: Long,
         fahrenheit: Boolean = false,
         iconStyle: String = WeatherPrefs.ORIGINAL,
+        showPressure: Boolean = false,
     ): IntArray {
         val c = MatrixCanvas(size)
         val usable = snapshot.status == WeatherStatus.READY || snapshot.status == WeatherStatus.STALE
@@ -31,21 +32,22 @@ object WeatherRenderer {
             InformationDrawing.text(c, mark, if (size >= 25) 14 else 8, if (size >= 25) 2 else 1)
             return InformationDrawing.mask(c)
         }
-        val phase = elapsedMs.coerceAtLeast(0) % LOOP_MS
-        when {
-            phase < HOLD_MS -> icon(c, snapshot, 0, iconStyle)
-            phase < HOLD_MS + SLIDE_MS -> {
-                val shift = ((phase - HOLD_MS) * size / SLIDE_MS).toInt()
-                icon(c, snapshot, -shift, iconStyle)
-                temperature(c, snapshot.temperatureC, fahrenheit, size - shift)
-            }
-            phase < 2 * HOLD_MS + SLIDE_MS -> temperature(c, snapshot.temperatureC, fahrenheit, 0)
-            else -> {
-                val shift = ((phase - 2 * HOLD_MS - SLIDE_MS) * size / SLIDE_MS).toInt()
-                temperature(c, snapshot.temperatureC, fahrenheit, -shift)
-                icon(c, snapshot, size - shift, iconStyle)
+        val pressureHpa = if (showPressure) snapshot.surfacePressureHpa else null
+        val panels = if (pressureHpa == null) 2 else 3
+        val panelMs = HOLD_MS + SLIDE_MS
+        val elapsed = elapsedMs.coerceAtLeast(0)
+        val current = (elapsed / panelMs % panels).toInt()
+        val phase = elapsed % panelMs
+        fun draw(panel: Int, shift: Int) {
+            when (panel) {
+                0 -> icon(c, snapshot, shift, iconStyle)
+                1 -> temperature(c, snapshot.temperatureC, fahrenheit, shift)
+                else -> pressure(c, pressureHpa!!, shift)
             }
         }
+        val shift = if (phase < HOLD_MS) 0 else ((phase - HOLD_MS) * size / SLIDE_MS).toInt()
+        draw(current, -shift)
+        if (shift > 0) draw((current + 1) % panels, size - shift)
         if (snapshot.status == WeatherStatus.STALE) c.set(size / 2, size - 1, 1800)
         return InformationDrawing.mask(c)
     }
@@ -172,6 +174,28 @@ object WeatherRenderer {
                 }
             }
         }
+    }
+
+    // Only the P ascender reaches the narrow top row of the 13×13 panel.
+    private val compactHpa = listOf("     ##    ", " #   # # # ", " ##  ## # #", " # # #  ###")
+    private val hpaLabel = listOf("#   ##     ", "#   # #  ##", "##  ##    #", "# # #   # #", "# # #   ###")
+
+    private fun pressure(c: MatrixCanvas, hpa: Double, shift: Int) {
+        val digits = hpa.roundToInt().toString()
+        val small = c.size == 13
+        val scale = if (small) 1 else 2
+        val y = if (small) 4 else 7
+        if (digits.length == 4) {
+            // Surface pressure in the thousands starts with 1. A narrow leading stroke makes
+            // four digits fit across the widest rows without clipping the units digit.
+            val x = (c.size - (10 * scale + 3)) / 2 + shift
+            c.fillRect(x, y, scale, Font3x5.HEIGHT * scale, MAX_BRIGHTNESS)
+            InformationDrawing.text(c, digits.substring(1), y, scale, shift + scale)
+        } else {
+            InformationDrawing.text(c, digits, y, scale, shift)
+        }
+        val unit = if (small) compactHpa else hpaLabel
+        c.blit(unit, (c.size - unit.first().length) / 2 + shift, if (small) 0 else 18, 2200)
     }
 
     private fun temperature(c: MatrixCanvas, celsius: Double, fahrenheit: Boolean, shift: Int) {

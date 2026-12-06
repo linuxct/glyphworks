@@ -75,6 +75,7 @@ import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.TestHarness
 import space.linuxct.glyphworks.core.GlyphLink
 import space.linuxct.glyphworks.core.PrefKeys
+import space.linuxct.glyphworks.core.WeatherPrefs
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import space.linuxct.glyphworks.ui.theme.fullContrastTopAppBarColors
 import space.linuxct.glyphworks.ui.theme.recordBackdrop
@@ -113,6 +114,8 @@ class ToySelectorRenderTest {
     @Test fun disabledToysClassic() = render(13, "disabled-classic", "hotspot", disabledFlow = true, lucent = false)
 
     @Test fun fluidPreviewAndMaterialSettings() = render(13, "fluid", "fluid", "Fluid Simulation")
+
+    @Test fun weatherPressureSettings() = render(25, "weather-phone3", "weather", "Weather")
 
     @Test fun aiAppPreviewAndOptIn() = render(13, "ai-app", "ai_app", "AI App")
 
@@ -394,6 +397,24 @@ class ToySelectorRenderTest {
                 compose.onNodeWithText("Material").assertIsDisplayed()
                 compose.onNodeWithText("Water").performClick()
                 compose.onNode(isSelected() and hasText("Water")).assertIsDisplayed()
+            }
+            if (focus == "weather") {
+                val settings = compose.onNodeWithText("Toy settings")
+                val pressure = compose.onNodeWithText(activity.get().getString(R.string.information_weather_show_pressure))
+                settings.performClick()
+                pressure.assertDoesNotExist()
+                compose.onNodeWithText("Enable weather").performScrollTo().performClick()
+                pressure.performScrollTo().assertIsDisplayed().performClick()
+                assertTrue(WeatherPrefs.showPressure(fixture.prefs))
+                compose.onNodeWithText("OK").performClick()
+                settings.performClick()
+                pressure.performScrollTo().assertIsDisplayed()
+                val screenshot = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+                File(output.parentFile, "weather-pressure-settings.png").outputStream().use {
+                    screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                pressure.performClick()
+                assertFalse(WeatherPrefs.showPressure(fixture.prefs))
             }
             if (focus == "ai_app") {
                 compose.onNodeWithText("Toy settings").performClick()

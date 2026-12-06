@@ -80,7 +80,7 @@ Ambient cycles through the backgrounds you enable, with a single press or option
 and charging still take priority. Notifications shows **0–9**, then **9+**, with a choice of envelope,
 lowercase “txt”, notification dot, or a full-size bell/count marquee. Ambient uses the individual
 toys' settings, including Battery's charging display and the Notifications style.
-Weather alternates a condition icon and temperature with a leftward marquee, in Celsius or Fahrenheit.
+Weather slides from the condition icon to temperature (°C or °F). Enable **Show atmospheric pressure** in Weather settings to add local surface pressure in hPa when available.
 
 The **AI App** toy shows a supported foreground app’s icon, or leaves the matrix dark. The same
 icons are available as an Ambient overlay. Both are opt-in and need the GlyphWorks accessibility

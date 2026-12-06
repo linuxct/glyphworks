@@ -129,7 +129,7 @@ class WeatherRepository {
                 nowMillis - entry.fetchedAtMillis >= WeatherPolicy.REFRESH_MS
             return WeatherSnapshot(if (stale) WeatherStatus.STALE else WeatherStatus.READY,
                 entry.observation.temperatureC, entry.observation.condition,
-                entry.observation.isDay, entry.observation.observedAtMillis)
+                entry.observation.isDay, entry.observation.observedAtMillis, entry.observation.surfacePressureHpa)
         }
         return WeatherSnapshot(when {
             location == null -> WeatherStatus.NO_LOCATION

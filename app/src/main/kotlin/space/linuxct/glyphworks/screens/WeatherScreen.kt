@@ -23,7 +23,7 @@ class WeatherScreen : GlyphScreen {
             wasReady = ready
             ctx.pushFrame(WeatherRenderer.renderFrame(ctx.size, snapshot,
                 ctx.ports.clock.elapsedMillis() - startedAt, WeatherPrefs.fahrenheit(ctx.prefs),
-                WeatherPrefs.iconStyle(ctx.prefs)))
+                WeatherPrefs.iconStyle(ctx.prefs), WeatherPrefs.showPressure(ctx.prefs)))
         }
     }
 

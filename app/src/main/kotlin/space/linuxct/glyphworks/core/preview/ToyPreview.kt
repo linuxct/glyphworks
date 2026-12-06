@@ -178,7 +178,8 @@ class ToyPreview(
                 object : Cancelable { override fun cancel() = Unit }
             },
             weather = object : WeatherPort {
-                override fun snapshot() = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY)
+                override fun snapshot() = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY,
+                    surfacePressureHpa = 1013.2)
                 override fun setActive(active: Boolean) = Unit
             },
             ambientAiApp = if (id == AI_APP_TOY_ID) {

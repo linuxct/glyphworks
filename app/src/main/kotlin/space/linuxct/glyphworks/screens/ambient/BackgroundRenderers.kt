@@ -289,6 +289,6 @@ private class WeatherBackground : AmbientBackground {
         if (usable && !wasUsable) startedAt = elapsedMs
         wasUsable = usable
         return WeatherRenderer.renderFrame(c.size, snapshot, elapsedMs - startedAt,
-            WeatherPrefs.fahrenheit(c.prefs), WeatherPrefs.iconStyle(c.prefs))
+            WeatherPrefs.fahrenheit(c.prefs), WeatherPrefs.iconStyle(c.prefs), WeatherPrefs.showPressure(c.prefs))
     }
 }

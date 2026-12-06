@@ -51,7 +51,7 @@ internal fun rememberInformationRefresh(): Int {
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
         NotificationSource.refreshAccess(context)
-        Core.weather.onConfigurationChanged()
+        // BaseApp reconciles weather on activity resume; opening display options only reads the cache.
         val job = scope.launch {
             while (isActive) {
                 tick++
@@ -161,6 +161,7 @@ internal fun WeatherSettings() {
     val enabled by rememberPref(WeatherPrefs.ENABLED) { it.getBoolean(WeatherPrefs.ENABLED, false) }
     val unit by rememberPref(WeatherPrefs.UNIT) { it.getString(WeatherPrefs.UNIT, WeatherPrefs.CELSIUS) }
     val iconStyle by rememberPref(WeatherPrefs.ICON_STYLE) { WeatherPrefs.iconStyle(it) }
+    val showPressure by rememberPref(WeatherPrefs.SHOW_PRESSURE) { WeatherPrefs.showPressure(it) }
     val coarse = remember(tick) { locationGranted(context) }
     val background = remember(tick) { backgroundLocationGranted(context) }
     val snapshot = remember(tick) { Core.ports.weather.snapshot() }
@@ -208,6 +209,9 @@ internal fun WeatherSettings() {
         }
         ChoiceRow(stringResource(R.string.information_weather_fahrenheit), unit == WeatherPrefs.FAHRENHEIT) {
             Core.prefs.putString(WeatherPrefs.UNIT, WeatherPrefs.FAHRENHEIT)
+        }
+        InformationSwitch(stringResource(R.string.information_weather_show_pressure), showPressure) {
+            Core.prefs.putBoolean(WeatherPrefs.SHOW_PRESSURE, it)
         }
         Text(stringResource(R.string.information_weather_icon_design), style = MaterialTheme.typography.labelLarge)
         ChoiceRow(stringResource(R.string.information_weather_icon_original), iconStyle == WeatherPrefs.ORIGINAL) {

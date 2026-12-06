@@ -38,6 +38,7 @@ data class WeatherObservation(
     val condition: WeatherCondition,
     val isDay: Boolean,
     val observedAtMillis: Long,
+    val surfacePressureHpa: Double? = null,
 ) {
     fun validAt(nowMillis: Long): Boolean = temperatureC.isFinite() && temperatureC in -100.0..70.0 &&
         observedAtMillis > 0 && nowMillis - observedAtMillis in
@@ -62,6 +63,9 @@ object WeatherPolicy {
     const val MAX_RETRY_AFTER_MS = 24 * 60 * 60_000L
     const val MOVEMENT_KM = 5.0
     const val MAX_RESPONSE_BYTES = 64 * 1024
+
+    // Generous bounds for surface pressure on Earth, including high mountains and below sea level.
+    internal fun surfacePressureHpa(value: Double?): Double? = value?.takeIf { it in 100.0..1200.0 }
 
     fun backoffMillis(failures: Int): Long =
         (MIN_REQUEST_MS * (1L shl (failures - 1).coerceIn(0, 6))).coerceAtMost(MAX_BACKOFF_MS)

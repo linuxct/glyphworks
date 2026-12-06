@@ -166,6 +166,35 @@ class InformationScreensTest {
         }
     }
 
+    @Test fun `pressure panel shows every rounded digit on both panels and skips absent observations`() {
+        for (size in listOf(13, 25)) {
+            val state = weather().copy(surfacePressureHpa = 1012.8)
+            fun frame(value: WeatherSnapshot, t: Long) = WeatherRenderer.renderFrame(size, value, t, showPressure = true)
+            val pressure = frame(state, 8000)
+            val number = MatrixCanvas(size)
+            if (size == 13) {
+                number.line(0, 4, 0, 8, MAX_BRIGHTNESS)
+                Font3x5.drawString(number, "013", 2, 4, MAX_BRIGHTNESS)
+            } else {
+                number.fillRect(1, 7, 2, 10, MAX_BRIGHTNESS)
+                InformationDrawing.text(number, "013", 7, 2, shift = 2)
+            }
+            val rows = if (size == 13) 4..8 else 7..16
+            for (y in rows) for (x in 0 until size) assertEquals(number.get(x, y), pressure[y * size + x])
+            val low = frame(state.copy(surfacePressureHpa = 837.6), 8_000)
+            val lowNumber = MatrixCanvas(size)
+            InformationDrawing.text(lowNumber, "838", rows.first, if (size == 13) 1 else 2)
+            for (y in rows) for (x in 0 until size) assertEquals(lowNumber.get(x, y), low[y * size + x])
+            // hPa remains visible apart from the digits for either magnitude.
+            assertTrue(pressure.indices.any { it / size !in rows && pressure[it] != 0 })
+            for (i in pressure.indices) if (i / size !in rows) assertEquals(pressure[i], low[i])
+            assertArrayEquals(pressure, frame(state, 10_999))
+            assertArrayEquals(frame(state, 0), frame(state, 12_000))
+            assertArrayEquals(frame(state, 0), frame(state.copy(surfacePressureHpa = null), 8_000))
+            assertArrayEquals(frame(state, 0), WeatherRenderer.renderFrame(size, state, 8_000))
+        }
+    }
+
     @Test fun `every envelope count retains all its glyph pixels inside the circular panel`() {
         val counts = (0..9).map { it to it.toString() } + listOf(10 to "9+", null to "?")
         for (size in listOf(13, 25)) {

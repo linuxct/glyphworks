@@ -20,6 +20,7 @@ object WeatherCacheCodec {
         put("longitude", entry.location.longitude)
         put("locatedAtMillis", entry.location.locatedAtMillis)
         put("temperatureC", entry.observation.temperatureC)
+        entry.observation.surfacePressureHpa?.let { put("surfacePressureHpa", it) }
         put("condition", entry.observation.condition.name)
         put("isDay", entry.observation.isDay)
         put("observedAtMillis", entry.observation.observedAtMillis)
@@ -51,6 +52,7 @@ object WeatherCacheCodec {
             condition,
             number("isDay")?.booleanOrNull ?: return null,
             number("observedAtMillis")?.longOrNull ?: return null,
+            WeatherPolicy.surfacePressureHpa(number("surfacePressureHpa")?.doubleOrNull),
         )
         return WeatherCacheEntry(location, observation,
             number("fetchedAtMillis")?.longOrNull ?: return null).takeIf { it.validAt(nowMillis) }

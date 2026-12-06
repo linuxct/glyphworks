@@ -11,10 +11,10 @@ import kotlinx.serialization.json.longOrNull
 object OpenMeteoResponse {
     fun requestUrl(location: WeatherLocation): String =
         "https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}" +
-            "&longitude=${location.longitude}&current=temperature_2m,weather_code,is_day" +
+            "&longitude=${location.longitude}&current=temperature_2m,weather_code,is_day,surface_pressure" +
             "&temperature_unit=celsius&timeformat=unixtime&timezone=GMT&forecast_days=1"
 
-    /** Provider errors, missing/null fields and unknown codes fail closed to unavailable. */
+    /** Missing required weather fields invalidate the response; pressure is optional. */
     fun parse(body: String, nowMillis: Long): WeatherObservation? = try {
         if (body.length > WeatherPolicy.MAX_RESPONSE_BYTES) null else parseCurrent(body, nowMillis)
     } catch (_: IllegalArgumentException) {
@@ -33,8 +33,10 @@ object OpenMeteoResponse {
         val seconds = number(current, "time")?.longOrNull?.takeIf {
             it in 1..Long.MAX_VALUE / 1000
         } ?: return null
+        val pressure = if ((units["surface_pressure"] as? JsonPrimitive)?.content == "hPa")
+            WeatherPolicy.surfacePressureHpa(number(current, "surface_pressure")?.doubleOrNull) else null
         return WeatherObservation(temperature, condition(code) ?: return null, day == 1,
-            seconds * 1000).takeIf { it.validAt(nowMillis) }
+            seconds * 1000, pressure).takeIf { it.validAt(nowMillis) }
     }
 
     private fun number(current: JsonObject, key: String): JsonPrimitive? =
