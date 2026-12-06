@@ -101,7 +101,6 @@ import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.BuildConfig
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.PrefKeys
-import space.linuxct.glyphworks.core.SessionArbiter
 import space.linuxct.glyphworks.core.design.DESIGN_FORMAT
 import space.linuxct.glyphworks.core.design.DESIGN_FORMAT_VERSION
 import space.linuxct.glyphworks.core.design.DEFAULT_LEVELS
@@ -595,7 +594,7 @@ internal fun showDesignOnMatrix(design: Design): ShowOnMatrix {
     Core.scheduler.run { Core.screenManager.refreshCurrentScreen() }
 
     val driven = Core.prefs.getBoolean(PrefKeys.MASTER_TOGGLE, PrefKeys.MASTER_TOGGLE_DEF) ||
-        Core.arbiter.owner == SessionArbiter.Owner.TOY
+        Core.arbiter.toyBound
     return if (driven) ShowOnMatrix.Shown else ShowOnMatrix.ShownWhenEnabled
 }
 

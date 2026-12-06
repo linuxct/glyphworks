@@ -1,5 +1,6 @@
 package space.linuxct.glyphworks
 
+import android.app.AlarmManager
 import android.content.Context
 import com.nothing.ketchum.Common
 import space.linuxct.glyphworks.audio.AudioVisualizerEngine
@@ -101,7 +102,7 @@ object Core {
         designStore = DesignStore(app)
         installOptionalHooks(app, designStore)
         glyphLink = GlyphLink(app, onFrameDisplayed = createReviewUsageRecorder(app, prefs))
-        scheduler = AndroidRenderScheduler()
+        scheduler = AndroidRenderScheduler(checkNotNull(app.getSystemService(AlarmManager::class.java)))
         shake = ShakeDetector(app)
         audio = AudioVisualizerEngine(app, prefs)
 
@@ -135,14 +136,16 @@ object Core {
             ports = ports,
             scheduler = scheduler,
             size = glyphLink.size,
-        ) { frame -> glyphLink.pushFrame(frame) }
+        ) { frame -> arbiter.pushFrame(frame) }
 
         autoBrightness = AutoBrightness(prefs, ports.light, scheduler) {
             screenManager.reapplyBrightness()
         }
         screenState = ScreenStateWatcher(app) { on -> autoBrightness.setScreenOn(on) }
 
-        arbiter = SessionArbiter(glyphLink, scheduler, screenManager, prefs) { running ->
+        arbiter = SessionArbiter(
+            glyphLink.isSupported, { first -> glyphLink.acquire("session", first) }, scheduler, screenManager, prefs,
+        ) { running ->
             if (running) {
                 shake.start()
                 screenState.start()
@@ -162,7 +165,8 @@ object Core {
 
         prefs.addChangeListener { key ->
             when (key) {
-                PrefKeys.MASTER_TOGGLE -> arbiter.onMasterToggleChanged()
+                PrefKeys.MASTER_TOGGLE -> arbiter.revive()
+                PrefKeys.TOY_TIMEOUT -> arbiter.onTimeoutChanged()
                 PrefKeys.AUTO_BRIGHTNESS -> autoBrightness.onEnabledChanged()
                 WeatherPrefs.ENABLED -> weather.onConfigurationChanged()
                 PrefKeys.CUSTOM_DESIGN_ID -> scheduler.run {

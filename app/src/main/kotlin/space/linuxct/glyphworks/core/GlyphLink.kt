@@ -25,8 +25,8 @@ class GlyphLink(
 
     private var manager: GlyphMatrixManager? = null
     private var refCount = 0
-    private var pendingFrame: IntArray? = null
-    private var lastFrame: IntArray? = null
+    private var frameToRestore: IntArray? = null
+    private var frameOwner: Lease? = null
     private var teardown: Runnable? = null
 
     private val userManager = app.getSystemService(UserManager::class.java)
@@ -91,49 +91,59 @@ class GlyphLink(
 
     val size: Int = if (isSupported) matrixLength else PREVIEW_SIZE
 
-    inner class Lease internal constructor(private val tag: String) {
+    private inner class Lease(
+        private val tag: String,
+        var onFirstFrame: (() -> Unit)?,
+    ) : MatrixLease {
         private var released = false
 
-        fun release() {
+        override fun pushFrame(frame: IntArray) {
+            glyph.post { if (!released) display(this, frame) }
+        }
+
+        override fun release(immediate: Boolean) {
             glyph.post {
                 if (released) return@post
                 released = true
-                doRelease(tag)
+                if (frameOwner === this) {
+                    frameOwner = null
+                    frameToRestore = null
+                }
+                doRelease(tag, immediate)
             }
         }
     }
 
-    fun acquire(tag: String): Lease {
+    fun acquire(tag: String, onFirstFrame: (() -> Unit)? = null): MatrixLease {
         glyph.post { doAcquire(tag) }
-        return Lease(tag)
+        return Lease(tag, onFirstFrame)
     }
 
-    fun pushFrame(frame: IntArray) {
-        glyph.post {
-            val currentManager = manager
-            if (ready && currentManager != null) {
-                try {
-                    currentManager.setMatrixFrame(frame)
-                    lastFrame = frame
-                    if (!firstFrameLogged) {
-                        firstFrameLogged = true
-                        DebugLog.i(C, "first frame delivered to the matrix")
-                    }
-                    onFrameDisplayed?.let { observer ->
-                        // Optional bookkeeping must never interrupt the hardware connection.
-                        // Returning false detaches it permanently for this process.
-                        runCatching { if (!observer(frame)) onFrameDisplayed = null }.onFailure {
-                            DebugLog.w(C, "frame observer failed: $it")
-                        }
-                    }
-                } catch (e: Exception) {
-                    DebugLog.w(C, "setMatrixFrame failed: $e — scheduling recovery")
-                    ready = false
-                    pendingFrame = frame
-                    scheduleRecovery()
-                }
-            } else {
-                pendingFrame = frame
+    /** On glyph-io. A released lease must never restore a stale frame after reconnect. */
+    private fun display(source: Lease, frame: IntArray) {
+        frameOwner = source
+        frameToRestore = frame
+        val currentManager = manager ?: return
+        if (!ready) return
+        try {
+            currentManager.setMatrixFrame(frame)
+        } catch (e: Exception) {
+            DebugLog.w(C, "setMatrixFrame failed: $e — scheduling recovery")
+            ready = false
+            scheduleRecovery()
+            return
+        }
+        if (!firstFrameLogged) {
+            firstFrameLogged = true
+            DebugLog.i(C, "first frame delivered to the matrix")
+        }
+        source.onFirstFrame?.let { callback ->
+            source.onFirstFrame = null
+            callback()
+        }
+        onFrameDisplayed?.let { observer ->
+            runCatching { if (!observer(frame)) onFrameDisplayed = null }.onFailure {
+                DebugLog.w(C, "frame observer failed: $it")
             }
         }
     }
@@ -146,10 +156,14 @@ class GlyphLink(
         if (manager == null) connect()
     }
 
-    private fun doRelease(tag: String) {
+    private fun doRelease(tag: String, immediate: Boolean) {
         refCount = (refCount - 1).coerceAtLeast(0)
         DebugLog.d(C, "release($tag) -> refCount=$refCount")
         if (refCount > 0) return
+        if (immediate) {
+            disconnect()
+            return
+        }
         val pendingTeardown = Runnable {
             if (refCount == 0) disconnect()
             teardown = null
@@ -186,7 +200,6 @@ class GlyphLink(
         val currentManager = manager ?: return
         ready = false
         manager = null
-        pendingFrame = null
         try {
             currentManager.turnOff()
         } catch (e: Exception) {
@@ -217,9 +230,7 @@ class GlyphLink(
                 ready = ok
                 firstFrameLogged = false
                 if (ok) {
-                    val frameToRestore = pendingFrame ?: lastFrame
-                    pendingFrame = null
-                    frameToRestore?.let { pushFrame(it) }
+                    frameOwner?.let { owner -> frameToRestore?.let { display(owner, it) } }
                 } else {
                     scheduleRecovery()
                 }

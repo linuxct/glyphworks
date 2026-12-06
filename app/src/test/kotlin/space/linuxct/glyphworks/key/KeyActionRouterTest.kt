@@ -51,8 +51,10 @@ private class RouterProbe(override val id: String) : GlyphScreen {
 
 private class FakeSessionControl(var shouldRun: Boolean = true) : SessionControl {
     var reviveCount = 0
-    override val sessionShouldRun get() = shouldRun
-    override fun revive() { reviveCount++ }
+    override fun onInteraction(): Boolean {
+        if (!shouldRun) reviveCount++
+        return shouldRun
+    }
 }
 
 private const val SINGLE_PRESS = 1

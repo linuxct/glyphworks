@@ -33,7 +33,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
                 TimerScreen.renderDone(Core.glyphLink.size),
                 Core.prefs.getFloat(PrefKeys.BRIGHTNESS, PrefKeys.BRIGHTNESS_DEF),
             )
-            Core.glyphLink.pushFrame(frame)
+            lease.pushFrame(frame)
             Handler(Looper.getMainLooper()).postDelayed({
                 lease.release()
                 pendingResult.finish()

@@ -10,10 +10,10 @@ import space.linuxct.glyphworks.core.PrefWatch
 import space.linuxct.glyphworks.core.Prefs
 
 @Composable
-internal fun <T> rememberPref(key: String, read: (Prefs) -> T): State<T> {
-    val state = remember(key) { mutableStateOf(read(Core.prefs)) }
-    DisposableEffect(key) {
-        val watch = PrefWatch(Core.prefs, key, read) { state.value = it }
+internal fun <T> rememberPref(key: String, prefs: Prefs = Core.prefs, read: (Prefs) -> T): State<T> {
+    val state = remember(key, prefs) { mutableStateOf(read(prefs)) }
+    DisposableEffect(key, prefs) {
+        val watch = PrefWatch(prefs, key, read) { state.value = it }
         watch.start()
         onDispose { watch.stop() }
     }

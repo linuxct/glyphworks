@@ -171,7 +171,7 @@ import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.PhoneStatusKind
 import space.linuxct.glyphworks.core.PrefKeys
-import space.linuxct.glyphworks.core.SessionArbiter
+import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.WeatherPrefs
 import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
 import space.linuxct.glyphworks.notifications.NotificationAccess
@@ -844,8 +844,10 @@ private fun AttentionBadge(modifier: Modifier = Modifier) {
 
 internal fun selectToy(id: String) {
     DebugLog.i("Ui", "set active toy '$id'")
-    Core.arbiter.revive()
-    Core.scheduler.run { Core.screenManager.selectScreen(id) }
+    Core.scheduler.run {
+        Core.arbiter.onInteraction()
+        Core.screenManager.selectScreen(id)
+    }
 }
 
 private val SETUP_NOTIFICATION_PERMISSIONS = arrayOf(Manifest.permission.POST_NOTIFICATIONS)
@@ -857,7 +859,7 @@ private val SETUP_LOCATION_PERMISSIONS = arrayOf(
 )
 
 private fun glyphToyEverBound(): Boolean =
-    Core.arbiter.owner == SessionArbiter.Owner.TOY ||
+    Core.arbiter.toyBound ||
         Core.prefs.getLong(PrefKeys.TOY_LAST_BOUND, PrefKeys.TOY_LAST_BOUND_DEF) > 0L
 
 private fun probeSetup(context: Context): SetupStatus {
@@ -1150,10 +1152,42 @@ private fun AppSettingsSection(refreshTick: Int) {
             )
         }
         item { BrightnessRow() }
+        item { ToyTimeoutRow() }
         item { CreatorNameRow() }
         // Adds its own item only in the GitHub build. About remains last in both variants.
         updateSettingsItem()
         item { AboutRow() }
+    }
+}
+
+private val toyTimeoutChoices = listOf(
+    0 to R.string.toy_timeout_never,
+    10 to R.string.toy_timeout_10s,
+    30 to R.string.toy_timeout_30s,
+    60 to R.string.toy_timeout_1m,
+    300 to R.string.toy_timeout_5m,
+)
+
+@Composable
+internal fun ToyTimeoutRow(prefs: Prefs = Core.prefs) {
+    val seconds by rememberPref(PrefKeys.TOY_TIMEOUT, prefs) { it.getInt(PrefKeys.TOY_TIMEOUT, PrefKeys.TOY_TIMEOUT_DEF) }
+    val label = toyTimeoutChoices.firstOrNull { it.first == seconds }?.second ?: R.string.toy_timeout_never
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        SetupRow(
+            title = stringResource(R.string.toy_timeout),
+            subtitle = stringResource(R.string.toy_timeout_summary, stringResource(label)),
+            good = null,
+            leading = Icons.Outlined.Schedule,
+        ) { expanded = true }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for ((value, text) in toyTimeoutChoices) {
+                DropdownMenuItem(text = { Text(stringResource(text)) }, onClick = {
+                    prefs.putInt(PrefKeys.TOY_TIMEOUT, value)
+                    expanded = false
+                })
+            }
+        }
     }
 }
 

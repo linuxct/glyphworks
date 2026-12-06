@@ -129,6 +129,15 @@ and notification/weather setup, with a button straight to Ambient settings.
 Only the Phone (3) and the Phone (4a) Pro are supported — the app refuses to run without a Glyph
 Matrix.
 
+### Turn off an idle GlyphWorks toy
+
+In **Settings → App settings → Turn off inactive toys**, choose 10 seconds, 30 seconds,
+1 minute or 5 minutes. The default, **Never**, keeps the existing always-on behavior.
+When the time runs out, GlyphWorks releases the matrix. Nothing OS’s Glyph settings and
+other carousel toys are unchanged. Press the Glyph Button (or the captured Essential Key)
+once to wake the toy, then press again to use it. Selecting GlyphWorks again in the
+system carousel or selecting a toy in the app also wakes it.
+
 ### The Nothing OS 5 look
 
 Settings has a **Nothing OS 5 look** switch. On, the app follows the Lucent design: translucent

@@ -27,6 +27,10 @@ object PrefKeys {
     const val MASTER_TOGGLE = "master_toggle"
     const val MASTER_TOGGLE_DEF = true
 
+    // Seconds of inactivity before releasing a normal toy session; zero preserves always-on.
+    const val TOY_TIMEOUT = "toyTimeoutSeconds"
+    const val TOY_TIMEOUT_DEF = 0
+
     const val KEY_ACTION_TOASTS = "keyActionToasts"
     const val KEY_ACTION_TOASTS_DEF = false
 

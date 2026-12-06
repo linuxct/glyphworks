@@ -9,6 +9,8 @@ interface RenderScheduler {
     fun setTicker(intervalMs: Long, tick: () -> Unit)
     fun clearTicker()
     fun postDelayed(delayMs: Long, action: () -> Unit): Cancelable
+    /** A user-selected output deadline counts time asleep, unlike animation callbacks. */
+    fun postIdleDeadline(delayMs: Long, action: () -> Unit): Cancelable = postDelayed(delayMs, action)
     fun run(action: () -> Unit)
 }
 

@@ -1,85 +1,137 @@
 package space.linuxct.glyphworks.core
 
 interface SessionControl {
-    val sessionShouldRun: Boolean
-
-    fun revive()
+    /** Render thread. Wakes or extends the session; false means this press is wake-only. */
+    fun onInteraction(): Boolean
 }
 
+interface MatrixLease {
+    fun pushFrame(frame: IntArray)
+    fun release(immediate: Boolean = false)
+}
+
+/** Ownership, deadlines and lease changes are serialized with screen activation on the render thread. */
 class SessionArbiter(
-    private val glyphLink: GlyphLink,
+    private val isSupported: Boolean,
+    private val acquire: (onFirstFrame: () -> Unit) -> MatrixLease,
     private val scheduler: RenderScheduler,
     private val screenManager: ScreenManager,
     private val prefs: Prefs,
     private val onSessionChanged: (running: Boolean) -> Unit = {},
 ) : SessionControl {
-    enum class Owner { NONE, TOY, DIRECT, PREVIEW }
+    private enum class Owner { NONE, TOY, DIRECT, PREVIEW }
+
+    private var owner = Owner.NONE
 
     @Volatile
-    var owner = Owner.NONE
-        private set
+    private var bound = false
+    val toyBound: Boolean get() = bound
 
-    private var toyBound = false
+    private var timeoutSeconds = readTimeout()
+    // A cold start (unlock, accessibility reconnect, alarm) isn't a carousel selection.
+    private var sleeping = timeoutSeconds > 0
+    private var deadline: Cancelable? = null
+    private var displayed = false
     private var previewActive = false
-    private var lease: GlyphLink.Lease? = null
+    private var lease: MatrixLease? = null
+    private var sessionId = 0L
 
-    @Synchronized
-    fun setToyBound(bound: Boolean) {
-        toyBound = bound
-        recompute()
+    fun setToyBound(bound: Boolean) = scheduler.run {
+        if (bound == toyBound) return@run
+        this.bound = bound
+        // When another system toy is selected, don't fall straight back to DIRECT.
+        sleeping = !bound && timeoutSeconds > 0
+        recompute(resetDeadline = true)
     }
 
-    @Synchronized
-    fun setPreviewActive(active: Boolean) {
+    fun setPreviewActive(active: Boolean) = scheduler.run {
+        if (active == previewActive) return@run
         previewActive = active
-        recompute()
+        // Enter preview before starting a sleeping session, and stop that session
+        // before leaving preview. Neither edge should briefly flash the old toy.
+        if (active) screenManager.beginLivePreview()
+        recompute(resetDeadline = true)
+        if (!active) screenManager.endLivePreview()
     }
 
-    @Synchronized
-    fun onMasterToggleChanged() {
-        recompute()
+    fun onTimeoutChanged() = scheduler.run {
+        timeoutSeconds = readTimeout()
+        if (timeoutSeconds == 0) sleeping = false
+        recompute(resetDeadline = true)
     }
 
-    @Synchronized
-    override fun revive() {
-        recompute()
+    /** Passive lifecycle notification. Never wakes a timed-out toy or extends its deadline. */
+    fun revive() = scheduler.run { recompute() }
+
+    override fun onInteraction(): Boolean {
+        val alreadyRunning = owner != Owner.NONE
+        sleeping = false
+        recompute(resetDeadline = true)
+        return alreadyRunning
     }
 
-    override val sessionShouldRun: Boolean
-        get() = owner != Owner.NONE
+    fun pushFrame(frame: IntArray) {
+        lease?.pushFrame(frame)
+    }
+
+    private fun readTimeout() = prefs.getInt(PrefKeys.TOY_TIMEOUT, PrefKeys.TOY_TIMEOUT_DEF)
+
+    private fun armTimeout() {
+        deadline?.cancel()
+        deadline = null
+        if (timeoutSeconds <= 0 || owner == Owner.NONE || previewActive) return
+        val idleMs = timeoutSeconds * 1000L
+        // Give a cold SDK connection a chance to deliver its first frame, but never
+        // leave a dead connection, compositor and sensors running indefinitely.
+        deadline = scheduler.postIdleDeadline(if (displayed) idleMs else maxOf(idleMs, CONNECT_WINDOW_MS)) {
+            deadline = null
+            sleeping = true
+            recompute()
+        }
+    }
 
     private fun masterOn() = prefs.getBoolean(PrefKeys.MASTER_TOGGLE, PrefKeys.MASTER_TOGGLE_DEF)
 
-    private fun recompute() {
+    private fun recompute(resetDeadline: Boolean = false) {
         val newOwner = when {
-            toyBound -> Owner.TOY
-            masterOn() && glyphLink.isSupported -> Owner.DIRECT
             previewActive -> Owner.PREVIEW
+            sleeping -> Owner.NONE
+            toyBound -> Owner.TOY
+            masterOn() && isSupported -> Owner.DIRECT
             else -> Owner.NONE
+        }
+        if (newOwner == owner) {
+            if (resetDeadline) armTimeout()
+            return
         }
         val wasRunning = owner != Owner.NONE
         val shouldRun = newOwner != Owner.NONE
-        if (newOwner != owner) {
-            DebugLog.i(
-                C,
-                "owner $owner -> $newOwner (toyBound=$toyBound master=${masterOn()} " +
-                    "preview=$previewActive supported=${glyphLink.isSupported})",
-            )
-        }
+        DebugLog.i(C, "owner $owner -> $newOwner (bound=$toyBound sleeping=$sleeping)")
         owner = newOwner
         if (shouldRun && !wasRunning) {
-            if (lease == null) lease = glyphLink.acquire("session")
-            scheduler.run { screenManager.startSession() }
+            val id = ++sessionId
+            displayed = false
+            lease = acquire {
+                scheduler.run {
+                    if (lease != null && id == sessionId) {
+                        displayed = true
+                        armTimeout()
+                    }
+                }
+            }
+            screenManager.startSession()
             onSessionChanged(true)
         } else if (!shouldRun && wasRunning) {
-            scheduler.run { screenManager.stopSession() }
-            lease?.release()
+            screenManager.stopSession()
+            lease?.release(immediate = timeoutSeconds > 0)
             lease = null
             onSessionChanged(false)
         }
+        armTimeout()
     }
 
     private companion object {
         const val C = "Arbiter"
+        const val CONNECT_WINDOW_MS = 30_000L
     }
 }

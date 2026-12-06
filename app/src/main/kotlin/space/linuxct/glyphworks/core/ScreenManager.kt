@@ -9,6 +9,7 @@ class ScreenManager(
     private val size: Int,
     private val output: (IntArray) -> Unit,
 ) {
+    @Volatile
     var sessionLive = false
         private set
 
@@ -36,7 +37,7 @@ class ScreenManager(
     private var commitTimer: Cancelable? = null
 
     private val context: ScreenContext = ScreenContext(size, prefs, ports, scheduler) { frame ->
-        if (livePreviewActive) return@ScreenContext
+        if (!sessionLive || livePreviewActive) return@ScreenContext
         val raw = lastRawFrame
         if (raw != null && raw.size == frame.size) frame.copyInto(raw) else lastRawFrame = frame.copyOf()
         val scaled = BrightnessScale.scale(frame, brightness())
@@ -72,7 +73,7 @@ class ScreenManager(
         lastPushed = null
         val screen = currentScreen()
         DebugLog.i(C, "session START on '${screen.id}'")
-        activate(screen)
+        if (!livePreviewActive) activate(screen)
     }
 
     fun stopSession() {

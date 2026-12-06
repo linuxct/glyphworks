@@ -538,11 +538,9 @@ private fun LiveMatrixPreview(state: EditorState, playing: Boolean, onRest: () -
     var resumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(state) {
         Core.arbiter.setPreviewActive(true)
-        Core.scheduler.run { Core.screenManager.beginLivePreview() }
         resumed = true
         onPauseOrDispose {
             resumed = false
-            Core.scheduler.run { Core.screenManager.endLivePreview() }
             Core.arbiter.setPreviewActive(false)
         }
     }

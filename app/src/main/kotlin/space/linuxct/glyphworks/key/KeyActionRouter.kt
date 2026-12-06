@@ -42,6 +42,7 @@ class KeyActionRouter(
     fun firstPress() {
         scheduler.run {
             if (!screenManager.sessionLive) return@run
+            arbiter.onInteraction()
             if (prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF) &&
                 screenManager.inMenu
             ) {
@@ -58,22 +59,15 @@ class KeyActionRouter(
     fun execute(clicks: Int) {
         val handledEarly = firedOnFirstPress
         firedOnFirstPress = false
-        DebugLog.i(C, "execute clicks=$clicks sessionShouldRun=${arbiter.sessionShouldRun}")
+        DebugLog.i(C, "execute clicks=$clicks")
         if (clicks !in 1..3) {
             DebugLog.d(C, "ignored ($clicks clicks)")
             report(clicks, KeyAction.IGNORED)
             return
         }
-        if (!arbiter.sessionShouldRun) {
-            DebugLog.i(C, "no session owner -> revive and swallow")
-            arbiter.revive()
-            report(clicks, KeyAction.SWALLOWED)
-            return
-        }
         scheduler.run {
-            if (!screenManager.sessionLive) {
-                DebugLog.i(C, "session not live yet -> revive and swallow")
-                arbiter.revive()
+            if (!arbiter.onInteraction() || !screenManager.sessionLive) {
+                DebugLog.i(C, "wake-only press")
                 report(clicks, KeyAction.SWALLOWED)
                 return@run
             }
@@ -137,6 +131,7 @@ class KeyActionRouter(
 
     fun glyphButtonChange() {
         scheduler.run {
+            if (!arbiter.onInteraction()) return@run
             val menuModeOn = prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF)
             if (menuModeOn && screenManager.inMenu) {
                 DebugLog.i(C, "glyph button -> menu cycle preview")

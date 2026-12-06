@@ -25,10 +25,12 @@ class AodToyService : Service() {
             Core.prefs.putLong(PrefKeys.TOY_LAST_BOUND, System.currentTimeMillis())
             val event = msg.data?.getString(GlyphToy.MSG_GLYPH_TOY_DATA)
             DebugLog.i(C, "system toy message: '$event'")
-            when (event) {
-                GlyphToy.EVENT_CHANGE -> Core.router.glyphButtonChange()
-                GlyphToy.EVENT_AOD -> Core.scheduler.run {
-                    Core.screenManager.dispatchGlyphEvent(space.linuxct.glyphworks.core.Events.AOD)
+            Core.scheduler.run {
+                // A message queued across unbind must not wake a DIRECT session over the next toy.
+                if (!Core.arbiter.toyBound) return@run
+                when (event) {
+                    GlyphToy.EVENT_CHANGE -> Core.router.glyphButtonChange()
+                    GlyphToy.EVENT_AOD -> Core.screenManager.dispatchGlyphEvent(space.linuxct.glyphworks.core.Events.AOD)
                 }
             }
         }

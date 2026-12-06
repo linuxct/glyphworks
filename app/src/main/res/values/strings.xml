@@ -148,6 +148,13 @@
     <string name="brightness">Glyph brightness</string>
     <string name="auto_brightness_on">Automatic brightness on — the Glyph follows the room light. Tap to turn off.</string>
     <string name="auto_brightness_off">Automatic brightness off. Tap to let the Glyph follow the room light.</string>
+    <string name="toy_timeout">Turn off inactive toys</string>
+    <string name="toy_timeout_summary">%1$s. Only affects GlyphWorks. To wake it, use the Glyph Button or captured Essential Key, or select GlyphWorks again.</string>
+    <string name="toy_timeout_never">Never</string>
+    <string name="toy_timeout_10s">10 seconds</string>
+    <string name="toy_timeout_30s">30 seconds</string>
+    <string name="toy_timeout_1m">1 minute</string>
+    <string name="toy_timeout_5m">5 minutes</string>
     <string name="screens_title">Glyph Toys</string>
     <string name="settings">Settings</string>
 
