@@ -38,4 +38,6 @@ internal val SCREEN_DISPLAY_NAMES = mapOf(
 )
 
 internal fun screenDisplayName(context: Context, id: String): String =
-    SCREEN_DISPLAY_NAMES[id]?.let(context::getString) ?: id
+    SCREEN_DISPLAY_NAMES[id]?.let(context::getString)
+        ?: space.linuxct.glyphworks.Core.feed.title(id)   // a toy or design the person added
+        ?: id

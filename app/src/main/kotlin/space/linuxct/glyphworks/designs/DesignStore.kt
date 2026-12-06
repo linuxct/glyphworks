@@ -13,10 +13,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Designs live in device-protected storage, like the settings, because the two
  * `directBootAware` services read them before the first unlock after a reboot.
  */
-class DesignStore(context: Context) {
+class DesignStore(private val dir: File) {
 
-    private val dir: File =
-        File(context.createDeviceProtectedStorageContext().filesDir, DIRECTORY_NAME)
+    constructor(context: Context) :
+        this(File(context.createDeviceProtectedStorageContext().filesDir, DIRECTORY_NAME))
 
     private val hooks = DesignDeletionHooks()
 
@@ -24,6 +24,14 @@ class DesignStore(context: Context) {
     fun addDeletionListener(listener: (id: String) -> Unit) {
         hooks.add(listener)
     }
+
+    private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /** [listener] runs after a design is saved or deleted, on the caller's thread: post to your own if you need another. */
+    fun addChangeListener(listener: () -> Unit) { changeListeners.add(listener) }
+    fun removeChangeListener(listener: () -> Unit) { changeListeners.remove(listener) }
+
+    private fun changed() { changeListeners.forEach { runCatching(it) } }
 
     private var index: List<Design>? = null
 
@@ -78,6 +86,7 @@ class DesignStore(context: Context) {
                 return false
             }
             index = null
+            changed()
             true
         } catch (e: Exception) {
             DebugLog.w(TAG, "save ${validated.id} failed: ${e.message}")
@@ -91,7 +100,7 @@ class DesignStore(context: Context) {
         val file = fileFor(id) ?: return false
         // Drop the index first, or a listener asking what exists reads a stale cache.
         index = null
-        return deleteDesignFile(file, id, hooks)
+        return deleteDesignFile(file, id, hooks).also { if (it) changed() }
     }
 
     @Synchronized

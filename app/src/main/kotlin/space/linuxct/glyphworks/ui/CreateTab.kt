@@ -136,6 +136,14 @@ internal fun CreateTab(
 
     LaunchedEffect(state) { state.loadIfNeeded(store) }
 
+    // Something else in this app (installing an animation from the Community tab, an editor's autosave)
+    // saved or deleted a design: show it now, not the next time the whole app resumes.
+    androidx.compose.runtime.DisposableEffect(store, state) {
+        val listener = { scope.launch { state.refresh(store) }; Unit }
+        store.addChangeListener(listener)
+        onDispose { store.removeChangeListener(listener) }
+    }
+
     val resumes = remember { intArrayOf(0) }
     var resumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(state) {
@@ -235,11 +243,14 @@ internal fun CreateTab(
         when {
             designs == null -> Unit
 
-            designs.isEmpty() -> item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
-                CreateEmptyState(
-                    onStart = { state.newDesignRequested = true },
-                    onImport = onImport,
-                )
+            designs.isEmpty() -> {
+                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                    CreateEmptyState(
+                        onStart = { state.newDesignRequested = true },
+                        onImport = onImport,
+                    )
+                }
+                item(key = "toy-builder", span = { GridItemSpan(maxLineSpan) }) { ToyBuilderButton() }
             }
 
             else -> {
@@ -247,6 +258,7 @@ internal fun CreateTab(
                     Column {
                         HintText(stringResource(R.string.create_hint))
                         ImportButton(onImport)
+                        ToyBuilderButton()
                     }
                 }
                 itemsIndexed(designs, key = { _, design -> design.id }) { index, design ->
@@ -963,6 +975,19 @@ private fun ImportButton(onImport: () -> Unit) {
             )
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.create_import))
+        }
+    }
+}
+
+@Composable
+private fun ToyBuilderButton() {
+    val context = LocalContext.current
+    Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 6.dp)) {
+        Button(
+            onClick = { context.startActivity(space.linuxct.glyphworks.toyengine.ui.ToyBuilderActivity.intent(context)) },
+            colors = filledButtonColors(),
+        ) {
+            Text(stringResource(R.string.toy_builder_open))
         }
     }
 }

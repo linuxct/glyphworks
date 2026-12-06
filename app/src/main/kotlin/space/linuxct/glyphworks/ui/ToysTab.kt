@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +73,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.Core
+import space.linuxct.glyphworks.core.FeedIds
+import space.linuxct.glyphworks.core.FeedOrdering
+import space.linuxct.glyphworks.core.FeedKind
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.design.Design
@@ -119,10 +124,15 @@ internal fun ToysTab(
             textMeasurer.measure(label, style = actionStyle).size.width
         }.toDp()
     }
+    // What exists to show: the built-in toys, then the toys and designs the person added to the feed.
+    val feedEntries = rememberFeedEntries()
+    val roster = remember(feedEntries) { ToyRoster.ids(feedEntries) }
     fun loadDeck(focus: String, retained: Collection<String>): ToyDeckState {
-        val order = normalizeToyOrder(
-            Core.prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF),
-            SCREEN_DISPLAY_NAMES.keys.toList(),
+        // the same rule as the key's rotation, so the deck and the key always agree
+        val order = FeedOrdering.arrange(
+            saved = Core.prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF).split(','),
+            builtIn = SCREEN_DISPLAY_NAMES.keys.toList(),
+            feed = feedEntries.map { it.id },
         )
         val disabled = order.filterNot { Core.prefs.getBoolean(PrefKeys.screenEnabled(it), true) }.toSet()
         return ToyDeckState(order, focus, disabled, retained)
@@ -133,9 +143,13 @@ internal fun ToysTab(
             restore = { loadDeck(it.first(), it.drop(1)) },
         )
     }
-    val deck = rememberSaveable(saver = saver) {
-        loadDeck(Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF), emptyList())
-    }
+    // The card you are on, and the toys switched off during this visit that are still shown, so rebuilding
+    // the deck (a toy was added to or removed from the feed) never moves you or hides a card under your finger.
+    var savedFocus by rememberSaveable { mutableStateOf(Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)) }
+    var savedRetained by remember { mutableStateOf<Collection<String>>(emptyList()) }
+    val deck = rememberSaveable(roster, saver = saver) { loadDeck(savedFocus, savedRetained) }
+    LaunchedEffect(deck.selectedId) { savedFocus = deck.selectedId }
+    LaunchedEffect(deck.retainedIds) { savedRetained = deck.retainedIds }
     val requestSelected = deck.selectedId == ToyRequest.ID
     val disabledSelected = deck.selectedId == DisabledToys.ID
     DisposableEffect(deck) {
@@ -153,7 +167,8 @@ internal fun ToysTab(
     var dialogId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingOrder by rememberSaveable { mutableStateOf(false) }
     var explainingDisabled by rememberSaveable { mutableStateOf(false) }
-    val modalOpen = dialogId != null || editingOrder || explainingDisabled
+    var managing by rememberSaveable { mutableStateOf(false) }
+    val modalOpen = dialogId != null || editingOrder || explainingDisabled || managing
     var revision by remember { mutableIntStateOf(0) }
     var resumed by remember { mutableStateOf(false) }
     var motion by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
@@ -182,11 +197,11 @@ internal fun ToysTab(
         visible && resumed && !modalOpen && !requestSelected && !disabledSelected, motion,
     )
     var thumbnails by remember { mutableStateOf<Map<String, IntArray>>(emptyMap()) }
-    LaunchedEffect(panelSize, revision, design) {
+    LaunchedEffect(panelSize, revision, design, roster) {
         val cellularAvailable = context.canPreviewCellular()
         thumbnails = withContext(Dispatchers.Default) {
-            SCREEN_DISPLAY_NAMES.keys.associateWith { id ->
-                ToyPreview.thumbnail(id, panelSize, Core.prefs, design, cellularAvailable)
+            roster.associateWith { id ->
+                ToyPreview.thumbnail(id, panelSize, Core.prefs, design, cellularAvailable, Core::createFeedScreen)
             } + mapOf(ToyRequest.ID to requestFrame.value, DisabledToys.ID to disabledFrame.value)
         }
     }
@@ -198,7 +213,7 @@ internal fun ToysTab(
         Core.prefs.putString(PrefKeys.SCREEN_ORDER, order.joinToString(","))
     }
     fun toggle(id: String, checked: Boolean) {
-        if (id !in SCREEN_DISPLAY_NAMES) return
+        if (!ToyRoster.isKnown(id, feedEntries)) return
         if (!checked && deck.order.none { it != id && Core.prefs.getBoolean(PrefKeys.screenEnabled(it), true) }) {
             Toast.makeText(context, R.string.toys_keep_one, Toast.LENGTH_SHORT).show()
             return
@@ -242,7 +257,7 @@ internal fun ToysTab(
                         else -> player.frame
                     }, panelSize,
                     Modifier.fillMaxWidth().height(stageHeight),
-                    onInteract = if (deck.selectedId in INTERACTIVE_PREVIEWS) ({ player.interact() }) else null,
+                    onInteract = if (ToyRoster.isInteractive(deck.selectedId)) ({ player.interact() }) else null,
                 )
             }
             if (lucent) {
@@ -267,7 +282,7 @@ internal fun ToysTab(
                 ) {
                     Box(Modifier.fillMaxWidth().height(titleHeight), contentAlignment = Alignment.Center) {
                         Text(
-                            stringResource(toyCardTitle(deck.selectedId)),
+                            deckTitle(deck.selectedId, feedEntries),
                             style = titleStyle,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
@@ -333,6 +348,13 @@ internal fun ToysTab(
                     modifier = if (lucent) Modifier.padding(top = LucentDeckSectionPadding) else Modifier,
                 )
             }
+            item("manage") {
+                // add or remove toys without swiping through the whole deck to find them
+                TextButton(onClick = { managing = true }, modifier = Modifier.padding(top = 8.dp).testTag("manage-toys")) {
+                    Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
+                    Text(stringResource(R.string.toys_manage), Modifier.padding(start = 8.dp))
+                }
+            }
             if (!lucent && !disabledSelected) item("hint") {
                 Text(
                     stringResource(when {
@@ -356,6 +378,7 @@ internal fun ToysTab(
             }
         } else ScreenSettingsDialog(id) { dialogId = null; revision++ }
     }
+    if (managing) ToyManagerDialog(remember { CoreToyManagerBackend(context.applicationContext) }) { managing = false; revision++ }
     if (editingOrder) {
         ToyOrderDialog(deck.visibleOrder, panelSize, thumbnails, onDismiss = { editingOrder = false }) { order ->
             if (deck.applyOrder(order)) persistOrder(deck.order)
@@ -379,9 +402,10 @@ private fun LucentToyControls(
     val hasSettings = id == DisabledToys.ID || id in CONFIGURABLE
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
-    val identities = remember(resources, configuration) {
-        (SCREEN_DISPLAY_NAMES.keys + ToyRequest.ID + DisabledToys.ID).map { toy ->
-            Triple(resources.getString(toyCardTitle(toy)), resources.getString(toyDescription(toy)),
+    val feedNow = rememberFeedEntries()
+    val identities = remember(resources, configuration, feedNow) {
+        (ToyRoster.ids(feedNow) + ToyRequest.ID + DisabledToys.ID).map { toy ->
+            Triple(deckTitle(resources, toy, feedNow), resources.getString(toyDescription(toy)),
                 toy == DisabledToys.ID || toy in CONFIGURABLE)
         }
     }
@@ -418,7 +442,7 @@ private fun LucentToyControls(
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        stringResource(toyCardTitle(id)),
+                        deckTitle(id, rememberFeedEntries()),
                         style = titleStyle,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -613,7 +637,7 @@ private fun rememberToyPlayer(
     val context = LocalContext.current
     LaunchedEffect(id, size, revision, design, running, motion) {
         if (!running) return@LaunchedEffect
-        val engine = ToyPreview(size, Core.prefs, design, cellularAvailable = id == "cellular" && context.canPreviewCellular())
+        val engine = ToyPreview(size, Core.prefs, design, cellularAvailable = id == "cellular" && context.canPreviewCellular(), feedScreen = Core::createFeedScreen)
         state.engine = engine
         try {
             engine.select(id)
@@ -678,5 +702,5 @@ private fun toyDescription(id: String): Int = when (id) {
     "airplane" -> R.string.toys_desc_airplane
     "flashlight" -> R.string.toys_desc_flashlight
     "hotspot" -> R.string.toys_desc_hotspot
-    else -> R.string.toys_desc_custom
+    else -> if (FeedIds.kindOf(id) == FeedKind.TOY) R.string.toys_desc_feed_toy else R.string.toys_desc_custom
 }

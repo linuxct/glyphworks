@@ -2,13 +2,28 @@ package space.linuxct.glyphworks.core
 
 /** The toy carousel. Call every method on the scheduler thread. */
 class ScreenManager(
-    private val allScreens: List<GlyphScreen>,
+    /** Read on every use: the toy feed grows and shrinks while the session runs. */
+    private val screens: () -> List<GlyphScreen>,
     private val prefs: Prefs,
     private val ports: Ports,
     private val scheduler: RenderScheduler,
     private val size: Int,
+    /** Screens that can be shown on request but are not part of the rotation (a toy being played, not added). */
+    private val extraScreens: () -> List<GlyphScreen> = { emptyList() },
     private val output: (IntArray) -> Unit,
 ) {
+    constructor(
+        allScreens: List<GlyphScreen>,
+        prefs: Prefs,
+        ports: Ports,
+        scheduler: RenderScheduler,
+        size: Int,
+        output: (IntArray) -> Unit,
+    ) : this({ allScreens }, prefs, ports, scheduler, size, output = output)
+
+    private val rotation: List<GlyphScreen> get() = screens()
+    private val allScreens: List<GlyphScreen> get() = rotation + extraScreens()
+
     @Volatile
     var sessionLive = false
         private set
@@ -23,6 +38,7 @@ class ScreenManager(
         private set
 
     private var transientId: String? = null
+    @Volatile
     private var activeScreen: GlyphScreen? = null
     private var lastPushed: IntArray? = null
 
@@ -50,12 +66,17 @@ class ScreenManager(
         output(toSend)
     }
 
+    /** True while the screen on the matrix wants every press (see [GlyphScreen.capturesKey]). Any thread. */
+    fun keyCaptured(): Boolean = sessionLive && !inMenu && !livePreviewActive && activeScreen?.capturesKey == true
+
     fun enabledScreens(): List<GlyphScreen> {
-        val byId = allScreens.associateBy { it.id }
-        val ordered = prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF)
-            .split(',')
-            .mapNotNull { byId[it.trim()] }
-        val known = ordered + allScreens.filter { s -> ordered.none { it.id == s.id } }
+        val all = rotation
+        val byId = all.associateBy { it.id }
+        val known = FeedOrdering.arrange(
+            saved = prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF).split(','),
+            builtIn = all.filter { !FeedIds.isFeed(it.id) }.map { it.id },
+            feed = all.filter { FeedIds.isFeed(it.id) }.map { it.id },
+        ).mapNotNull { byId[it] }
         val enabled = known.filter { prefs.getBoolean(PrefKeys.screenEnabled(it.id), true) }
         return enabled.ifEmpty { known }
     }
@@ -177,7 +198,9 @@ class ScreenManager(
         val screens = enabledScreens()
         val current = activeScreen ?: currentScreen()
         val idx = screens.indexOfFirst { it.id == current.id }
-        val nextScreen = screens[((if (idx < 0) 0 else idx) + delta + screens.size) % screens.size]
+        // from a screen outside the rotation, "next" is the first one and "previous" the last
+        val nextScreen = if (idx < 0) (if (delta > 0) screens.first() else screens.last())
+        else screens[(idx + delta + screens.size) % screens.size]
         DebugLog.i(C, "cycle '${current.id}' -> '${nextScreen.id}'")
         transientId = null
         prefs.putString(PrefKeys.CURRENT_SCREEN, nextScreen.id)
@@ -211,6 +234,14 @@ class ScreenManager(
         transientId = id
         val screen = allScreens.firstOrNull { it.id == id } ?: return
         switchTo(screen)
+    }
+
+    /** Shows [id] now, whether or not it is in the rotation. The next change of screen leaves it. */
+    fun play(id: String) {
+        val screen = allScreens.firstOrNull { it.id == id } ?: return
+        DebugLog.i(C, "play '${screen.id}'")
+        transientId = screen.id
+        if (sessionLive && !livePreviewActive) forceActivate(screen)
     }
 
     fun clearTransient() {
