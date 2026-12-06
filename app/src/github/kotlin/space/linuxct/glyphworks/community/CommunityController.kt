@@ -55,6 +55,8 @@ class CommunityController(
     private val nowSec: () -> Long = { System.currentTimeMillis() / 1000 },
     /** Where an installed animation goes: the Create tab's designs. */
     private val saveDesign: (space.linuxct.glyphworks.core.design.Design) -> Boolean = { false },
+    /** Makes a new recovery code. Tests pass a fixed one. */
+    private val newCode: () -> String = { RecoveryCode.generate() },
 ) {
     /** Show only toys or only animations; null shows both. */
     var filter by mutableStateOf<CommunityKind?>(null)
@@ -75,6 +77,14 @@ class CommunityController(
     var message by mutableStateOf<Say?>(null)
     var account by mutableStateOf<CommunitySession?>(null)
         private set
+    /** The recovery code this phone holds, or null before the first share. Whoever has it can take over what you shared. */
+    var recoveryCode by mutableStateOf(client.owners.load()?.secret?.takeIf { it.isNotEmpty() })
+        private set
+
+    /** The owner this phone shares as, once the server has confirmed it. A toy is yours if it belongs to this. */
+    var ownerId by mutableStateOf(client.ownerId())
+        private set
+
     /** The name chosen for this identity, or null. The server owns it; this is what it last said. */
     var username by mutableStateOf<String?>(null)
         private set
@@ -98,6 +108,8 @@ class CommunityController(
             Failure.REJECTED -> R.string.community_err_rejected
             Failure.SERVER -> R.string.community_err_server
             Failure.NAME_TAKEN -> R.string.community_err_name_taken
+            Failure.BAD_CODE -> R.string.community_err_bad_code
+            Failure.TOO_SOON -> R.string.community_err_too_soon
         },
     )
 
@@ -183,7 +195,10 @@ class CommunityController(
     fun refreshAccount() {
         scope.launch {
             account = withContext(io) { auth.session() }
-            if (account != null) (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
+            if (account != null) {
+                syncOwner()
+                (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
+            }
         }
     }
 
@@ -201,8 +216,63 @@ class CommunityController(
         }
     }
 
+    /**
+     * The server is the authority on who owns what. If the recovery code was used on another phone, this account
+     * is no longer linked: forget the local owner (the toys stay with the code's holder), so the next share starts a
+     * fresh one instead of pretending.
+     */
+    private suspend fun syncOwner() {
+        val rec = client.owners.load() ?: return
+        if (rec.secret.isEmpty() || rec.ownerId == null) return
+        when (val r = withContext(io) { client.myOwner() }) {
+            is Outcome.Ok -> when {
+                r.value == null -> { client.owners.clear(); ownerId = null; recoveryCode = null }
+                r.value != rec.ownerId -> { client.owners.save(rec.copy(ownerId = r.value)); ownerId = r.value }
+            }
+            is Outcome.Failed -> Unit        // offline or limited: what we have is still the best guess
+        }
+    }
+
+    /** Sign-in and an owner to share as: everything that writes needs both. */
+    private suspend fun ensureIdentity(): Boolean = ensureAccount() && ensureOwner()
+
+    /**
+     * The first time something is shared the phone makes a recovery code, keeps it, and has the server make an
+     * owner for it. The code is written down BEFORE asking, so a reply that never arrives can be retried with the same
+     * code and never leaves the server holding a code this phone does not know.
+     */
+    private suspend fun ensureOwner(): Boolean {
+        val rec = client.owners.load()
+        if (rec?.ownerId != null) { ownerId = rec.ownerId; return true }
+        val secret = rec?.secret?.takeIf { it.isNotEmpty() } ?: newCode().also { client.owners.save(OwnerRecord(it, null)) }
+        return when (val r = withContext(io) { client.registerOwner(secret) }) {
+            is Outcome.Ok -> { client.owners.save(OwnerRecord(secret, r.value)); ownerId = r.value; recoveryCode = secret; true }
+            is Outcome.Failed -> { message = failureText(r); false }
+        }
+    }
+
+    /** Takes back what a recovery code owns, on this account. Once a week at most. */
+    fun restore(input: String, onDone: () -> Unit = {}) {
+        scope.launch {
+            val code = RecoveryCode.normalize(input)
+            if (code == null) { message = Say(R.string.community_err_code_shape); return@launch }
+            busy = true
+            try {
+                if (!ensureAccount()) return@launch
+                when (val r = withContext(io) { client.claimOwner(code) }) {
+                    is Outcome.Ok -> {
+                        client.owners.save(OwnerRecord(code, r.value)); ownerId = r.value; recoveryCode = code
+                        message = Say(R.string.community_msg_restored); onDone(); reload()
+                        (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
+                    }
+                    is Outcome.Failed -> message = failureText(r)
+                }
+            } finally { busy = false }
+        }
+    }
+
     /** True once there is an identity to act as; asks for the Turnstile check first if there is none. */
-    private suspend fun ensureIdentity(): Boolean {
+    private suspend fun ensureAccount(): Boolean {
         withContext(io) { auth.session() }?.let { account = it; return true }
         // kept but not renewable right now (rate limit, outage): wait, and never make a second identity
         if (withContext(io) { auth.isSignedIn() }) { message = Say(R.string.community_msg_identity_later); return false }
@@ -235,7 +305,7 @@ class CommunityController(
         scope.launch {
             busy = true
             try {
-                if (!ensureIdentity()) return@launch
+                if (!ensureAccount()) return@launch
                 val r = withContext(io) { client.report(item.id, reason) }
                 message = if (r is Outcome.Failed) failureText(r) else Say(R.string.community_msg_reported)
                 if (r is Outcome.Ok || (r is Outcome.Failed && r.kind == Failure.ALREADY_REPORTED)) onDone()

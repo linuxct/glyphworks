@@ -6,13 +6,18 @@ import android.content.Context
 object Community {
     @Volatile private var auth: CommunityAuth? = null
     @Volatile private var client: ToyGalleryClient? = null
+    @Volatile private var owners: OwnerStore? = null
     val config: CommunityConfig by lazy { CommunityConfig.fromBuildConfig() }
 
     fun auth(context: Context): CommunityAuth = auth ?: synchronized(this) {
         auth ?: CommunityAuth(config, UrlConnectionTransport(), PrefsSessionStore(context)).also { auth = it }
     }
 
+    fun owners(context: Context): OwnerStore = owners ?: synchronized(this) {
+        owners ?: PrefsOwnerStore(context).also { owners = it }
+    }
+
     fun client(context: Context): ToyGalleryClient = client ?: synchronized(this) {
-        client ?: ToyGalleryClient(config, UrlConnectionTransport(), auth(context)).also { client = it }
+        client ?: ToyGalleryClient(config, UrlConnectionTransport(), auth(context), owners(context)).also { client = it }
     }
 }

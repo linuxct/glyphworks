@@ -92,6 +92,7 @@ fun CommunityScreen(
     var selectedId by remember { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf<GalleryToy?>(null) }
     var naming by remember { mutableStateOf(false) }
+    var recovering by remember { mutableStateOf(false) }
     var pickerContent by remember { mutableStateOf<Pair<List<ToyStore.Entry>, List<Design>>?>(null) }
     val loadScope = rememberCoroutineScope()
     var request by remember { mutableStateOf<ShareRequest?>(null) }
@@ -120,7 +121,7 @@ fun CommunityScreen(
         AccountRow(controller, onShare = {
             // the dialog opens with its contents, not empty and filling in
             loadScope.launch { pickerContent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.list() to designs() } }
-        }, onName = { naming = true })
+        }, onName = { naming = true }, onRecovery = { recovering = true })
         FilterRow(controller)
         if (!controller.configured) {
             Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
@@ -152,28 +153,70 @@ fun CommunityScreen(
         DetailDialog(
             t, controller,
             installed = t.id in controller.installed,
-            mine = controller.account?.userId == t.userId,
+            mine = controller.ownerId != null && controller.ownerId.equals(t.userId, ignoreCase = true),
             onReport = { reporting = t },
             onClose = { selectedId = null },
         )
     }
     reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
     if (naming) UsernameDialog(controller) { naming = false }
+    if (recovering) RecoveryDialog(controller) { recovering = false }
     pickerContent?.let { (toys, animations) -> SharePicker(toys, animations, onPick = { r -> pickerContent = null; request = r }) { pickerContent = null } }
     request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, captchaDialog = captchaDialog) }
     gate.pending?.let { ask -> captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
 }
 
 @Composable
-private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onName: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+@OptIn(ExperimentalLayoutApi::class)
+private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onName: () -> Unit, onRecovery: () -> Unit) {
+    // wraps onto a second line on a narrow screen or with large text, instead of pushing things off the edge
+    FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onShare, enabled = controller.configured && !controller.busy, modifier = Modifier.testTag("community-share")) { Text(stringResource(R.string.community_share)) }
         // the name you share under: tap to choose or change it
         if (controller.configured) OutlinedButton(onClick = onName, enabled = !controller.busy, modifier = Modifier.testTag("community-username")) {
             Text(controller.username?.let { stringResource(R.string.community_username_is, it) } ?: stringResource(R.string.community_username_choose), maxLines = 1)
         }
+        if (controller.configured) TextButton(onClick = onRecovery, enabled = !controller.busy, modifier = Modifier.testTag("community-recovery")) {
+            Text(stringResource(R.string.community_recovery_button), maxLines = 1)
+        }
         if (controller.account != null) Text(stringResource(R.string.community_verified), style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("community-verified"))
     }
+}
+
+@Composable
+private fun RecoveryDialog(controller: CommunityController, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var typed by remember { mutableStateOf("") }
+    val code = controller.recoveryCode
+    AlertDialog(
+        onDismissRequest = { if (!controller.busy) onClose() },
+        title = { Text(stringResource(R.string.community_recovery_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (code == null) Text(stringResource(R.string.community_recovery_none), modifier = Modifier.testTag("recovery-none"))
+                else {
+                    Text(RecoveryCode.display(code), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("recovery-code"))
+                    Text(stringResource(R.string.community_recovery_warning), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = {
+                        val clip = android.content.ClipData.newPlainText("", code)
+                        // keep it out of the clipboard preview and history where the system allows
+                        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+                        Toast.makeText(context, R.string.community_recovery_copied, Toast.LENGTH_SHORT).show()
+                    }, modifier = Modifier.testTag("recovery-copy")) { Text(stringResource(R.string.community_recovery_copy)) }
+                }
+                Text(stringResource(R.string.community_recovery_restore_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.community_recovery_restore_hint), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("recovery-field"))
+                Button(
+                    onClick = { controller.restore(typed) { onClose() } },
+                    enabled = !controller.busy && RecoveryCode.normalize(typed) != null,
+                    modifier = Modifier.testTag("recovery-restore"),
+                ) { Text(stringResource(R.string.community_recovery_restore)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose, enabled = !controller.busy) { Text(stringResource(R.string.community_close)) } },
+    )
 }
 
 @Composable

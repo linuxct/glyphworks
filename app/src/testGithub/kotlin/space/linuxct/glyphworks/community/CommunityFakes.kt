@@ -53,3 +53,9 @@ fun fileFor(id: String, user: String = OTHER) = "/storage/v1/object/authenticate
 fun signedIn(store: MemorySessionStore, userId: String = USER) {
     store.session = CommunitySession("jwt", "r", 10_000_000, userId)
 }
+
+class MemoryOwnerStore(var record: OwnerRecord? = null) : OwnerStore {
+    override fun load() = record
+    override fun save(record: OwnerRecord) { this.record = record }
+    override fun clear() { record = null }
+}

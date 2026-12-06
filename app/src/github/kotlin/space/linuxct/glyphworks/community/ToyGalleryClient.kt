@@ -38,7 +38,7 @@ data class GalleryToy(
     val kind: CommunityKind = CommunityKind.TOY,
 )
 
-enum class Failure { NOT_CONFIGURED, NOT_SET_UP, NETWORK, SIGN_IN_REQUIRED, LIMIT_REACHED, ALREADY_REPORTED, NOT_FOUND, REJECTED, SERVER, NAME_TAKEN }
+enum class Failure { NOT_CONFIGURED, NOT_SET_UP, NETWORK, SIGN_IN_REQUIRED, LIMIT_REACHED, ALREADY_REPORTED, NOT_FOUND, REJECTED, SERVER, NAME_TAKEN, BAD_CODE, TOO_SOON }
 
 sealed interface Outcome<out T> {
     data class Ok<T>(val value: T) : Outcome<T>
@@ -58,6 +58,8 @@ class ToyGalleryClient(
     private val config: CommunityConfig,
     private val http: HttpTransport,
     private val auth: CommunityAuth,
+    /** Who owns what this phone shares. Defaults to the account itself, as it was before owners existed. */
+    val owners: OwnerStore = AccountOwner(auth),
 ) {
     companion object {
         const val PAGE = 20
@@ -126,16 +128,50 @@ class ToyGalleryClient(
 
     /** The identity's own uploads, newest first. */
     fun mine(): Outcome<List<GalleryToy>> {
-        val me = auth.session()?.userId ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
+        val me = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         return when (val r = getListing({ src -> "/rest/v1/$src?select=$COLUMNS&user_id=eq.$me&order=created_at.desc&limit=100" }, signedIn = true)) {
             is Outcome.Failed -> r
             is Outcome.Ok -> parseArray(r.value)?.let { Outcome.Ok(parseRows(it).first) } ?: Outcome.Failed(Failure.SERVER, "unreadable reply")
         }
     }
 
+    /** The owner this phone shares as, once the server has confirmed it. Null before the first share. */
+    fun ownerId(): String? = owners.load()?.ownerId?.lowercase()
+
+    /**
+     * Makes this account an owner (or confirms it already is) with [secret] as its recovery code. Asking again with
+     * the same code is harmless, so a lost reply can simply be retried.
+     */
+    fun registerOwner(secret: String): Outcome<String> = ownerCall("register_owner", secret)
+
+    /** Moves ownership of whatever [secret] belongs to onto this account. Once a week at most, enforced by the server. */
+    fun claimOwner(secret: String): Outcome<String> = ownerCall("claim_owner", secret)
+
+    /** Who the server says this account owns for: null if it is not linked to an owner (yet). */
+    fun myOwner(): Outcome<String?> {
+        if (auth.session() == null) return Outcome.Failed(if (auth.isSignedIn()) Failure.NETWORK else Failure.SIGN_IN_REQUIRED)
+        return when (val r = call("POST", "/rest/v1/rpc/my_owner", "{}", signedIn = true)) {
+            is Outcome.Failed -> r
+            is Outcome.Ok -> Outcome.Ok(uuidReply(r.value))
+        }
+    }
+
+    private fun ownerCall(fn: String, secret: String): Outcome<String> {
+        if (secret.length < 20) return Outcome.Failed(Failure.REJECTED, "code")
+        val body = buildJsonObject { put("p_secret", secret) }.toString()
+        return when (val r = call("POST", "/rest/v1/rpc/$fn", body, signedIn = true)) {
+            is Outcome.Failed -> r
+            is Outcome.Ok -> uuidReply(r.value)?.let { Outcome.Ok(it) } ?: Outcome.Failed(Failure.SERVER, "unreadable reply")
+        }
+    }
+
+    /** A function that returns a uuid answers with a bare JSON string: `"1111-..."` (or `null`). */
+    private fun uuidReply(text: String): String? =
+        runCatching { (Json.parseToJsonElement(text) as? JsonPrimitive)?.takeIf { it.isString }?.content }.getOrNull()?.takeIf { UUID_RE.matches(it) }?.lowercase()
+
     /** The name this identity chose, or null if it has not chosen one. */
     fun myUsername(): Outcome<String?> {
-        val me = auth.session()?.userId ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
+        val me = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         if (!UUID_RE.matches(me)) return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         return when (val r = call("GET", "/rest/v1/profiles?select=username&user_id=eq.$me", signedIn = true)) {
             is Outcome.Failed -> r
@@ -172,7 +208,7 @@ class ToyGalleryClient(
         if (clean.isEmpty()) return Outcome.Failed(Failure.REJECTED, "title")
         val payload = ToyJson.encode(toy)
         if (payload.toByteArray(Charsets.UTF_8).size > ToyBudget.MAX_BYTES) return Outcome.Failed(Failure.REJECTED, "size")
-        val me = auth.session()?.userId?.lowercase() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
+        val me = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         val id = UUID.randomUUID().toString()
         val path = "$me/$id.json"
 
@@ -194,7 +230,7 @@ class ToyGalleryClient(
      */
     fun update(item: GalleryToy, title: String, toy: Toy): Outcome<GalleryToy> {
         if (!UUID_RE.matches(item.id) || !validPath(item.path, item.userId, item.id)) return Outcome.Failed(Failure.NOT_FOUND)
-        val me = auth.session()?.userId ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
+        val me = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         if (!me.equals(item.userId, ignoreCase = true)) return Outcome.Failed(Failure.REJECTED, "not yours")
         val clean = title.trim().take(MAX_TITLE)
         if (clean.isEmpty()) return Outcome.Failed(Failure.REJECTED, "title")
@@ -280,6 +316,8 @@ class ToyGalleryClient(
             code == "23503" -> Failure.NOT_FOUND
             code == "23505" || (http == 409 && !storage) -> Failure.ALREADY_REPORTED
             code == "P0001" && message.contains("upload limit", ignoreCase = true) -> Failure.LIMIT_REACHED
+            code == "P0001" && message.contains("once a week", ignoreCase = true) -> Failure.TOO_SOON
+            code == "P0001" && message.contains("recovery code", ignoreCase = true) -> Failure.BAD_CODE
             // the bucket's own rules: the only thing they refuse an honest client for is the daily limit
             storage && (status == 403 || message.contains("row-level security", ignoreCase = true)) -> Failure.LIMIT_REACHED
             storage && (status == 413 || message.contains("too large", ignoreCase = true) || message.contains("maximum allowed size", ignoreCase = true)) -> Failure.REJECTED

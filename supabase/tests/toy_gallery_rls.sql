@@ -5,6 +5,8 @@
 --        -f supabase/tests/00_supabase_shim.sql \
 --        -f supabase/migrations/20261204000000_toy_gallery.sql \
 --        -f supabase/migrations/20261206000000_toy_updates.sql \
+--        -f supabase/migrations/20261207000000_usernames.sql \
+--        -f supabase/migrations/20261208000000_owner_identity.sql \
 --        -f supabase/tests/toy_gallery_rls.sql
 --
 -- Against a real Supabase database, leave out the shim. Every check raises on failure, and the
@@ -48,6 +50,15 @@ insert into storage.buckets (id, name) values ('other', 'other');
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-00000000000a'),
   ('00000000-0000-0000-0000-00000000000b');
+
+-- Both test people shared before owners existed, so each owner id is their account id (the migration's
+-- own rule for them). Everything below that compares "your own" now goes through that link.
+insert into public.owners (owner_id, secret_hash) values
+  ('00000000-0000-0000-0000-00000000000a', sha256(convert_to('AAAAAAAAAAAAAAAAAAAAAAAA', 'UTF8'))),
+  ('00000000-0000-0000-0000-00000000000b', sha256(convert_to('BBBBBBBBBBBBBBBBBBBBBBBB', 'UTF8')));
+insert into public.owner_links (auth_id, owner_id) values
+  ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000a'),
+  ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000b');
 
 -- a file name for user A or B, numbered
 create function test.file(owner_letter text, n int) returns text language sql immutable as $$
@@ -182,6 +193,57 @@ reset role;
 -- deleting a listing takes its reports with it
 delete from public.toys where id = test.fileid(1);
 select test.expect_count('select 1 from public.toy_reports', 0, 'reports follow their toy');
+
+-- ===== recovering ownership with the code =====
+reset role;
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000c'), ('00000000-0000-0000-0000-00000000000d');
+set local role authenticated;
+select test.act_as('00000000-0000-0000-0000-00000000000c');
+select test.expect_count($$select 1 where public.my_owner() is null$$, 1, 'a fresh account owns nothing');
+select test.expect_fail($$select public.claim_owner('WRONGWRONGWRONGWRONGWRONG')$$, 'P0001', 'a wrong code is refused');
+select test.expect_fail($$select public.claim_owner('')$$, 'P0001', 'an empty code is refused');
+select test.expect_fail($$select public.register_owner('SHORT')$$, '22023', 'a short code cannot register');
+select test.expect_fail($$insert into storage.objects (bucket_id, name) values ('community-files', test.file('a', 90))$$, '42501', 'an unlinked account cannot write into an owner''s folder');
+select test.expect_fail($$insert into public.toys (id, title, path) values (test.fileid(90), 'x', test.file('a', 90))$$, '42501', 'nor list as one');
+
+-- the code AAAA... belongs to owner a: claiming it moves a's toys to account c
+select test.expect_count($$select 1 where public.claim_owner('aaaa-aaaa-aaaa-aaaa-aaaa-aaaa') = '00000000-0000-0000-0000-00000000000a'$$, 1, 'the right code gives the owner back (dashes and case do not matter)');
+select test.expect_count($$select 1 where public.my_owner() = '00000000-0000-0000-0000-00000000000a'$$, 1, 'the new account is now linked');
+insert into storage.objects (bucket_id, name) values ('community-files', test.file('a', 91));
+insert into public.toys (id, title, path) values (test.fileid(91), 'Recovered', test.file('a', 91));
+select test.expect_count($$select 1 from public.toys where id = test.fileid(91) and user_id = '00000000-0000-0000-0000-00000000000a'$$, 1, 'it can share as the recovered owner');
+select test.expect_count($$select 1 from public.update_toy(test.fileid(91), 'Renamed', 'c')$$, 1, 'and replace');
+delete from public.toys where id = test.fileid(91);
+select test.expect_count($$select 1 from public.toys where id = test.fileid(91)$$, 0, 'and delete');
+
+select test.act_as('00000000-0000-0000-0000-00000000000a');
+select test.expect_count($$select 1 where public.my_owner() is null$$, 1, 'the old account stopped being the owner');
+select test.expect_fail($$insert into storage.objects (bucket_id, name) values ('community-files', test.file('a', 92))$$, '42501', 'so it can no longer write there');
+select test.expect_count($$select 1 from public.update_toy(test.fileid(2), 'hijack', 'x')$$, 0, 'or change a listing');
+
+select test.act_as('00000000-0000-0000-0000-00000000000d');
+select test.expect_fail($$select public.claim_owner('AAAAAAAAAAAAAAAAAAAAAAAA')$$, 'P0001', 'a second recovery within a week is refused');
+reset role;
+update public.owners set claimed_at = now() - interval '8 days' where owner_id = '00000000-0000-0000-0000-00000000000a';
+set local role authenticated;
+select test.act_as('00000000-0000-0000-0000-00000000000d');
+select test.expect_count($$select 1 where public.claim_owner('AAAAAAAAAAAAAAAAAAAAAAAA') = '00000000-0000-0000-0000-00000000000a'$$, 1, 'after a week it can move again');
+
+-- registering: a new account gets a new owner, and a retry with the same code changes nothing
+reset role;
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000e');
+set local role authenticated;
+select test.act_as('00000000-0000-0000-0000-00000000000e');
+select public.register_owner('ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ');
+select test.expect_count($$select 1 where public.my_owner() is not null$$, 1, 'registering links the account');
+select test.expect_count($$select 1 where public.register_owner('zzzzzzzzzzzzzzzzzzzzzzzz') = public.my_owner()$$, 1, 'the same code again is the same owner');
+select test.expect_fail($$select public.register_owner('YYYYYYYYYYYYYYYYYYYYYYYY')$$, 'P0001', 'a different code cannot replace it');
+reset role;
+select test.expect_count($$select 1 from public.owners where secret_hash = sha256(convert_to('ZZZZZZZZZZZZZZZZZZZZZZZZ', 'UTF8'))$$, 1, 'only the hash is stored');
+set local role authenticated;
+select test.expect_fail($$select 1 from public.owners$$, '42501', 'nobody can read the owners table');
+select test.expect_fail($$select 1 from public.owner_links$$, '42501', 'nor the links');
+reset role;
 
 select 'ALL PASSED' as result;
 rollback;
