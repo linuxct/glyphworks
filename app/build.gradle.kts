@@ -109,6 +109,13 @@ kotlin {
     jvmToolchain(17)
 }
 
+// ToySelectorRenderTest runs API 35 on Robolectric 4.17. Resolve its instrumented
+// SDK through Gradle so the test JVM doesn't download a second copy from Maven.
+val robolectricSdk = configurations.create("robolectricSdk") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
 dependencies {
     implementation(files("libs/glyph-matrix-sdk-2.0.aar"))
     implementation("androidx.core:core-ktx:1.19.1")
@@ -143,10 +150,16 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Local Compose renders use Android's native graphics without a phone or emulator.
     testImplementation("org.robolectric:robolectric:4.17")
+    add(robolectricSdk.name, "org.robolectric:android-all-instrumented:15-robolectric-13954326-i7")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.12.1")
 }
 
 tasks.withType<Test>().configureEach {
+    inputs.files(robolectricSdk).withPathSensitivity(PathSensitivity.NONE)
+    val sdkDirectory = robolectricSdk.elements.map { it.single().asFile.parent }
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Drobolectric.dependency.dir=${sdkDirectory.get()}")
+    })
     systemProperty("updateGoldens", System.getProperty("updateGoldens") ?: "false")
     // Optional, locally extracted device font; it is never bundled with the app or tests.
     System.getProperty("selectorHeadlineFont")?.let { systemProperty("selectorHeadlineFont", it) }
