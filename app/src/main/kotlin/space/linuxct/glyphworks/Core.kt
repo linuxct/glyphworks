@@ -22,6 +22,7 @@ import space.linuxct.glyphworks.core.ambient.AmbientAiAppState
 import space.linuxct.glyphworks.designs.AndroidDesignPort
 import space.linuxct.glyphworks.designs.DesignStore
 import space.linuxct.glyphworks.key.KeyActionRouter
+import space.linuxct.glyphworks.notifications.AndroidPlayback
 import space.linuxct.glyphworks.screens.CustomScreen
 import space.linuxct.glyphworks.screens.ScreenRegistry
 import space.linuxct.glyphworks.sensors.CompassSensor
@@ -39,6 +40,7 @@ import space.linuxct.glyphworks.util.JavaRandomPort
 import space.linuxct.glyphworks.util.ScreenStateWatcher
 import space.linuxct.glyphworks.util.SystemClockPort
 import space.linuxct.glyphworks.util.TrafficSpeedPort
+import space.linuxct.glyphworks.util.systemPlaybackColumns
 import space.linuxct.glyphworks.core.WeatherPrefs
 import space.linuxct.glyphworks.notifications.NotificationSource
 import space.linuxct.glyphworks.weather.AndroidWeatherPort
@@ -121,13 +123,14 @@ object Core {
             timer = AndroidTimerSignal(app),
             design = AndroidDesignPort(prefs, designStore),
             notifications = NotificationSource.initialize(app),
+            playback = AndroidPlayback,
             weather = weather,
             phoneStatus = phoneStatus,
             ambientAiApp = AmbientAiAppState(),
         )
 
         screenManager = ScreenManager(
-            allScreens = ScreenRegistry.create(),
+            allScreens = ScreenRegistry.create(playbackSystemFont = ::systemPlaybackColumns),
             prefs = prefs,
             ports = ports,
             scheduler = scheduler,

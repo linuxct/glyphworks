@@ -34,6 +34,7 @@ internal val SCREEN_DISPLAY_NAMES = mapOf(
     "airplane" to R.string.screen_airplane,
     "flashlight" to R.string.screen_flashlight,
     "hotspot" to R.string.screen_hotspot,
+    "playback" to R.string.screen_playback,
 )
 
 internal fun screenDisplayName(context: Context, id: String): String =

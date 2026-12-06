@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -99,6 +100,22 @@ private fun InformationExplanation(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(vertical = 8.dp),
     )
+}
+
+@Composable
+internal fun PlaybackSettings() {
+    val context = LocalContext.current
+    var granted by remember(context) { mutableStateOf(NotificationAccess.isGranted(context)) }
+    LifecycleResumeEffect(context) {
+        granted = NotificationAccess.isGranted(context)
+        onPauseOrDispose { }
+    }
+    InformationExplanation(stringResource(R.string.playback_explanation))
+    SetupRow(
+        title = stringResource(R.string.information_notification_access),
+        subtitle = stringResource(if (granted) R.string.information_notification_access_on else R.string.information_notification_access_off),
+        good = granted,
+    ) { openInformationSettings(context, NotificationAccess.settingsIntent(context)) }
 }
 
 @Composable

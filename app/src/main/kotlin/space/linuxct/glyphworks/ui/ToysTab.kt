@@ -653,6 +653,7 @@ private fun toyDescription(id: String): Int = when (id) {
     "speed" -> R.string.toys_desc_speed
     "battery" -> R.string.toys_desc_battery
     "notifications" -> R.string.toys_desc_notifications
+    "playback" -> R.string.toys_desc_playback
     "weather" -> R.string.toys_desc_weather
     "solar" -> R.string.toys_desc_solar
     "moon" -> R.string.toys_desc_moon

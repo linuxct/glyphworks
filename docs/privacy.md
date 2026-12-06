@@ -1,7 +1,7 @@
 # Privacy Policy — GlyphWorks for Nothing
 
 Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`), version 3.5.0, as distributed
-on Google Play and GitHub. Last updated: 2026-11-29.
+on Google Play and GitHub. Last updated: 2026-12-06.
 
 GlyphWorks is an independent, noncommercial, open-source app under AGPL-3.0. It has no advertising,
 analytics, crash-report uploads, or GlyphWorks accounts. The optional Weather toy uses the network
@@ -45,8 +45,8 @@ Weather data by [Open-Meteo](https://open-meteo.com/), under
 
 ## Notification access
 
-The **Notifications** toy and its Ambient background require Android's notification-listener
-access. This is separate from the permission to post the Timer's own notifications.
+The **Notifications** toy, its Ambient background, and **Now Playing** use Android's optional
+notification-listener access. This is separate from permission to post the Timer's own notifications.
 
 The listener receives notification events from Android. GlyphWorks extracts only the opaque
 notification key, grouping information, and metadata needed to identify dismissible, ongoing,
@@ -59,6 +59,12 @@ GlyphWorks excludes ongoing services and media controls, and avoids counting a g
 alongside its children. The display shows 0–9, then 9+. It never dismisses, snoozes, or marks
 notifications read. Disconnecting or revoking notification access clears the in-memory state and
 shows an unavailable state instead of zero. Reconnection rebuilds the count from active notifications.
+
+Only while Now Playing is active on the Glyph Matrix, GlyphWorks uses the same listener grant
+to observe Android media sessions. It reads playback state and the playing session’s title and
+artist, not notification text or microphone audio. These details can appear on the back of your
+phone while locked. They are never logged, saved or transmitted. Leaving the toy or disconnecting
+the listener ends observation; no listening history is kept. The toy does not control playback.
 
 ## Microphone
 
@@ -137,7 +143,7 @@ Timer data stays on the device.
 |---|---|
 | `com.nothing.ketchum.permission.ENABLE` | Draw on the Glyph Matrix through Nothing's SDK. |
 | Accessibility service (`BIND_ACCESSIBILITY_SERVICE`) | Recognise Essential Key presses, dismiss the related Essential pop-up, and optionally show a supported open app in Ambient using window-event package names and known Gemini window classes. Cannot retrieve screen content. |
-| Notification access (`BIND_NOTIFICATION_LISTENER_SERVICE`) | Count outstanding dismissible notifications locally. Optional. |
+| Notification access (`BIND_NOTIFICATION_LISTENER_SERVICE`) | Count outstanding dismissible notifications and show the current track and artist locally. Optional. |
 | `RECORD_AUDIO` | On-device output-mix analysis for the visualizer. Optional. |
 | `MODIFY_AUDIO_SETTINGS` | Required by Android to analyse the output mix; no audio settings are changed. |
 | `ACCESS_COARSE_LOCATION` | Compass declination, Solar Path and optional Weather. |

@@ -528,6 +528,8 @@ class ToySelectorRenderTest {
         compose.onNode(isSelected() and card("Airplane mode")).assertIsDisplayed()
         compose.onNode(card("Flashlight")).assertDoesNotExist()
         compose.onNode(card("Hotspot")).assertDoesNotExist()
+        compose.onNode(card("Now Playing")).performClick()
+        compose.onNode(isSelected() and card("Now Playing")).assertIsDisplayed()
         compose.onNode(card("Request a toy")).performClick()
         compose.onNodeWithText("Send request").assertIsDisplayed()
         compose.onNode(card("Disabled toys")).performClick()

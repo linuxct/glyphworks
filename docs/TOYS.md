@@ -12,6 +12,7 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Solar Path | – | Where the sun sits on today's arc for your location. Without location access it falls back to a 06:00/18:00 day. |
 | Moon Phase | – | Tonight's moon on a textured lunar surface: dim maria, bright highlands, a soft terminator and faint earthshine. |
 | Notifications | – | Outstanding dismissible notifications: 0–9, then 9+. Choose a large envelope, lowercase “txt”, count with notification dot, or full-size bell/count marquee. Requires Android notification access; unavailable access is different from zero. |
+| Now Playing | – | Scrolls the current track title and artist across the matrix. Reads the active player's media session with optional notification access, not microphone access. |
 | Weather | – | Current conditions and temperature from Open-Meteo. Hold the icon for 3 seconds, slide left into temperature, hold for 3 seconds, then slide left into the returning icon. Celsius or Fahrenheit. Requires opt-in and approximate location. |
 | Dice | ✅ | D4, D6, D8, D12 or D20. Press or shake to roll. |
 | Coin Flip | ✅ | Press or shake to flip. Two looks: H/T letters, or a monarch's profile and a euro-style "1". |
@@ -79,7 +80,7 @@ One notification containing several messages still counts as one; opening the no
 alone does not clear it.
 
 Grant **notification access** from the toy's settings. This is separate from the Timer's permission
-to post notifications. GlyphWorks keeps only counting metadata in memory, never reads titles or
+to post notifications. The Notifications toy keeps only counting metadata in memory, never reads notification titles or
 message text, and never dismisses notifications or marks them read. The same source and display
 renderer serve the standalone toy and Ambient.
 
@@ -88,6 +89,17 @@ under a label; the notification-dot style gives the count most of the panel. The
 holds a full-size bell for 3 seconds, slides left into the full-size count over 1 second, holds it
 for 3 seconds, then slides left into the returning bell. It restarts at the bell when revealed or
 when switching styles. Counts continue updating during the animation. The default remains “txt”.
+
+## Now Playing
+
+Select **Now Playing → Toy settings → Notification access** to allow GlyphWorks to read Android
+media sessions. Start a track in a media player and choose **Play on Glyph** to show its title
+and artist. The card preview uses a sample track, never your real listening activity.
+
+The toy prefers a playing session to paused or stopped sessions. If the player omits a field,
+only the available detail appears; if both are missing it shows “Playing”. Pausing or stopping
+replaces the track with its state. “Nothing playing” means there is no active session;
+“Unavailable” means access or a usable playback state is missing.
 
 ## Weather
 

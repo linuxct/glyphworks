@@ -42,7 +42,7 @@
 The Phone (4a) Pro has a Glyph Matrix but no Glyph Button, so Nothing gives it a single always-on
 toy that you can't tap or switch.
 
-GlyphWorks remaps the **Essential Key** to do that job. You get 28 toys, a pixel editor for your own
+GlyphWorks remaps the **Essential Key** to do that job. You get 29 toys, a pixel editor for your own
 designs, and control of all of them from the key — on the lock screen, on the always-on display, and
 while you use the phone. The Phone (3) works too, through its real Glyph Button.
 
@@ -72,7 +72,7 @@ Nothing OS.
 Spin the Bottle · Counter · Breathing · Timer · Custom Design
 
 **Passive:** Clock · Eyes · Download Speed · Battery · Solar Path · Moon Phase · Notifications ·
-Weather · Compass · Level · Fluid Simulation · Music Visualizer · AI App
+Weather · Compass · Level · Fluid Simulation · Music Visualizer · Now Playing · AI App
 · Cellular · Wi-Fi · Ringer · Airplane mode · Flashlight · Hotspot
 
 Ambient cycles through the backgrounds you enable, with a single press or optionally every
@@ -113,8 +113,8 @@ Install, open, and the app's built-in onboarding process walks you through it. I
 1. Turn on the accessibility service (sideloaded builds may need *Allow restricted settings* first).
 2. Pick GlyphWorks as your always-on Glyph Toy.
 3. Grant what you want: microphone (visualizer), approximate location (solar path, compass and
-   optional weather), permission to post notifications and exact alarms (timer). The Notifications
-   toy has its own **notification access** setting. Use **Set up Weather** during onboarding,
+   optional weather), permission to post notifications and exact alarms (timer). **Notifications**
+   and **Now Playing** share a separate **notification access** setting. Use **Set up Weather** during onboarding,
    or **Settings → Initial setup → Weather & location**, to enable weather and allow location
    **all the time** if you want it to follow your movements while the phone is locked.
 4. Hand the key over — keep Essential Space and Recorder enabled, then:

@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
 }
 
 internal val CONFIGURABLE =
-    setOf("ambient", "clock", "dice", "coin", "battery", "breathing", "timer", "visualizer", "custom", "notifications", "weather", "fluid", "ai_app", "cellular")
+    setOf("ambient", "clock", "dice", "coin", "battery", "breathing", "timer", "visualizer", "custom", "notifications", "weather", "fluid", "ai_app", "cellular", "playback")
 
 internal val NAV_PILL_CLEARANCE = 40.dp
 
@@ -872,7 +872,10 @@ private fun probeSetup(context: Context): SetupStatus {
         location = anyGranted(SETUP_LOCATION_PERMISSIONS),
         exactAlarms = context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true,
         notificationAccess = NotificationAccess.isGranted(context),
-        notificationAccessNeeded = Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF) == "notifications" ||
+        notificationAccessNeeded = when (Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)) {
+            "notifications", "playback" -> true
+            else -> false
+        } ||
             (Core.prefs.getBoolean(PrefKeys.AMBIENT_USE_BACKGROUND, PrefKeys.AMBIENT_USE_BACKGROUND_DEF) &&
                 AmbientBackgrounds.NOTIFICATIONS in AmbientBackgrounds.readSelection(Core.prefs)),
         weatherEnabled = Core.prefs.getBoolean(WeatherPrefs.ENABLED, false),
@@ -954,7 +957,10 @@ private fun ColumnScope.InitialSetupSection(
                             },
                         ),
                         if (setup.notificationAccess) true else if (setup.notificationAccessNeeded) false else null,
-                    ) { informationSettings = "notifications" }
+                    ) {
+                        val current = Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)
+                        informationSettings = if (current == "playback") "playback" else "notifications"
+                    }
                 }
                 item {
                     PermissionRow(
@@ -1788,6 +1794,7 @@ internal fun ScreenSettingsDialog(id: String, onDismiss: () -> Unit) {
                     "cellular" -> CellularStatusPermission()
                     "custom" -> CustomDesignSettings()
                     "notifications" -> NotificationsSettings()
+                    "playback" -> PlaybackSettings()
                     "weather" -> WeatherSettings()
                 }
             }

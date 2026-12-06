@@ -45,7 +45,7 @@ object PrefKeys {
     // resolve, so the toy keeps its place for when it returns.
     const val SCREEN_ORDER_DEF =
         "ambient,clock,eyes,speed,battery,notifications,weather,solar,moon,dice,coin,dino,bottle,rps,counter,breathing," +
-            "timer,compass,level,visualizer,custom,fluid,ai_app,cellular,wifi,ringer,airplane,flashlight,hotspot"
+            "timer,compass,level,visualizer,custom,fluid,ai_app,cellular,wifi,ringer,airplane,flashlight,hotspot,playback"
 
     fun screenEnabled(id: String) = "screen_enabled_$id"
     const val DISABLED_TOYS_EXPLAINED = "disabledToysExplained"

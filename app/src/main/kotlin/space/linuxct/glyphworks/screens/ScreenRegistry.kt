@@ -10,7 +10,7 @@ import space.linuxct.glyphworks.screens.ambient.AmbientScreen
  * both lists, or in neither.
  */
 object ScreenRegistry {
-    fun create(): List<GlyphScreen> = listOf(
+    fun create(playbackSystemFont: ((String, Int) -> IntArray)? = null): List<GlyphScreen> = listOf(
         AmbientScreen(),
         ClockScreen(),
         EyesScreen(),
@@ -42,5 +42,6 @@ object ScreenRegistry {
         PhoneStatusScreen(PhoneStatusKind.AIRPLANE),
         PhoneStatusScreen(PhoneStatusKind.FLASHLIGHT),
         PhoneStatusScreen(PhoneStatusKind.HOTSPOT),
+        PlaybackScreen(playbackSystemFont),
     )
 }

@@ -173,6 +173,10 @@ class ToyPreview(
             },
             design = object : DesignPort { override fun selected() = design },
             notifications = NotificationPort { NOTIFICATION_COUNTS[(clock.elapsed / 3_000 % NOTIFICATION_COUNTS.size).toInt()] },
+            playback = PlaybackPort { show ->
+                show(trackText("Orbit", "Luma"))
+                object : Cancelable { override fun cancel() = Unit }
+            },
             weather = object : WeatherPort {
                 override fun snapshot() = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY)
                 override fun setActive(active: Boolean) = Unit

@@ -101,4 +101,5 @@ class Ports(
     val weather: WeatherPort = NoWeatherPort,
     val ambientAiApp: AmbientAiAppState? = null,
     val phoneStatus: PhoneStatusPort = NoPhoneStatusPort,
+    val playback: PlaybackPort = unavailablePlayback,
 )

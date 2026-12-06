@@ -78,7 +78,7 @@ The pages, in order. **Next** skips any step, and the main screen holds all of t
    installs with a direct button to App info.
 2. **Put GlyphWorks on the matrix** — the always-on toy, and a deep link to the picker of the system.
 3. **Permissions** — optional access for posting Timer notifications, the microphone, approximate
-   location and exact alarms, plus separate notification-listener access for the Notifications toy.
+   location and exact alarms, plus separate notification-listener access for Notifications and Now Playing.
    **Set up Weather** opens the shared weather settings during onboarding: explicit opt-in,
    approximate location, then the explanation and link for Android's separate background-location
    grant. The same controls are always available under **Settings → Initial setup → Weather &

@@ -17,6 +17,7 @@ class GlyphNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         listenerConnected = true
+        AndroidPlayback.connected(this)
         rebuildSnapshot()
     }
 
@@ -41,12 +42,14 @@ class GlyphNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         listenerConnected = false
+        AndroidPlayback.disconnected(this)
         NotificationSource.disconnected()
         super.onListenerDisconnected()
     }
 
     override fun onDestroy() {
         listenerConnected = false
+        AndroidPlayback.disconnected(this)
         NotificationSource.disconnected()
         super.onDestroy()
     }

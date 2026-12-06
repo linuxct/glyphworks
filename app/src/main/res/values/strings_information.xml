@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="screen_notifications">Notifications</string>
+    <string name="screen_playback">Now Playing</string>
+    <string name="toys_desc_playback">Scrolls the title and artist of the track playing on your phone.</string>
+    <string name="playback_explanation">Allow notification access to show the title and artist from your player’s media session on the matrix, including while locked. Now Playing only reads playback details while the toy is active. It never records audio, reads notification text, saves a listening history or controls your player. If the player shares no details, the toy shows the playback state instead.</string>
+    <string name="notification_listener_label">GlyphWorks: Notifications and Now Playing</string>
     <string name="screen_weather">Weather</string>
     <string name="ambient_cycle_backgrounds">Background displays</string>
     <string name="ambient_cycle_explanation">Choose any displays below. A single key press moves to the next selected display, in this order. Music and charging take priority. With none selected, the background stays blank.</string>
@@ -19,8 +23,8 @@
     <string name="information_settings_unavailable">This settings screen is unavailable on your device.</string>
     <string name="information_app_permissions">Open app permissions</string>
     <string name="information_notification_access">Notification access</string>
-    <string name="information_notification_access_off">Allow access to show the Notifications toy.</string>
-    <string name="information_notification_access_on">Access granted. Counts stay on your phone.</string>
+    <string name="information_notification_access_off">Tap to allow access for Notifications and Now Playing.</string>
+    <string name="information_notification_access_on">Access granted. Counts and playback details stay on your phone.</string>
     <string name="information_notification_connecting">Access granted. Waiting for the notification listener.</string>
     <string name="information_notifications_explanation">Shows the number of outstanding dismissible notifications, excluding ongoing services and media and avoiding duplicate group summaries. Apps do not provide a reliable unread-message count. Opening the notification shade alone does not clear the count. Notification contents are not stored or sent anywhere.</string>
     <string name="information_notification_style">Display style</string>
@@ -31,8 +35,8 @@
     <string name="information_notification_style_hint">This style also applies when Notifications appears in Ambient.</string>
     <string name="information_notification_bell_hint">The bell and full-size count each hold for 3 seconds, then slide left into the next view.</string>
     <string name="information_notifications_display">All styles show 0–9, then 9+ for ten or more notifications. A question mark means access or the listener is unavailable. Notification access is separate from permission for GlyphWorks to post its own notifications.</string>
-    <string name="information_notification_onboarding">Optional: shows outstanding notifications on the Glyph display. Counts are local; notification contents are not stored or sent.</string>
-    <string name="information_notification_optional">Optional · configure the Notifications toy</string>
+    <string name="information_notification_onboarding">Optional: count outstanding notifications and show track titles and artists while Now Playing is active. Neither notification contents nor playback details are stored or sent.</string>
+    <string name="information_notification_optional">Optional for Notifications and Now Playing</string>
     <string name="information_weather_enable">Enable weather</string>
     <string name="information_weather_setup">Weather &amp; location</string>
     <string name="information_weather_setup_action">Set up Weather</string>

@@ -83,7 +83,7 @@
         <service
             android:name=".notifications.GlyphNotificationListenerService"
             android:exported="false"
-            android:label="@string/screen_notifications"
+            android:label="@string/notification_listener_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
