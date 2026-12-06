@@ -35,23 +35,26 @@ class ToyRequestTest {
         assertFalse("Mail clients must not interpret form-encoded spaces as literal plus signs", ToyRequest.mailtoUri.contains('+'))
     }
 
-    @Test fun `request card is not a playable toy and cannot switch the hardware session`() {
+    @Test fun `carousel actions are not playable toys and cannot switch the hardware session`() {
         val screens = ScreenRegistry.create()
-        assertFalse(screens.any { it.id == ToyRequest.ID })
-        assertFalse(SCREEN_DISPLAY_NAMES.containsKey(ToyRequest.ID))
+        val actions = listOf(ToyRequest.ID, DisabledToys.ID)
+        assertFalse(screens.any { it.id in actions })
+        assertFalse(actions.any(SCREEN_DISPLAY_NAMES::containsKey))
         val h = TestHarness()
         h.prefs.putString(PrefKeys.CURRENT_SCREEN, "clock")
         val manager = h.manager(screens)
         manager.startSession()
         val frameCount = h.output.size
         val before = h.prefs.map.toMap()
-        manager.selectScreen(ToyRequest.ID)
-        assertEquals("clock", manager.currentScreen().id)
-        assertEquals(before, h.prefs.map)
-        assertEquals(frameCount, h.output.size)
+        for (id in actions) {
+            manager.selectScreen(id)
+            assertEquals("clock", manager.currentScreen().id)
+            assertEquals(before, h.prefs.map)
+            assertEquals(frameCount, h.output.size)
+        }
         manager.stopSession()
         ToyPreview(13, FakePrefs()).use { preview ->
-            assertThrows(IllegalArgumentException::class.java) { preview.select(ToyRequest.ID) }
+            for (id in actions) assertThrows(IllegalArgumentException::class.java) { preview.select(id) }
         }
     }
 

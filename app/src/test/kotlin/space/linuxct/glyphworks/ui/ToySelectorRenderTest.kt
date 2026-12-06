@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -104,6 +106,10 @@ class ToySelectorRenderTest {
     fun batteryMidFanDark() = render(13, "battery-dark", "battery", "Battery")
 
     @Test fun requestAtEnd() = render(13, "request", ToyRequest.ID, "Request a toy")
+
+    @Test fun disabledToysLucent() = render(13, "disabled-lucent", "hotspot", disabledFlow = true)
+
+    @Test fun disabledToysClassic() = render(13, "disabled-classic", "hotspot", disabledFlow = true, lucent = false)
 
     @Test fun fluidPreviewAndMaterialSettings() = render(13, "fluid", "fluid", "Fluid Simulation")
 
@@ -273,9 +279,12 @@ class ToySelectorRenderTest {
         focus: String = "ambient",
         label: String = "Ambient (background)",
         fontScale: Float = 1f,
+        disabledFlow: Boolean = false,
+        lucent: Boolean = true,
     ) {
         val fixture = TestHarness(panelSize)
-        fixture.prefs.putBoolean(PrefKeys.LUCENT_ENABLED, true)
+        fixture.prefs.putBoolean(PrefKeys.LUCENT_ENABLED, lucent)
+        if (disabledFlow) fixture.prefs.putBoolean(PrefKeys.screenEnabled("flashlight"), false)
         // The initial hardware selection also supplies the initial browsing focus.
         fixture.prefs.putString(PrefKeys.CURRENT_SCREEN, focus)
         fun coreField(name: String, value: Any?) {
@@ -289,11 +298,13 @@ class ToySelectorRenderTest {
         ValueAnimator::class.java.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType)
             .invoke(null, 0f)
 
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java)
-        activity.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+        fun newActivity() = Robolectric.buildActivity(ComponentActivity::class.java).apply {
+            get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+            setup()
+        }
+        var activity = newActivity()
         try {
-            activity.setup()
-            activity.get().setContent {
+            fun attach() = activity.get().setContent {
                 RenderTheme(fontScale) {
                     var pillHeight by remember { mutableStateOf(0.dp) }
                     val backdrop = rememberBackdrop()
@@ -309,7 +320,7 @@ class ToySelectorRenderTest {
                             },
                         ) { padding ->
                             ToysTab(
-                                innerPadding = remember(padding) { NavOverlayPadding(padding, lucent = true) { pillHeight } },
+                                innerPadding = remember(padding) { NavOverlayPadding(padding, lucent) { pillHeight } },
                                 listState = rememberLazyListState(),
                                 visible = true,
                                 onDeckGesture = {},
@@ -322,6 +333,17 @@ class ToySelectorRenderTest {
                         )
                     }
                 }
+            }
+            attach()
+            if (disabledFlow) {
+                checkDisabledFlow(name, fixture, lucent) { recreate ->
+                    if (recreate) activity.recreate() else {
+                        activity.close()
+                        activity = newActivity()
+                    }
+                    attach()
+                }
+                return
             }
             compose.waitForIdle()
             if (fontScale > 1f) compose.onNode(hasScrollAction()).performScrollToKey("deck")
@@ -404,7 +426,9 @@ class ToySelectorRenderTest {
                 assertTrue("The light play button needs a distinct fill against the page",
                     (pageFill.luminance() + 0.05f) / (buttonFill.luminance() + 0.05f) >= 3f)
                 val rotation = compose.onNodeWithContentDescription("Active")
-                rotation.assertIsOn().performClick().assertIsOff()
+                rotation.assertIsOn().performClick()
+                compose.onNodeWithText("Dismiss").performClick()
+                rotation.assertIsOff()
                 assertEquals("ambient", fixture.prefs.getString(PrefKeys.CURRENT_SCREEN, ""))
                 val page = compose.onRoot().fetchSemanticsNode().boundsInRoot
                 val orderDialog = compose.onNode(isDialog())
@@ -470,6 +494,97 @@ class ToySelectorRenderTest {
             coreField("ports", null)
             coreField("prefs", null)
         }
+    }
+
+    private fun checkDisabledFlow(name: String, fixture: TestHarness, lucent: Boolean, restart: (Boolean) -> Unit) {
+        fun card(title: String) = hasClickAction() and (if (lucent) hasContentDescription(title) else hasText(title))
+        fun setHotspot(enabled: Boolean) = compose.onNodeWithContentDescription(
+            if (lucent) "Active" else if (enabled) "Enable Hotspot" else "Disable Hotspot",
+        ).performClick()
+        fun capture(suffix: String, dialog: Boolean = false) {
+            val bitmap = (if (dialog) compose.onNode(isDialog()) else compose.onRoot()).captureToImage().asAndroidBitmap()
+            val file = File("build/reports/selector/$name-$suffix.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+
+        // Change only hardware selection; browsing remains on Hotspot.
+        compose.onNode(isSelected() and card("Hotspot")).assertIsDisplayed()
+        compose.runOnIdle { fixture.prefs.putString(PrefKeys.CURRENT_SCREEN, "airplane") }
+        setHotspot(false)
+        val dismiss = compose.onNodeWithText("Dismiss")
+        dismiss.assertIsDisplayed()
+        compose.onAllNodes(hasAnyAncestor(isDialog()) and hasClickAction()).assertCountEquals(1)
+        capture("explanation", dialog = true)
+        restart(true)
+        dismiss.assertIsDisplayed().performClick()
+        compose.onNode(isSelected() and card("Hotspot")).assertIsDisplayed()
+        setHotspot(true)
+        setHotspot(false)
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(false, fixture.prefs.getBoolean(PrefKeys.screenEnabled("hotspot"), true))
+
+        restart(false)
+        compose.onNode(isSelected() and card("Airplane mode")).assertIsDisplayed()
+        compose.onNode(card("Flashlight")).assertDoesNotExist()
+        compose.onNode(card("Hotspot")).assertDoesNotExist()
+        compose.onNode(card("Request a toy")).performClick()
+        compose.onNodeWithText("Send request").assertIsDisplayed()
+        compose.onNode(card("Disabled toys")).performClick()
+        compose.onNodeWithText("Play on Glyph").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Active").assertDoesNotExist()
+        capture("card")
+        compose.onNodeWithText("Toy settings").performClick()
+        restart(true)
+        val dialog = compose.onNode(isDialog())
+        val inDialog = hasAnyAncestor(isDialog())
+        val flashlight = compose.onNode(inDialog and hasText("Flashlight"))
+        val hotspot = compose.onNode(inDialog and hasText("Hotspot"))
+        assertTrue(flashlight.fetchSemanticsNode().boundsInRoot.center.y < hotspot.fetchSemanticsNode().boundsInRoot.center.y)
+        // Inspect only the inside of each 36dp Glyph disc to the left of the row label.
+        // A label and an empty black preview would otherwise pass every dialog interaction.
+        compose.waitUntil(10_000) {
+            val bitmap = dialog.captureToImage().asAndroidBitmap()
+            val origin = dialog.fetchSemanticsNode().boundsInRoot.topLeft
+            val first = flashlight.fetchSemanticsNode().boundsInRoot
+            val second = hotspot.fetchSemanticsNode().boundsInRoot
+            val cx = (first.left - origin.x - with(compose.density) { 30.dp.toPx() }).toInt()
+            val y1 = (first.center.y - origin.y).toInt()
+            val y2 = (second.center.y - origin.y).toInt()
+            val radius = with(compose.density) { 16.dp.roundToPx() }
+            var litFirst = false
+            var litSecond = false
+            var different = false
+            for (dy in -radius..radius) for (dx in -radius..radius) {
+                if (dx * dx + dy * dy >= radius * radius) continue
+                val a = (bitmap.getPixel(cx + dx, y1 + dy) and 255) > 160
+                val b = (bitmap.getPixel(cx + dx, y2 + dy) and 255) > 160
+                litFirst = litFirst || a
+                litSecond = litSecond || b
+                different = different || a != b
+                if (different && litFirst && litSecond) return@waitUntil true
+            }
+            false
+        }
+        capture("list", dialog = true)
+        compose.onNodeWithContentDescription("Enable Flashlight").performClick()
+        flashlight.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Enable Hotspot").performClick()
+        dialog.assertDoesNotExist()
+        compose.onNode(card("Disabled toys")).assertDoesNotExist()
+        compose.onNode(isSelected() and card("Hotspot")).assertIsDisplayed()
+        compose.onNode(card("Flashlight")).assertIsDisplayed()
+        assertEquals(true, fixture.prefs.getBoolean(PrefKeys.screenEnabled("hotspot"), false))
+        assertEquals("airplane", fixture.prefs.getString(PrefKeys.CURRENT_SCREEN, ""))
+
+        compose.runOnIdle {
+            SCREEN_DISPLAY_NAMES.keys.filterNot { it == "hotspot" }.forEach {
+                fixture.prefs.putBoolean(PrefKeys.screenEnabled(it), false)
+            }
+        }
+        setHotspot(false)
+        assertEquals("The last active toy must stay enabled", true,
+            fixture.prefs.getBoolean(PrefKeys.screenEnabled("hotspot"), false))
     }
 
     @Composable

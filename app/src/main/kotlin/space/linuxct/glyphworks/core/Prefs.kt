@@ -48,6 +48,7 @@ object PrefKeys {
             "timer,compass,level,visualizer,custom,fluid,ai_app,cellular,wifi,ringer,airplane,flashlight,hotspot"
 
     fun screenEnabled(id: String) = "screen_enabled_$id"
+    const val DISABLED_TOYS_EXPLAINED = "disabledToysExplained"
 
     const val CURRENT_SCREEN = "current_screen"
     const val CURRENT_SCREEN_DEF = "ambient"

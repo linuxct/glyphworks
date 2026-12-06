@@ -88,8 +88,9 @@ service. They do not read screen contents or detect model activity.
 Ambient can also show changes to ringer, airplane mode, flashlight, or hotspot, and keep the last
 three visible while enabled. Cellular and Wi-Fi signal are dedicated toys.
 
-All of them can be switched off, reordered and configured in the app. [`docs/TOYS.md`](docs/TOYS.md)
-says what each one actually does.
+Disabled toys leave the card stack the next time you open the app. To bring one back in its saved
+order, swipe past **Request a toy**, open **Disabled toys → Toy settings**, and tap **Enable**.
+[`docs/TOYS.md`](docs/TOYS.md) covers the controls and what each toy does.
 
 ## Custom designs
 

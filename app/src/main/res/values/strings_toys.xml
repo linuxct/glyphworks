@@ -14,6 +14,11 @@
     <string name="toys_request_send">Send request</string>
     <string name="toys_request_hint">Send request opens your email app.\nFill in the form with your toy design.</string>
     <string name="toys_request_no_email">No email app is available.</string>
+    <string name="toys_disabled_title">Disabled toys</string>
+    <string name="toys_disabled_description">Open Toy settings to put toys back in your rotation.</string>
+    <string name="toys_disabled_explanation">This toy is out of your rotation. Its card stays here until you reopen the app. After that, find it in Disabled toys at the end of the carousel. You can enable it there to bring it back.</string>
+    <string name="toys_dismiss">Dismiss</string>
+    <string name="toys_enable_action">Enable</string>
     <string name="toys_enabled">Enabled in your rotation</string>
     <string name="toys_disabled">Not in your rotation</string>
     <string name="toys_enable">Enable %1$s</string>

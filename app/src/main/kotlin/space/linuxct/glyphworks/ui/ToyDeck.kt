@@ -38,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Stable
@@ -94,7 +93,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import space.linuxct.glyphworks.R
-import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.ui.design.MATRIX_DISC_COLOR
 import space.linuxct.glyphworks.ui.design.drawMatrix
 import space.linuxct.glyphworks.ui.theme.LUCENT_SURFACE_ALPHA
@@ -104,37 +102,46 @@ import kotlin.math.roundToInt
 
 /** Browsing follows the toy ID even when a saved order changes its position. */
 @Stable
-internal class ToyDeckState(order: List<String>, initialId: String) {
-    private val model = ToyDeckOrder(order, initialId)
-    var order by mutableStateOf(model.order)
-        private set
-    var selectedId by mutableStateOf(model.selectedId)
-        private set
+internal class ToyDeckState(
+    order: List<String>,
+    initialId: String,
+    disabled: Set<String> = emptySet(),
+    retained: Collection<String> = emptyList(),
+) {
+    private val model = ToyDeckOrder(order, initialId, disabled, retained)
+    val order get() = model.order
+    val visibleOrder get() = model.visibleOrder
+    val disabledOrder get() = model.disabledOrder
+    val retainedIds get() = model.retainedIds
+    val selectedId get() = model.selectedId
     var position by mutableFloatStateOf(model.selectedIndex.toFloat())
         private set
     private var settle: Job? = null
     private var swipeStartPosition = position
-    val cards by derivedStateOf { this.order + ToyRequest.ID }
-    val selectedIndex: Int get() = cards.indexOf(selectedId)
+    val cards get() = model.cards
+    val selectedIndex get() = model.selectedIndex
+
+    fun isEnabled(id: String) = id in order && id !in model.disabled
+
+    fun setEnabled(id: String, enabled: Boolean) {
+        if (model.setEnabled(id, enabled)) stop()
+    }
 
     fun beginSwipe() {
         settle?.cancel()
         swipeStartPosition = position
         model.select(position.roundToInt())
-        selectedId = model.selectedId
     }
 
     fun swipe(pages: Float) {
         position = (position + pages).coerceIn(0f, cards.lastIndex.toFloat())
         model.select(position.roundToInt())
-        selectedId = model.selectedId
     }
 
     fun focus(index: Int, scope: CoroutineScope) {
         settle?.cancel()
         val target = index.coerceIn(cards.indices)
         model.select(target)
-        selectedId = model.selectedId
         settle = scope.launch {
             animate(position, target.toFloat(), animationSpec = spring(
                 dampingRatio = 1f, stiffness = 650f, visibilityThreshold = 0.002f,
@@ -153,9 +160,7 @@ internal class ToyDeckState(order: List<String>, initialId: String) {
 
     fun applyOrder(order: List<String>): Boolean {
         if (!model.applyOrder(order)) return false
-        settle?.cancel()
-        this.order = model.order
-        position = model.selectedIndex.toFloat()
+        stop()
         return true
     }
 }
@@ -279,15 +284,10 @@ internal fun ToyDeck(
                 // Keep only the visible cards and the next entering pair composed.
                 if (abs(index - state.position) <= 3.2f) {
                     val centered = id == state.selectedId
-                    val request = id == ToyRequest.ID
-                    val enabled = if (request) false else {
-                        val checked by rememberPref(PrefKeys.screenEnabled(id)) {
-                            it.getBoolean(PrefKeys.screenEnabled(id), true)
-                        }
-                        checked
-                    }
-                    val name = stringResource(if (request) R.string.toys_request_title else SCREEN_DISPLAY_NAMES.getValue(id))
-                    val status = if (request) null else stringResource(if (enabled) R.string.toys_enabled else R.string.toys_disabled)
+                    val regular = id in SCREEN_DISPLAY_NAMES
+                    val enabled = state.isEnabled(id)
+                    val name = stringResource(toyCardTitle(id))
+                    val status = if (!regular) null else stringResource(if (enabled) R.string.toys_enabled else R.string.toys_disabled)
                     val slot = index - state.position
                     val materialDistance = if (lucent) abs(slot) else 0f
                     val rimStrength = (1f - materialDistance).coerceAtLeast(0f)
@@ -357,8 +357,8 @@ internal fun ToyDeck(
                                 indication = ripple(),
                                 role = Role.Button,
                                 onClick = { state.focus(index, scope) },
-                                onLongClickLabel = if (request) null else editOrder,
-                                onLongClick = if (request) null else ({
+                                onLongClickLabel = if (regular) editOrder else null,
+                                onLongClick = if (!regular) null else ({
                                     orderMenuPoint = touchPoint?.let { point ->
                                         deckCoordinates?.takeIf { it.isAttached }?.localToWindow(point)
                                     }
@@ -376,7 +376,7 @@ internal fun ToyDeck(
                                     classicSideBlur else null,
                             )
                             // Only Classic exposes the toggle, and only the center can change it.
-                            if (!lucent && !request && centered) {
+                            if (!lucent && regular && centered) {
                                 IconToggleButton(
                                     checked = enabled,
                                     onCheckedChange = { onToggle(id, it) },
@@ -386,7 +386,7 @@ internal fun ToyDeck(
                                         if (enabled) R.string.toys_disable else R.string.toys_enable, name,
                                     ))
                                 }
-                            } else if (!lucent && !request) {
+                            } else if (!lucent && regular) {
                                 Box(
                                     Modifier.align(Alignment.TopEnd).padding(2.dp).size(48.dp),
                                     contentAlignment = Alignment.Center,

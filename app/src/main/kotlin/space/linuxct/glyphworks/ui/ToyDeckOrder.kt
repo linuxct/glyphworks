@@ -1,5 +1,9 @@
 package space.linuxct.glyphworks.ui
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -19,35 +23,49 @@ internal fun normalizeToyOrder(stored: String, known: List<String>): List<String
 }
 
 /**
- * Selection follows a card ID while its position changes. [cards] includes a fixed trailing
- * request card; [order] contains only real toys suitable for persistence.
+ * The full rotation keeps the slots of hidden toys. Disabling affects rotation immediately,
+ * but only toys already disabled at launch are omitted from ordinary cards.
  */
-internal class ToyDeckOrder(initial: List<String>, selectedId: String) {
-    private val items = initial.filter { it != ToyRequest.ID }.distinct().toMutableList()
-
-    /** Detached snapshot: retaining or mutating a returned list cannot change this model. */
-    val order: List<String> get() = items.toList()
-
-    /** Browsable cards, with the request card pinned after every real toy. */
-    val cards: List<String> get() = items + ToyRequest.ID
-
-    var selectedId: String = selectedId.takeIf { it == ToyRequest.ID || it in items }
-        ?: items.firstOrNull() ?: ToyRequest.ID
+internal class ToyDeckOrder(
+    initial: List<String>,
+    focus: String,
+    disabledAtLaunch: Set<String> = emptySet(),
+    retained: Collection<String> = emptyList(),
+) {
+    var order by mutableStateOf(initial.filter { it != ToyRequest.ID && it != DisabledToys.ID }.distinct())
         private set
+    var disabled by mutableStateOf(disabledAtLaunch.intersect(order.toSet()))
+        private set
+    private var hidden by mutableStateOf(disabled - retained.toSet())
+    val visibleOrder by derivedStateOf { order.filterNot(hidden::contains) }
+    val disabledOrder by derivedStateOf { order.filter(disabled::contains) }
+    val retainedIds get() = disabled - hidden
+    val cards by derivedStateOf {
+        buildList {
+            addAll(visibleOrder)
+            add(ToyRequest.ID)
+            if (disabled.isNotEmpty()) add(DisabledToys.ID)
+        }
+    }
+    var selectedId by mutableStateOf(focus.takeIf { it in cards } ?: cards.first())
+        private set
+    val selectedIndex get() = cards.indexOf(selectedId)
 
-    /** Even an empty toy roster has the request card at index zero. */
-    val selectedIndex: Int get() = if (selectedId == ToyRequest.ID) items.size else items.indexOf(selectedId)
+    fun select(index: Int) { selectedId = cards[index.coerceIn(cards.indices)] }
 
-    fun select(index: Int) {
-        val target = index.coerceIn(0, items.size)
-        selectedId = if (target == items.size) ToyRequest.ID else items[target]
+    fun setEnabled(id: String, enabled: Boolean): Boolean {
+        if (id !in order || enabled == (id !in disabled)) return false
+        disabled = if (enabled) disabled - id else disabled + id
+        if (enabled) hidden = hidden - id
+        // The last restoration removes the management card itself. Follow the restored toy.
+        if (selectedId !in cards) selectedId = id
+        return true
     }
 
-    /** Apply a completed list edit without changing which toy the user is browsing. */
-    fun applyOrder(order: List<String>): Boolean {
-        if (order == items || order.size != items.size || order.toSet() != items.toSet()) return false
-        items.clear()
-        items.addAll(order)
+    fun applyOrder(edited: List<String>): Boolean {
+        if (edited == visibleOrder || edited.size != visibleOrder.size || edited.toSet() != visibleOrder.toSet()) return false
+        val next = edited.iterator()
+        order = order.map { if (it in hidden) it else next.next() }
         return true
     }
 }

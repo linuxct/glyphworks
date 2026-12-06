@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
@@ -118,24 +119,41 @@ internal fun ToysTab(
             textMeasurer.measure(label, style = actionStyle).size.width
         }.toDp()
     }
-    var savedFocus by rememberSaveable {
-        mutableStateOf(Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF))
+    fun loadDeck(focus: String, retained: Collection<String>): ToyDeckState {
+        val order = normalizeToyOrder(
+            Core.prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF),
+            SCREEN_DISPLAY_NAMES.keys.toList(),
+        )
+        val disabled = order.filterNot { Core.prefs.getBoolean(PrefKeys.screenEnabled(it), true) }.toSet()
+        return ToyDeckState(order, focus, disabled, retained)
     }
-    val deck = remember {
-        ToyDeckState(
-            normalizeToyOrder(
-                Core.prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF),
-                SCREEN_DISPLAY_NAMES.keys.toList(),
-            ), savedFocus,
+    val saver = remember {
+        listSaver<ToyDeckState, String>(
+            save = { listOf(it.selectedId) + it.retainedIds },
+            restore = { loadDeck(it.first(), it.drop(1)) },
         )
     }
+    val deck = rememberSaveable(saver = saver) {
+        loadDeck(Core.prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF), emptyList())
+    }
     val requestSelected = deck.selectedId == ToyRequest.ID
-    LaunchedEffect(deck.selectedId) { savedFocus = deck.selectedId }
-    DisposableEffect(deck) { onDispose { deck.stop(); onDeckGesture(false) } }
+    val disabledSelected = deck.selectedId == DisabledToys.ID
+    DisposableEffect(deck) {
+        // Create → Show on matrix can also re-enable the Custom toy.
+        val ids = deck.order.associateBy(PrefKeys::screenEnabled)
+        val listener: (String) -> Unit = { key ->
+            ids[key]?.let { deck.setEnabled(it, Core.prefs.getBoolean(key, true)) }
+        }
+        Core.prefs.addChangeListener(listener)
+        ids.keys.forEach(listener)
+        onDispose { Core.prefs.removeChangeListener(listener); deck.stop(); onDeckGesture(false) }
+    }
     LaunchedEffect(visible) { if (!visible) { deck.stop(); onDeckGesture(false) } }
 
     var dialogId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingOrder by rememberSaveable { mutableStateOf(false) }
+    var explainingDisabled by rememberSaveable { mutableStateOf(false) }
+    val modalOpen = dialogId != null || editingOrder || explainingDisabled
     var revision by remember { mutableIntStateOf(0) }
     var resumed by remember { mutableStateOf(false) }
     var motion by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
@@ -151,9 +169,10 @@ internal fun ToysTab(
     }
     val panelSize = Core.glyphLink.size
     val requestFrame = remember(panelSize) { mutableStateOf(ToyRequest.previewFrame(panelSize)) }
+    val disabledFrame = remember(panelSize) { mutableStateOf(DisabledToys.previewFrame(panelSize)) }
     val player = rememberToyPlayer(
         deck.selectedId, panelSize, revision, design,
-        visible && resumed && dialogId == null && !editingOrder && !requestSelected, motion,
+        visible && resumed && !modalOpen && !requestSelected && !disabledSelected, motion,
     )
     var thumbnails by remember { mutableStateOf<Map<String, IntArray>>(emptyMap()) }
     LaunchedEffect(panelSize, revision, design) {
@@ -161,18 +180,13 @@ internal fun ToysTab(
         thumbnails = withContext(Dispatchers.Default) {
             SCREEN_DISPLAY_NAMES.keys.associateWith { id ->
                 ToyPreview.thumbnail(id, panelSize, Core.prefs, design, cellularAvailable)
-            } + (ToyRequest.ID to requestFrame.value)
+            } + mapOf(ToyRequest.ID to requestFrame.value, DisabledToys.ID to disabledFrame.value)
         }
     }
     val currentToy by rememberPref(PrefKeys.CURRENT_SCREEN) {
         it.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)
     }
-    val enabled = if (requestSelected) false else {
-        val checked by rememberPref(PrefKeys.screenEnabled(deck.selectedId)) {
-            it.getBoolean(PrefKeys.screenEnabled(deck.selectedId), true)
-        }
-        checked
-    }
+    val enabled = deck.isEnabled(deck.selectedId)
     fun persistOrder(order: List<String>) {
         Core.prefs.putString(PrefKeys.SCREEN_ORDER, order.joinToString(","))
     }
@@ -183,6 +197,10 @@ internal fun ToysTab(
             return
         }
         Core.prefs.putBoolean(PrefKeys.screenEnabled(id), checked)
+        if (!checked && !Core.prefs.getBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, false)) {
+            explainingDisabled = true
+            Core.prefs.putBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, true)
+        }
         // Keep the active indicator and the hardware selection in agreement when its toy
         // leaves the rotation. Browsing and enabling never select a toy implicitly.
         if (!checked && currentToy == id) {
@@ -191,7 +209,7 @@ internal fun ToysTab(
         }
     }
     val reviewIdle = Modifier.reviewPromptWhenIdle(
-        available = visible && resumed && dialogId == null && !editingOrder && !listState.isScrollInProgress,
+        available = visible && resumed && !modalOpen && !listState.isScrollInProgress,
         activityKey = deck.position,
     )
     BoxWithConstraints(Modifier.fillMaxSize().then(reviewIdle)) {
@@ -215,7 +233,11 @@ internal fun ToysTab(
         ) {
             item("stage") {
                 ToyStage(
-                    if (requestSelected) requestFrame else player.frame, panelSize,
+                    when {
+                        requestSelected -> requestFrame
+                        disabledSelected -> disabledFrame
+                        else -> player.frame
+                    }, panelSize,
                     Modifier.fillMaxWidth().height(stageHeight),
                     onInteract = if (deck.selectedId in INTERACTIVE_PREVIEWS) ({ player.interact() }) else null,
                 )
@@ -242,8 +264,7 @@ internal fun ToysTab(
                 ) {
                     Box(Modifier.fillMaxWidth().height(titleHeight), contentAlignment = Alignment.Center) {
                         Text(
-                            stringResource(if (requestSelected) R.string.toys_request_title else
-                                SCREEN_DISPLAY_NAMES.getValue(deck.selectedId)),
+                            stringResource(toyCardTitle(deck.selectedId)),
                             style = titleStyle,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
@@ -268,10 +289,11 @@ internal fun ToysTab(
             }
             if (!lucent) item("actions") {
                 ToyActions(
-                    hasSettings = deck.selectedId in CONFIGURABLE,
+                    hasSettings = disabledSelected || deck.selectedId in CONFIGURABLE,
+                    settingsOnly = disabledSelected,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 ) {
-                    TextButton(
+                    if (!disabledSelected) TextButton(
                         onClick = {
                             if (requestSelected) openToyRequest(context) else selectToy(deck.selectedId)
                         },
@@ -295,7 +317,7 @@ internal fun ToysTab(
                     }
                     TextButton(
                         onClick = { dialogId = deck.selectedId },
-                        enabled = deck.selectedId in CONFIGURABLE,
+                        enabled = disabledSelected || deck.selectedId in CONFIGURABLE,
                     ) {
                         Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp))
                         Text(stringResource(R.string.toys_settings), Modifier.padding(start = 8.dp))
@@ -308,7 +330,7 @@ internal fun ToysTab(
                     modifier = if (lucent) Modifier.padding(top = LucentDeckSectionPadding) else Modifier,
                 )
             }
-            if (!lucent) item("hint") {
+            if (!lucent && !disabledSelected) item("hint") {
                 Text(
                     stringResource(when {
                         requestSelected -> R.string.toys_request_hint
@@ -323,13 +345,20 @@ internal fun ToysTab(
         }
     }
     dialogId?.let { id ->
-        ScreenSettingsDialog(id) { dialogId = null; revision++ }
+        if (id == DisabledToys.ID) {
+            if (deck.disabledOrder.isEmpty()) {
+                LaunchedEffect(Unit) { dialogId = null }
+            } else {
+                DisabledToysDialog(deck.disabledOrder, panelSize, thumbnails, { toggle(it, true) }, { dialogId = null })
+            }
+        } else ScreenSettingsDialog(id) { dialogId = null; revision++ }
     }
     if (editingOrder) {
-        ToyOrderDialog(deck.order, panelSize, thumbnails, onDismiss = { editingOrder = false }) { order ->
+        ToyOrderDialog(deck.visibleOrder, panelSize, thumbnails, onDismiss = { editingOrder = false }) { order ->
             if (deck.applyOrder(order)) persistOrder(deck.order)
         }
     }
+    if (explainingDisabled) DisabledToysExplanation { explainingDisabled = false }
 }
 
 @Composable
@@ -343,13 +372,15 @@ private fun LucentToyControls(
     onToggle: (Boolean) -> Unit,
 ) {
     val request = id == ToyRequest.ID
-    val hasSettings = id in CONFIGURABLE
+    val regular = id in SCREEN_DISPLAY_NAMES
+    val hasSettings = id == DisabledToys.ID || id in CONFIGURABLE
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val identities = remember(resources, configuration) {
-        SCREEN_DISPLAY_NAMES.map { (toy, name) ->
-            Triple(resources.getString(name), resources.getString(toyDescription(toy)), toy in CONFIGURABLE)
-        } + Triple(resources.getString(R.string.toys_request_title), resources.getString(R.string.toys_request_description), false)
+        (SCREEN_DISPLAY_NAMES.keys + ToyRequest.ID + DisabledToys.ID).map { toy ->
+            Triple(resources.getString(toyCardTitle(toy)), resources.getString(toyDescription(toy)),
+                toy == DisabledToys.ID || toy in CONFIGURABLE)
+        }
     }
     val textMeasurer = rememberTextMeasurer()
     val titleStyle = MaterialTheme.typography.headlineSmall
@@ -384,7 +415,7 @@ private fun LucentToyControls(
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        stringResource(if (request) R.string.toys_request_title else SCREEN_DISPLAY_NAMES.getValue(id)),
+                        stringResource(toyCardTitle(id)),
                         style = titleStyle,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -421,7 +452,7 @@ private fun LucentToyControls(
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
-                ActionSlot(active && !request) {
+                ActionSlot(active && regular) {
                     Row(
                         Modifier.widthIn(min = playWidth).heightIn(min = 48.dp).padding(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -431,10 +462,10 @@ private fun LucentToyControls(
                         Text(stringResource(R.string.toys_active), style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                ActionSlot(!active && !request) {
+                ActionSlot(!active && regular) {
                     val colors = MaterialTheme.colorScheme
                     FilledTonalButton(
-                        onClick = onPlay, enabled = !active && !request && inRotation,
+                        onClick = onPlay, enabled = !active && regular && inRotation,
                         modifier = Modifier.widthIn(min = playWidth),
                         colors = if (colors.background.luminance() > 0.5f) {
                             ButtonDefaults.filledTonalButtonColors(
@@ -453,9 +484,9 @@ private fun LucentToyControls(
                         Text(stringResource(R.string.toys_request_send), Modifier.padding(start = 8.dp))
                     }
                 }
-                ActionSlot(!request) {
+                ActionSlot(regular) {
                     val label = stringResource(R.string.toys_rotation_active)
-                    val interaction = if (request) Modifier else Modifier.toggleable(
+                    val interaction = if (!regular) Modifier else Modifier.toggleable(
                         value = inRotation,
                         role = Role.Switch,
                         interactionSource = null,
@@ -493,11 +524,11 @@ private fun LucentToyControls(
             val rowGap = 2.dp.roundToPx()
             val height = if (beside) maxOf(primaryHeight, rotation.height) else primaryHeight + rowGap + rotation.height
             layout(width, height) {
-                val primaryX = if (beside && !request) (width - groupWidth + primaryWidth - primary.width) / 2
+                val primaryX = if (beside && regular) (width - groupWidth + primaryWidth - primary.width) / 2
                 else (width - primary.width) / 2
                 val primaryY = ((if (beside) height else primaryHeight) - primary.height) / 2
-                primary.placeRelative(primaryX, primaryY)
-                if (!request) {
+                if (regular || request) primary.placeRelative(primaryX, primaryY)
+                if (regular) {
                     val x = if (beside) (width - groupWidth) / 2 + primaryWidth + gap else (width - rotation.width) / 2
                     val y = if (beside) (height - rotation.height) / 2 else primaryHeight + rowGap
                     rotation.placeRelative(x, y)
@@ -528,9 +559,15 @@ private fun openToyRequest(context: Context) {
 
 /** Measure both actions even when Settings is absent. Unplaced actions have no hit target or semantics. */
 @Composable
-private fun ToyActions(hasSettings: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+private fun ToyActions(hasSettings: Boolean, settingsOnly: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        if (settingsOnly) {
+            val settings = measurables.single().measure(loose)
+            return@Layout layout(constraints.maxWidth, settings.height) {
+                settings.placeRelative((constraints.maxWidth - settings.width) / 2, 0)
+            }
+        }
         val play = measurables[0].measure(loose)
         val settings = measurables[1].measure(loose)
         val gap = 10.dp.roundToPx()
@@ -601,8 +638,15 @@ private fun rememberToyPlayer(
     return state
 }
 
+internal fun toyCardTitle(id: String): Int = when (id) {
+    ToyRequest.ID -> R.string.toys_request_title
+    DisabledToys.ID -> R.string.toys_disabled_title
+    else -> SCREEN_DISPLAY_NAMES.getValue(id)
+}
+
 private fun toyDescription(id: String): Int = when (id) {
     ToyRequest.ID -> R.string.toys_request_description
+    DisabledToys.ID -> R.string.toys_disabled_description
     "ambient" -> R.string.toys_desc_ambient
     "clock" -> R.string.toys_desc_clock
     "eyes" -> R.string.toys_desc_eyes
