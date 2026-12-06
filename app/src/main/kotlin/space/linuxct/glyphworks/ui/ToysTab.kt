@@ -163,6 +163,13 @@ internal fun ToysTab(
         motion = ValueAnimator.areAnimatorsEnabled()
         onPauseOrDispose { resumed = false; deck.stop(); onDeckGesture(false) }
     }
+    val canExplain = visible && resumed && !modalOpen && deck.disabledOrder.isNotEmpty()
+    LaunchedEffect(canExplain) {
+        if (canExplain && !Core.prefs.getBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, false)) {
+            explainingDisabled = true
+            Core.prefs.putBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, true)
+        }
+    }
     var design by remember { mutableStateOf<Design?>(null) }
     LaunchedEffect(revision) {
         design = withContext(Dispatchers.IO) { Core.ports.design.selected() }
@@ -197,10 +204,6 @@ internal fun ToysTab(
             return
         }
         Core.prefs.putBoolean(PrefKeys.screenEnabled(id), checked)
-        if (!checked && !Core.prefs.getBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, false)) {
-            explainingDisabled = true
-            Core.prefs.putBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, true)
-        }
         // Keep the active indicator and the hardware selection in agreement when its toy
         // leaves the rotation. Browsing and enabling never select a toy implicitly.
         if (!checked && currentToy == id) {

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -425,9 +426,12 @@ class ToySelectorRenderTest {
                 val pageFill = Color(screen.getPixel(playBounds.left.toInt() / 2, playBounds.center.y.toInt()))
                 assertTrue("The light play button needs a distinct fill against the page",
                     (pageFill.luminance() + 0.05f) / (buttonFill.luminance() + 0.05f) >= 3f)
+                compose.onNode(isDialog()).assertDoesNotExist()
+                assertFalse(fixture.prefs.getBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, false))
                 val rotation = compose.onNodeWithContentDescription("Active")
                 rotation.assertIsOn().performClick()
                 compose.onNodeWithText("Dismiss").performClick()
+                assertTrue(fixture.prefs.getBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, false))
                 rotation.assertIsOff()
                 assertEquals("ambient", fixture.prefs.getString(PrefKeys.CURRENT_SCREEN, ""))
                 val page = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -508,23 +512,23 @@ class ToySelectorRenderTest {
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
 
-        // Change only hardware selection; browsing remains on Hotspot.
-        compose.onNode(isSelected() and card("Hotspot")).assertIsDisplayed()
-        compose.runOnIdle { fixture.prefs.putString(PrefKeys.CURRENT_SCREEN, "airplane") }
-        setHotspot(false)
+        // Upgrade: Flashlight was already disabled before this version was opened.
         val dismiss = compose.onNodeWithText("Dismiss")
         dismiss.assertIsDisplayed()
         compose.onAllNodes(hasAnyAncestor(isDialog()) and hasClickAction()).assertCountEquals(1)
         capture("explanation", dialog = true)
         restart(true)
         dismiss.assertIsDisplayed().performClick()
+        restart(false)
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNode(isSelected() and card("Hotspot")).assertIsDisplayed()
-        setHotspot(true)
+        compose.runOnIdle { fixture.prefs.putString(PrefKeys.CURRENT_SCREEN, "airplane") }
         setHotspot(false)
         compose.onNode(isDialog()).assertDoesNotExist()
         assertEquals(false, fixture.prefs.getBoolean(PrefKeys.screenEnabled("hotspot"), true))
 
         restart(false)
+        compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNode(isSelected() and card("Airplane mode")).assertIsDisplayed()
         compose.onNode(card("Flashlight")).assertDoesNotExist()
         compose.onNode(card("Hotspot")).assertDoesNotExist()

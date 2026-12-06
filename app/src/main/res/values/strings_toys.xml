@@ -16,7 +16,7 @@
     <string name="toys_request_no_email">No email app is available.</string>
     <string name="toys_disabled_title">Disabled toys</string>
     <string name="toys_disabled_description">Open Toy settings to put toys back in your rotation.</string>
-    <string name="toys_disabled_explanation">This toy is out of your rotation. Its card stays here until you reopen the app. After that, find it in Disabled toys at the end of the carousel. You can enable it there to bring it back.</string>
+    <string name="toys_disabled_explanation">When you disable a toy, its card stays in place until you reopen the app. To bring it back, swipe to Disabled toys at the end of the carousel, open Toy settings, and tap Enable.</string>
     <string name="toys_dismiss">Dismiss</string>
     <string name="toys_enable_action">Enable</string>
     <string name="toys_enabled">Enabled in your rotation</string>
