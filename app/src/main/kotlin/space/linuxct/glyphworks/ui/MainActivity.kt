@@ -80,6 +80,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Slideshow
@@ -238,7 +239,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestedStartTab(): Int =
-        intent?.getIntExtra(EXTRA_TAB, 0)?.coerceIn(Tab.entries.indices) ?: 0
+        intent?.getIntExtra(EXTRA_TAB, 0)?.coerceIn(TABS.indices) ?: 0
 
     companion object {
         const val EXTRA_RESTART_ONBOARDING = "restart_onboarding"
@@ -246,7 +247,7 @@ class MainActivity : ComponentActivity() {
         private const val EXTRA_TAB = "tab"
 
         fun createTabIntent(context: Context): Intent =
-            Intent(context, MainActivity::class.java).putExtra(EXTRA_TAB, Tab.CREATE.ordinal)
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_TAB, TABS.indexOf(Tab.CREATE))
     }
 }
 
@@ -295,11 +296,15 @@ private enum class Tab(
 ) {
     TOYS(Icons.Outlined.Casino, ThinDice, R.string.nav_toys, R.string.screens_title),
     CREATE(Icons.Outlined.Brush, ThinBrush, R.string.nav_create, R.string.create_title),
+    COMMUNITY(Icons.Outlined.Public, Icons.Outlined.Public, R.string.nav_community, R.string.community_title),
     SETTINGS(Icons.Outlined.Settings, ThinCog, R.string.nav_settings, R.string.settings),
     TUTORIAL(Icons.Outlined.School, ThinCap, R.string.tut_section, R.string.tut_section),
 }
 
-internal val CREATE_TAB_INDEX: Int = Tab.CREATE.ordinal
+/** The tabs this build shows: the community one only exists where the community does (not in the Play build). */
+private val TABS: List<Tab> = Tab.entries.filter { it != Tab.COMMUNITY || communityAvailable }
+
+internal val CREATE_TAB_INDEX: Int = TABS.indexOf(Tab.CREATE)
 
 /**
  * A page change has to end, not merely stop looking like it is moving.
@@ -325,7 +330,7 @@ private const val PAGE_STIFFNESS = 800f
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScreen(startTab: Int = 0) {
-    val pagerState = rememberPagerState(initialPage = startTab, pageCount = { Tab.entries.size })
+    val pagerState = rememberPagerState(initialPage = startTab, pageCount = { TABS.size })
     val scope = rememberCoroutineScope()
     var toyDeckGesture by remember { mutableStateOf(false) }
 
@@ -381,6 +386,7 @@ private fun MainScreen(startTab: Int = 0) {
             createState.gridState.firstVisibleItemIndex == 0 &&
                 createState.gridState.firstVisibleItemScrollOffset == 0
         Tab.SETTINGS -> settingsScrollState.value == 0
+        Tab.COMMUNITY -> true
         Tab.TUTORIAL -> tutorialScrollState.value == 0
     }
 
@@ -388,12 +394,13 @@ private fun MainScreen(startTab: Int = 0) {
         Tab.TOYS -> toysListState.isScrollInProgress
         Tab.CREATE -> createState.gridState.isScrollInProgress
         Tab.SETTINGS -> settingsScrollState.isScrollInProgress
+        Tab.COMMUNITY -> false
         Tab.TUTORIAL -> tutorialScrollState.isScrollInProgress
     }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
-            if (Tab.entries[page] == Tab.CREATE) createState.visited = true
+            if (TABS[page] == Tab.CREATE) createState.visited = true
         }
     }
 
@@ -414,7 +421,7 @@ private fun MainScreen(startTab: Int = 0) {
     var backdropTick by remember { mutableIntStateOf(0) }
     val moving by remember {
         derivedStateOf {
-            busy(Tab.entries[pagerState.currentPage]) || pagerState.isScrollInProgress
+            busy(TABS[pagerState.currentPage]) || pagerState.isScrollInProgress
         }
     }
 
@@ -469,7 +476,7 @@ private fun MainScreen(startTab: Int = 0) {
                 LargeTopAppBar(
                     title = {
                         Crossfade(
-                            targetState = Tab.entries[pagerState.currentPage].title,
+                            targetState = TABS[pagerState.currentPage].title,
                             animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
                             label = "appBarTitle",
                         ) { title -> Text(stringResource(title)) }
@@ -489,17 +496,27 @@ private fun MainScreen(startTab: Int = 0) {
                 userScrollEnabled = !toyDeckGesture,
                 modifier = Modifier.fillMaxSize(),
                 flingBehavior = fling,
-                beyondViewportPageCount = Tab.entries.size - 1,
+                beyondViewportPageCount = TABS.size - 1,
                 overscrollEffect = null,
             ) { page ->
-                when (Tab.entries[page]) {
+                when (TABS[page]) {
                     Tab.TOYS -> ToysTab(
                         pagePadding,
                         toysListState,
-                        visible = pagerState.settledPage == Tab.TOYS.ordinal && !pagerState.isScrollInProgress,
+                        visible = pagerState.settledPage == TABS.indexOf(Tab.TOYS) && !pagerState.isScrollInProgress,
                         onDeckGesture = { toyDeckGesture = it },
                     )
                     Tab.CREATE -> CreateTab(pagePadding, createListState, createState)
+                    Tab.COMMUNITY -> CommunityTab(
+                        Core.toyStore,
+                        // pages beside this one are built ahead of time; only the settled one is "open"
+                        active = pagerState.settledPage == TABS.indexOf(Tab.COMMUNITY),
+                        // an installed animation is a design: take the person to where it now is
+                        onInstalled = { animation ->
+                            if (animation) scope.launch { pagerState.animateScrollToPage(TABS.indexOf(Tab.CREATE)) }
+                        },
+                        modifier = Modifier.padding(pagePadding),
+                    )
                     Tab.SETTINGS -> SettingsTab(
                         pagePadding,
                         settingsScrollState,
@@ -513,7 +530,7 @@ private fun MainScreen(startTab: Int = 0) {
         FloatingNavBar(
             selected = pagerState.targetPage,
             position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-            fabVisible = pagerState.targetPage == Tab.CREATE.ordinal,
+            fabVisible = pagerState.targetPage == TABS.indexOf(Tab.CREATE),
             setupNeedsAttention = setup.needsAttention,
             backdrop = backdrop,
             backdropVersion = { backdropTick },
@@ -539,7 +556,7 @@ private fun ExpandHeaderOnArrival(
 ) {
     LaunchedEffect(pagerState, scrollBehavior) {
         snapshotFlow { pagerState.currentPage }.collectLatest { page ->
-            val tab = Tab.entries[page]
+            val tab = TABS[page]
             if (!atTopOf(tab)) return@collectLatest
             val from = scrollBehavior.state.heightOffset
             if (from == 0f) return@collectLatest
@@ -640,7 +657,7 @@ internal fun FloatingNavBar(
                         horizontalArrangement = Arrangement.spacedBy(if (lucent) 0.dp else 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Tab.entries.forEachIndexed { i, t ->
+                        TABS.forEachIndexed { i, t ->
                             NavChip(
                                 tab = t,
                                 index = i,

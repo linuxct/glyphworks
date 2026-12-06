@@ -5,7 +5,7 @@ the tests, how the code is laid out, and the fine print on the Essential Key.
 
 The toys have their own page — [TOYS.md](TOYS.md) — and so does the design file format:
 [glyph-design-format.md](glyph-design-format.md). The Toy builder is in
-[TOY_BUILDER.md](TOY_BUILDER.md).
+[TOY_BUILDER.md](TOY_BUILDER.md) and the community gallery in [COMMUNITY.md](COMMUNITY.md).
 
 ## The interface
 
@@ -297,7 +297,8 @@ interface (the engine never touches Android): `shaken()` (true once per shake), 
 -90..90), `tilt_y()` (forward/back), `tilt_z()` (100 face up, -100 face down), `heading()` (compass,
 0..359), `light()` (lux), `battery()`, `charging()`, `now_hour()`, `now_minute()`, `now_second()` and
 `elapsed()` (seconds since the toy started). `abs`, `min` and `max` are built in too. On the matrix a toy gets
-`PortToySensors` (sensors are only woken when the toy asks); the builder's previews and thumbnails get `DemoSensors`, a phone being turned and shaken for you, so tilt toys visibly move.
+`PortToySensors` (sensors are only woken when the toy asks); the builder's previews, thumbnails and the
+community gallery get `DemoSensors`, a phone being turned and shaken for you, so tilt toys visibly move.
 A missing sensor reads as a phone lying still on a table. The editor offers them as a "Phone" kind of value
 and condition. Old saved toys that used one of these names as a variable would not parse, which is why the
 clock questions are `now_*` and not `hour` or `minute`.

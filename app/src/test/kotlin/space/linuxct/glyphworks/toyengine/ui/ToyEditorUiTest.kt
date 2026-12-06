@@ -243,7 +243,7 @@ class ToyEditorUiTest {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "toys-" + System.nanoTime())
         val store = ToyStore(dir)
         host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}) } }
-        compose.onNodeWithText("No toys yet. Make one.").assertIsDisplayed()
+        compose.onNodeWithText("No toys yet. Make one, or install one from the community.").assertIsDisplayed()
         compose.onNodeWithTag("new-toy").performClick()
         compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-title")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, store.list().size)

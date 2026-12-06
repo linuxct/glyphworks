@@ -2,7 +2,7 @@
 <resources>
     <string name="toy_builder_title">Toy builder</string>
     <string name="toy_builder_new">New toy</string>
-    <string name="toy_builder_empty">No toys yet. Make one.</string>
+    <string name="toy_builder_empty">No toys yet. Make one, or install one from the community.</string>
     <string name="toy_builder_default_name">My toy</string>
     <string name="toy_builder_name">Name</string>
     <string name="toy_builder_open_failed">That toy could not be opened.</string>
@@ -147,6 +147,7 @@
     <string name="toy_builder_row_detail">%1$s \u00b7 %2$d frames</string>
     <string name="toy_builder_cancel">Cancel</string>
     <string name="toy_builder_my_toys">My toys</string>
+    <string name="toy_builder_community">Community</string>
     <string name="toy_show_on_matrix">Play now</string>
     <string name="toy_builder_show_hint">Plays on your Glyph Matrix. Press the Essential Key to use the toy\u2019s button.</string>
     <string name="toy_edit_frames">Open frame editor</string>
@@ -182,4 +183,6 @@
     <string name="toy_frames_none_polygons">This toy has no frames. It draws with polygons: shapes made by its code and moved as it runs, so there is no stored picture to show. \u201cSave a snapshot\u201d keeps what it looks like right now as a frame you can edit.</string>
     <string name="toy_frames_none">No frames yet. A frame is a picture you draw on the 13\u00d713 matrix and show with Show Frame or an animation.</string>
     <string name="toy_frames_polygons_note">This toy also draws polygons on top of its frames, as it runs. Frames are only the pictures underneath. Tap a frame to edit it.</string>
+    <string name="nav_community">Community</string>
+    <string name="community_title">Community</string>
 </resources>
