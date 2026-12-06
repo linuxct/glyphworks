@@ -8,6 +8,7 @@ import space.linuxct.glyphworks.matrix.PanelMask
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 internal enum class FluidMaterial { SAND, WATER, GOO }
 
@@ -26,10 +27,15 @@ internal class FluidScreen : GlyphScreen {
             }
             val pitch = ctx.ports.incline.pitchDegrees()
             val roll = ctx.ports.incline.rollDegrees()
-            val moved = pitch != null && roll != null && pitch.isFinite() && roll.isFinite() &&
-                pitch * pitch + roll * roll > 16f &&
-                (material != FluidMaterial.GOO || tick % 3 == 0) &&
-                flow.step(direction(pitch, roll), material, tick % 2 == 0)
+            // Sand may have scattered even if the phone is now flat.
+            if (displayed == FluidMaterial.SAND && material != FluidMaterial.SAND) flow.gatherLiquid()
+            val tilted = pitch != null && roll != null && pitch.isFinite() && roll.isFinite() &&
+                pitch * pitch + roll * roll > 16f
+            val moved = if (tilted && (material != FluidMaterial.GOO || tick % 3 == 0)) {
+                val down = direction(pitch, roll)
+                if (material == FluidMaterial.SAND) flow.stepSand(down, tick % 2 == 0)
+                else flow.stepLiquid(down, material)
+            } else false
             if (moved || displayed != material) {
                 ctx.pushFrame(flow.frame(material))
                 displayed = material
@@ -49,6 +55,7 @@ private class FlowGrid(private val size: Int) {
     private val neighbours = IntArray(size * size * 8) { -1 }
     private val grains = BooleanArray(size * size)
     private val moved = BooleanArray(grains.size)
+    private val liquid by lazy(LazyThreadSafetyMode.NONE) { LiquidPool() }
 
     init {
         val centre = size / 2
@@ -67,7 +74,7 @@ private class FlowGrid(private val size: Int) {
         }
     }
 
-    fun step(down: Int, material: FluidMaterial, forward: Boolean): Boolean {
+    fun stepSand(down: Int, forward: Boolean): Boolean {
         moved.fill(false)
         var changed = false
         val side = if (forward) 1 else -1
@@ -75,13 +82,9 @@ private class FlowGrid(private val size: Int) {
             val cell = if (forward) i else grains.lastIndex - i
             if (!grains[cell] || moved[cell]) continue
             var target = emptyNeighbour(cell, down)
-            if (target < 0 && material != FluidMaterial.GOO) {
+            if (target < 0) {
                 target = emptyNeighbour(cell, down + side)
                 if (target < 0) target = emptyNeighbour(cell, down - side)
-            }
-            if (target < 0 && material == FluidMaterial.WATER) {
-                target = spill(cell, down, side * 2)
-                if (target < 0) target = spill(cell, down, -side * 2)
             }
             if (target < 0) continue
             grains[cell] = false
@@ -92,17 +95,87 @@ private class FlowGrid(private val size: Int) {
         return changed
     }
 
-    private fun spill(cell: Int, down: Int, offset: Int): Int {
-        // Water can cross a shelf to reach a drop beyond the neighbouring diagonals.
-        val first = emptyNeighbour(cell, down + offset)
-        if (first < 0) return -1
-        var probe = first
-        repeat(3) {
-            if (emptyNeighbour(probe, down) >= 0) return first
-            probe = emptyNeighbour(probe, down + offset)
-            if (probe < 0) return -1
+    fun gatherLiquid() = liquid.gather()
+
+    fun stepLiquid(down: Int, material: FluidMaterial): Boolean = liquid.step(down, material)
+
+    // A single pool, not independent drops. Move its centre of attraction with the tilt,
+    // growing a fixed volume towards it from inside the panel. An attraction point beyond
+    // the rim flattens the pool against the wall; water spreads further than viscous goo.
+    private inner class LiquidPool {
+        private var x = size / 2
+        private var y = size / 2
+        private val cells = IntArray(grains.count { it })
+        private val frontier = IntArray(grains.size)
+
+        fun gather() {
+            var sumX = 0
+            var sumY = 0
+            for (cell in grains.indices) if (grains[cell]) {
+                sumX += cell % size
+                sumY += cell / size
+            }
+            x = (sumX + cells.size / 2) / cells.size
+            y = (sumY + cells.size / 2) / cells.size
+            fill()
         }
-        return -1
+
+        fun step(down: Int, material: FluidMaterial): Boolean {
+            val reach = if (material == FluidMaterial.WATER) size else size / 2
+            val offset = if (down and 1 == 0) reach else (reach / SQRT_TWO).roundToInt()
+            val dx = (size / 2 + DX[down] * offset - x).sign
+            val dy = (size / 2 + DY[down] * offset - y).sign
+            if (dx == 0 && dy == 0) return false
+            x += dx
+            y += dy
+            return fill()
+        }
+
+        // Pack the cell index as a deterministic tie breaker for equal squared distances.
+        private fun priority(cell: Int): Int {
+            val dx = cell % size - x
+            val dy = cell / size - y
+            return (dx * dx + dy * dy) * grains.size + cell
+        }
+
+        private fun nearestSeed(): Int {
+            if (PanelMask.contains(x, y, size)) return y * size + x
+            var seed = Int.MAX_VALUE
+            for (cell in grains.indices) {
+                val key = priority(cell)
+                if (key < seed && PanelMask.contains(cell % size, cell / size, size)) seed = key
+            }
+            return seed
+        }
+
+        private fun fill(): Boolean {
+            val seed = nearestSeed()
+            frontier[0] = seed
+            var queued = 1
+            moved.fill(false)
+            moved[seed % grains.size] = true
+            var changed = false
+            for (i in cells.indices) {
+                // Only edge-sharing LEDs join the pool, even at a stepped panel boundary.
+                var best = 0
+                for (j in 1 until queued) if (frontier[j] < frontier[best]) best = j
+                val cell = frontier[best] % grains.size
+                frontier[best] = frontier[--queued]
+                cells[i] = cell
+                if (!grains[cell]) changed = true
+                for (d in 0..6 step 2) {
+                    val next = neighbour(cell, d)
+                    if (next < 0 || moved[next]) continue
+                    moved[next] = true
+                    frontier[queued++] = priority(next)
+                }
+            }
+            if (changed) {
+                grains.fill(false)
+                for (cell in cells) grains[cell] = true
+            }
+            return changed
+        }
     }
 
     private fun neighbour(cell: Int, direction: Int): Int = neighbours[cell * 8 + (direction and 7)]
@@ -134,6 +207,7 @@ private class FlowGrid(private val size: Int) {
     }
 
     private companion object {
+        const val SQRT_TWO = 1.4142135623730951
         val DX = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
         val DY = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
     }

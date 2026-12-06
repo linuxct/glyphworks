@@ -22,7 +22,7 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Timer | ✅ | Press to start. The matrix is an hourglass with no hourglass in it: grains fall and the sand rises until every LED is lit, then it chimes. Survives toy switches and process death. |
 | Compass | – | A sensor-fused needle with a cardinal ring. |
 | Level | – | A bubble that centres in a target ring when the phone is flat and rolls toward the low edge when it isn't. The ring lights up within a few degrees of level. |
-| Fluid Simulation | – | Tilt the phone to pour sand, water, or goo around the matrix. Pick a material in Toy settings. |
+| Fluid Simulation | – | Tilt the phone to pour loose grains of sand, a pool of water, or slower, thicker goo around the matrix. Water and goo stay together as they move. Pick a material in Toy settings. |
 | Music Visualizer | – | An FFT spectrum with log-spaced bands, three themes, an adjustable response speed, and a noise floor while audio plays. |
 | AI App | – | Shows an animated icon while ChatGPT, Claude, or Gemini is open; otherwise the matrix is blank. Turn on **Detect open AI apps** in Toy settings. |
 | Custom Design | ✅ | Plays a design you drew in the Create tab. Its cog picks which one; a press plays, pauses or replays it depending on the design's key mode. |
