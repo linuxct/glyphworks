@@ -160,7 +160,7 @@ release are available in the repository.
 
 ## GitHub builds
 
-The GitHub build includes two additional network features whose code is absent from the Play build:
+The GitHub build includes three additional network features whose code is absent from the Play build:
 
 - The **design assistant** sends your prompts and the design inputs you provide to OpenAI over
   HTTPS using your account. Review the feature's setup information and
@@ -168,6 +168,20 @@ The GitHub build includes two additional network features whose code is absent f
 - The **update checker** requests release information from GitHub's Releases API, normally once a
   day, and can download a release you choose. GitHub receives the request and your IP address;
   see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+- The **community toy gallery** (Toy builder, Community tab) is off until you open the Community tab: the app
+  does not contact the gallery's server before that. Browsing and installing need no account: the app asks the
+  gallery's server (a Supabase project) for the list of shared toys and their files, and sends your search text
+  and your IP address as part of that connection. **Sharing, deleting and reporting** use an anonymous identity
+  (a random ID, no name, email or sign-in), created the first time you need it after a one-time Cloudflare
+  Turnstile check, which runs in a web view and sees your IP address and basic browser signals. The identity,
+  and a random **recovery code** made when you first share, are kept on your phone and are not backed up. The
+  server keeps only a one-way **hash** of the code, which is how it can give your shares back to a new anonymous
+  identity if you enter the code later; the code itself is never uploaded in a toy or listing. A toy you share,
+  its title, your username if you choose one, the author name in the file and the time are **public**: anyone can
+  see, install and report it, and you can replace or delete it from the app while you hold the identity or the
+  recovery code. Reports (the toy, your anonymous ID and the reason you chose) are visible to the gallery's
+  operator, not to other users. Nothing is sent unless you use these features.
 
 These requests are separate from local notification counting and optional Weather.
 

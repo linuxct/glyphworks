@@ -20,7 +20,8 @@
   costs a minute, whereas a redrawn design is gone forever.
 
   TOYS (toyengine/ToyStore) live in the same device-protected storage as designs and are listed
-  for the same reason: a hand-built toy is as unrecoverable as a hand-drawn design.
+  for the same reason: a hand-built toy is as unrecoverable as a hand-drawn design. The community
+  sign-in session is NOT, for the same reason as the OpenAI token below.
 
   THE OPENAI TOKEN IS DELIBERATELY ABSENT, and this note exists so that stays
   true on purpose rather than by accident. ai/TokenStore keeps the refresh and

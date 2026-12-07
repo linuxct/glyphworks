@@ -14,6 +14,21 @@ val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
+// The community gallery's Supabase project. Both values are public by design (the URL, and the
+// `anon` key that row-level security makes safe to ship), but they belong to whoever runs the
+// project, so they come from gradle.properties, local.properties or the environment rather than
+// from source. Left blank, the GitHub build simply shows the Community tab as "not set up".
+// The `service_role` key must never be put here.
+val localProperties = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun communityValue(property: String, env: String): String =
+    (providers.gradleProperty(property).orNull
+        ?: localProperties.getProperty(property)
+        ?: System.getenv(env)
+        ?: "").trim().replace("\\", "").replace("\"", "")
+
 android {
     namespace = "space.linuxct.glyphworks"
     compileSdk = 37
@@ -76,6 +91,10 @@ android {
         create("github") {
             dimension = "distribution"
             isDefault = true
+            buildConfigField("String", "SUPABASE_URL", "\"${communityValue("glyphworks.supabaseUrl", "GLYPHWORKS_SUPABASE_URL")}\"")
+            buildConfigField("String", "SUPABASE_ANON_KEY", "\"${communityValue("glyphworks.supabaseAnonKey", "GLYPHWORKS_SUPABASE_ANON_KEY")}\"")
+            // Cloudflare Turnstile's public site key. The secret lives only in the Supabase dashboard.
+            buildConfigField("String", "TURNSTILE_SITE_KEY", "\"${communityValue("glyphworks.turnstileSiteKey", "GLYPHWORKS_TURNSTILE_SITE_KEY")}\"")
         }
         create("play") {
             dimension = "distribution"
