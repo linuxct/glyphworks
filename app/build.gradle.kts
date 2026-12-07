@@ -36,8 +36,8 @@ android {
         applicationId = "space.linuxct.glyphworks"
         minSdk = 33
         targetSdk = 37
-        versionCode = 37
-        versionName = "3.8.4"
+        versionCode = 38
+        versionName = "3.8.5"
     }
 
     signingConfigs {
