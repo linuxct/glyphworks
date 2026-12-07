@@ -2,6 +2,7 @@ package space.linuxct.glyphworks.ui
 
 import android.content.Context
 import android.net.Uri
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -64,6 +68,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,6 +83,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -87,6 +93,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,6 +109,7 @@ import space.linuxct.glyphworks.ui.theme.GlyphSegmentedRow
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.BuildConfig
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.design.DESIGN_FORMAT
 import space.linuxct.glyphworks.core.design.DESIGN_FORMAT_VERSION
@@ -114,6 +124,14 @@ import space.linuxct.glyphworks.core.design.PokemonCodename
 import space.linuxct.glyphworks.core.design.nowIsoUtc
 import space.linuxct.glyphworks.designs.DesignStore
 import space.linuxct.glyphworks.screens.CustomScreen
+import space.linuxct.glyphworks.toyengine.CELLS
+import space.linuxct.glyphworks.toyengine.Toy
+import space.linuxct.glyphworks.toyengine.ToySamples
+import space.linuxct.glyphworks.toyengine.ToyStore
+import space.linuxct.glyphworks.toyengine.ToyThumbnail as EngineThumbnail
+import space.linuxct.glyphworks.toyengine.ui.MatrixDisc
+import space.linuxct.glyphworks.toyengine.ui.ToyBuilderActivity
+import space.linuxct.glyphworks.toyengine.ui.playOnMatrix
 import space.linuxct.glyphworks.ui.design.DemoTarget
 import space.linuxct.glyphworks.ui.design.DesignDemoActivity
 import space.linuxct.glyphworks.ui.design.DesignEditorActivity
@@ -129,34 +147,47 @@ internal fun CreateTab(
     innerPadding: PaddingValues,
     @Suppress("UNUSED_PARAMETER") listState: LazyListState,
     state: CreateState,
+    onUpload: ((String, Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { Core.designStore }
 
-    LaunchedEffect(state) { state.loadIfNeeded(store) }
-
-    // Something else in this app (installing an animation from the Community tab, an editor's autosave)
-    // saved or deleted a design: show it now, not the next time the whole app resumes.
-    androidx.compose.runtime.DisposableEffect(store, state) {
-        val listener = { scope.launch { state.refresh(store) }; Unit }
-        store.addChangeListener(listener)
-        onDispose { store.removeChangeListener(listener) }
-    }
-
-    val resumes = remember { intArrayOf(0) }
+    val toyStore = remember { Core.toyStore }
+    val exportToy = rememberToyExporter()
+    val feed = rememberFeedEntries()
+    var designs by remember { mutableStateOf<List<Design>?>(null) }
+    var toys by remember { mutableStateOf<List<ToyStore.Entry>?>(null) }
     var resumed by remember { mutableStateOf(false) }
     LifecycleResumeEffect(state) {
-        if (resumes[0]++ > 0) scope.launch { state.refresh(store) }
+        // Re-read both directories when returning from another activity, and subscribe before the
+        // first read so an in-app install cannot fall between that read and the subscription.
+        val designUpdates = scope.launch {
+            libraryChanges(store::addChangeListener, store::removeChangeListener).collect {
+                designs = withContext(Dispatchers.IO) { store.list() }
+            }
+        }
+        val toyUpdates = scope.launch {
+            withContext(Dispatchers.IO) { ToySamples.seedOnce(toyStore, toyStore.directory) }
+            libraryChanges(toyStore::addChangeListener, toyStore::removeChangeListener).collect {
+                toys = withContext(Dispatchers.IO) { toyStore.list() }
+            }
+        }
         resumed = true
-        onPauseOrDispose { resumed = false }
+        onPauseOrDispose {
+            resumed = false
+            designUpdates.cancel()
+            toyUpdates.cancel()
+        }
     }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { pruneSharedCache(shareCacheDir(context), System.currentTimeMillis()) }
     }
 
-    val designs = state.designs
+    val library = remember(designs, toys) {
+        designs?.let { animations -> toys?.let { libraryItems(animations, it) } }
+    }
     val saveFailed = stringResource(R.string.create_save_failed)
     val shareFailed = stringResource(R.string.create_shared_failed)
     val unnamed = stringResource(R.string.pref_custom_unnamed)
@@ -165,6 +196,18 @@ internal fun CreateTab(
     val importedTemplate = stringResource(R.string.create_imported)
     val shareChooserTitle = stringResource(R.string.create_share_chooser)
     val showMessage = showOnMatrixMessage(afterEditor = false)
+    var pendingRename by remember { mutableStateOf<LibraryItem?>(null) }
+    var pendingDelete by remember { mutableStateOf<LibraryItem?>(null) }
+    val newToy: () -> Unit = {
+        scope.launch {
+            val id = ToyStore.newId()
+            val name = context.getString(R.string.library_toy_name, (toys?.size ?: 0) + 1)
+            val toy = Toy(modified = System.currentTimeMillis() / 1000)
+            if (withContext(Dispatchers.IO) { toyStore.save(id, name, toy) }) {
+                context.startActivity(ToyBuilderActivity.intent(context, id))
+            } else Toast.makeText(context, R.string.toy_save_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var importError by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -244,16 +287,16 @@ internal fun CreateTab(
         verticalArrangement = Arrangement.spacedBy(DESIGN_GRID_GUTTER),
     ) {
         when {
-            designs == null -> Unit
+            library == null -> Unit
 
-            designs.isEmpty() -> {
+            library.isEmpty() -> {
                 item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                     CreateEmptyState(
                         onStart = { state.newDesignRequested = true },
                         onImport = onImport,
                     )
                 }
-                item(key = "toy-builder", span = { GridItemSpan(maxLineSpan) }) { ToyBuilderButton() }
+                item(key = "new-toy", span = { GridItemSpan(maxLineSpan) }) { NewToyButton(newToy) }
             }
 
             else -> {
@@ -261,47 +304,56 @@ internal fun CreateTab(
                     Column {
                         HintText(stringResource(R.string.create_hint))
                         ImportButton(onImport)
-                        ToyBuilderButton()
+                        NewToyButton(newToy)
                     }
                 }
-                itemsIndexed(designs, key = { _, design -> design.id }) { index, design ->
-                    val copyName =
-                        stringResource(R.string.create_copy_suffix, design.name.ifBlank { unnamed })
-                    val art = remember(design.id, design.modifiedAt) {
-                        designPreviewArt(design, PokemonCodename.ofSize(Core.glyphLink.size))
-                    }
-                    val player = rememberPreviewPlayer(art, clock)
-                    DesignCard(
-                        design = design,
-                        art = art,
-                        player = player,
-                        onRename = { state.pendingRename = design },
-                        onOpen = { context.startActivity(DesignEditorActivity.intent(context, design.id)) },
-                        onShow = {
-                            Toast.makeText(context, showMessage(showDesignOnMatrix(design)), Toast.LENGTH_SHORT)
-                                .show()
+                itemsIndexed(library, key = { _, item -> item.feedId }) { index, item ->
+                    val design = (item as? LibraryItem.Animation)?.design
+                    val entry = (item as? LibraryItem.Interactive)?.entry
+                    val name = item.name.ifBlank { if (entry == null) unnamed else stringResource(R.string.toy_builder_default_name) }
+                    val copyName = stringResource(R.string.create_copy_suffix, name)
+                    LibraryCard(
+                        item = item,
+                        name = name,
+                        clock = clock,
+                        home = PokemonCodename.ofSize(Core.glyphLink.size),
+                        inFeed = feed.any { it.id == item.feedId },
+                        onFeed = Core::setInFeed,
+                        onRename = { pendingRename = item },
+                        onOpen = {
+                            context.startActivity(if (entry != null) ToyBuilderActivity.intent(context, entry.id)
+                                else DesignEditorActivity.intent(context, item.id))
                         },
-                        onDuplicate = {
+                        onShow = {
+                            val outcome = if (design != null) showDesignOnMatrix(design) else playOnMatrix(item.feedId)
+                            Toast.makeText(context, showMessage(outcome), Toast.LENGTH_SHORT).show()
+                        },
+                        onPlay = design?.let { {
+                            Toast.makeText(context, showMessage(playOnMatrix(item.feedId)), Toast.LENGTH_SHORT).show()
+                        } },
+                        onDuplicate = design?.let { {
                             scope.launch {
-                                val ok = state.duplicate(store, design, copyName)
+                                val ok = state.duplicate(store, it, copyName)
                                 if (!ok) Toast.makeText(context, saveFailed, Toast.LENGTH_SHORT).show()
                             }
-                        },
-                        onDelete = { state.pendingDelete = design },
+                        } },
+                        onDelete = { pendingDelete = item },
                         onExport = {
-                            pendingExportId = design.id
-                            exportLauncher.launch(designFileName(design))
+                            if (entry != null) exportToy(entry)
+                            else if (design != null) {
+                                pendingExportId = design.id
+                                exportLauncher.launch(designFileName(design))
+                            }
                         },
-                        onShare = {
+                        onShare = design?.let { {
                             scope.launch {
-                                val uri = withContext(Dispatchers.IO) { writeShareCopy(context, design) }
-                                val shared = uri != null &&
-                                    startShare(context, uri, design, shareChooserTitle)
-                                if (!shared) {
+                                val uri = withContext(Dispatchers.IO) { writeShareCopy(context, it) }
+                                if (uri == null || !startShare(context, uri, it, shareChooserTitle)) {
                                     Toast.makeText(context, shareFailed, Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        },
+                        } },
+                        onUpload = onUpload,
                         placement = Modifier
                             .animateItem(
                                 fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -337,15 +389,25 @@ internal fun CreateTab(
         )
     }
 
-    state.pendingRename?.let { design ->
-        RenameDesignDialog(
-            design = design,
-            onDismiss = { state.pendingRename = null },
+    pendingRename?.let { item ->
+        RenameLibraryDialog(
+            item = item,
+            onDismiss = { pendingRename = null },
             onRename = { newName ->
-                state.pendingRename = null
+                pendingRename = null
                 scope.launch {
-                    val ok = state.rename(store, design.id, newName)
-                    if (!ok) Toast.makeText(context, saveFailed, Toast.LENGTH_SHORT).show()
+                    val ok = when (item) {
+                        is LibraryItem.Animation -> state.rename(store, item.id, newName)
+                        is LibraryItem.Interactive -> withContext(Dispatchers.IO) {
+                            val current = toyStore.load(item.id) ?: return@withContext false
+                            toyStore.save(item.id, newName, current.toy.copy(modified = System.currentTimeMillis() / 1000))
+                        }
+                    }
+                    if (ok) Core.refreshFeed() else {
+                        Toast.makeText(context,
+                            if (item is LibraryItem.Interactive) R.string.toy_save_failed else R.string.create_save_failed,
+                            Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
         )
@@ -355,19 +417,52 @@ internal fun CreateTab(
         ImportFailedDialog(reason) { importError = null }
     }
 
-    state.pendingDelete?.let { design ->
-        DeleteDesignDialog(
-            design = design,
-            onDismiss = { state.pendingDelete = null },
+    pendingDelete?.let { item ->
+        DeleteLibraryDialog(
+            item = item,
+            onDismiss = { pendingDelete = null },
             onConfirm = {
-                state.pendingDelete = null
-                scope.launch { state.delete(store, design) }
+                pendingDelete = null
+                scope.launch {
+                    val removed = withContext(Dispatchers.IO) {
+                        when (item) {
+                            is LibraryItem.Animation -> store.delete(item.id)
+                            is LibraryItem.Interactive -> toyStore.delete(item.id)
+                        }
+                    }
+                    if (removed) Core.setInFeed(item.feedId, false)
+                    else Toast.makeText(context, R.string.library_delete_failed, Toast.LENGTH_SHORT).show()
+                }
             },
         )
     }
 
     CreateTourOffer(state)
 }
+
+private fun libraryChanges(add: (() -> Unit) -> Unit, remove: (() -> Unit) -> Unit) = callbackFlow<Unit> {
+    val listener: () -> Unit = { trySend(Unit) }
+    add(listener)
+    listener()
+    awaitClose { remove(listener) }
+}.conflate()
+
+/** Namespace the lazy keys as well as the feed ids: a toy and a design can share a raw id. */
+internal sealed class LibraryItem(val id: String, val name: String, val feedId: String, val modified: Long) {
+    class Animation(val design: Design) : LibraryItem(
+        design.id, design.name, FeedIds.design(design.id), Instant.parse(design.modifiedAt).epochSecond,
+    )
+    class Interactive(val entry: ToyStore.Entry) : LibraryItem(
+        entry.id, entry.name, FeedIds.toy(entry.id), entry.toy.modified,
+    )
+}
+
+internal fun libraryItems(designs: List<Design>, toys: List<ToyStore.Entry>): List<LibraryItem> =
+    buildList(designs.size + toys.size) {
+        designs.mapTo(this, LibraryItem::Animation)
+        toys.mapTo(this, LibraryItem::Interactive)
+        sortWith(compareByDescending<LibraryItem> { it.modified }.thenBy { it.feedId })
+    }
 
 @Composable
 private fun CreateTourOffer(state: CreateState) {
@@ -477,28 +572,11 @@ internal fun seedVariants(
 
 internal class CreateState {
 
-    var designs by mutableStateOf<List<Design>?>(null)
-        private set
-
     val gridState = LazyGridState()
 
     var newDesignRequested by mutableStateOf(false)
 
     var visited by mutableStateOf(false)
-
-    var pendingDelete by mutableStateOf<Design?>(null)
-
-    var pendingRename by mutableStateOf<Design?>(null)
-
-    suspend fun loadIfNeeded(store: DesignStore) {
-        if (designs == null) reload(store)
-    }
-
-    suspend fun refresh(store: DesignStore) = reload(store)
-
-    private suspend fun reload(store: DesignStore) {
-        designs = withContext(Dispatchers.IO) { store.list() }
-    }
 
     suspend fun create(
         context: Context,
@@ -523,9 +601,7 @@ internal class CreateState {
             levels = DEFAULT_LEVELS,
             variants = variants,
         )
-        val saved = withContext(Dispatchers.IO) { saveRespectingAuthor(store, design) }
-        if (saved) reload(store)
-        return saved
+        return withContext(Dispatchers.IO) { saveRespectingAuthor(store, design) }
     }
 
     suspend fun duplicate(store: DesignStore, design: Design, newName: String): Boolean {
@@ -536,13 +612,11 @@ internal class CreateState {
             createdAt = now,
             modifiedAt = now,
         )
-        val saved = withContext(Dispatchers.IO) { saveRespectingAuthor(store, copy) }
-        if (saved) reload(store)
-        return saved
+        return withContext(Dispatchers.IO) { saveRespectingAuthor(store, copy) }
     }
 
     suspend fun rename(store: DesignStore, id: String, name: String): Boolean {
-        val saved = withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             val stored = store.load(id) ?: return@withContext false
             val renamed = stored.copy(
                 name = name.take(DesignCodec.MAX_NAME_LENGTH),
@@ -550,14 +624,7 @@ internal class CreateState {
             )
             saveRespectingAuthor(store, renamed)
         }
-        if (saved) reload(store)
-        return saved
     }
-    suspend fun delete(store: DesignStore, design: Design) {
-        withContext(Dispatchers.IO) { store.delete(design.id) }
-        reload(store)
-    }
-
 }
 
 internal sealed interface ImportOutcome {
@@ -628,23 +695,37 @@ private val DESIGN_CARD_MENU_BUTTON = DESIGN_CARD_CORNER * 2
 private val DESIGN_CARD_MENU_TARGET = 48.dp
 
 @Composable
-private fun DesignCard(
-    design: Design,
-    art: DesignPreviewArt,
-    player: PreviewPlayer,
+internal fun LibraryCard(
+    item: LibraryItem,
+    name: String,
+    clock: PreviewClock,
+    home: PokemonCodename?,
+    inFeed: Boolean,
+    onFeed: (String, Boolean) -> Unit,
     onOpen: () -> Unit,
     onShow: () -> Unit,
+    onPlay: (() -> Unit)?,
     onRename: () -> Unit,
-    onDuplicate: () -> Unit,
+    onDuplicate: (() -> Unit)?,
     onDelete: () -> Unit,
     onExport: () -> Unit,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)?,
+    onUpload: ((String, Boolean) -> Unit)?,
     placement: Modifier,
     discSideInset: Dp,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val name = design.name.ifBlank { stringResource(R.string.pref_custom_unnamed) }
-    val text = rememberDesignCardText(design, name)
+    val type = stringResource(if (item is LibraryItem.Animation) R.string.library_type_animation else R.string.library_type_toy)
+    val text = when (item) {
+        is LibraryItem.Animation -> rememberDesignCardText(item.design, name)
+        is LibraryItem.Interactive -> {
+            val toy = item.entry.toy
+            val frames = LocalResources.current.getQuantityString(R.plurals.create_frame_count, toy.framedata.size, toy.framedata.size)
+            val credit = if (toy.author.isNotBlank()) stringResource(R.string.create_by, toy.author)
+                else DateUtils.getRelativeTimeSpanString(toy.modified * 1000).toString()
+            DesignCardText(frames, credit, "$name$META_SEPARATOR$frames$META_SEPARATOR$credit")
+        }
+    }
     Card(
         onClick = onOpen,
         modifier = Modifier
@@ -654,19 +735,23 @@ private fun DesignCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {
-            DesignPreviewDisc(
-                art = art,
-                player = player,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(
-                        start = discSideInset,
-                        end = discSideInset,
-                        top = DESIGN_DISC_TOP_INSET,
-                    )
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-            )
+            val disc = Modifier.align(Alignment.TopCenter)
+                .padding(start = discSideInset, end = discSideInset, top = DESIGN_DISC_TOP_INSET)
+                .fillMaxWidth().aspectRatio(1f)
+            when (item) {
+                is LibraryItem.Animation -> {
+                    val art = remember(item.design, home) { designPreviewArt(item.design, home) }
+                    DesignPreviewDisc(art, rememberPreviewPlayer(art, clock), disc)
+                }
+                is LibraryItem.Interactive -> {
+                    // A real, deterministic rendering of the toy, without a game thread per card.
+                    val toy = item.entry.toy
+                    val cells by produceState(BLANK_TOY_CELLS, toy) {
+                        value = withContext(Dispatchers.Default) { EngineThumbnail.cells(toy, 700L) }
+                    }
+                    MatrixDisc(cells, disc)
+                }
+            }
             val menuInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
@@ -689,7 +774,7 @@ private fun DesignCard(
                 ) {
                     Icon(
                         Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.create_more),
+                        contentDescription = stringResource(R.string.create_more, name),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -699,96 +784,24 @@ private fun DesignCard(
                     shape = MaterialTheme.shapes.large,
                     containerColor = dialogSurface(),
                 ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.create_show)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.Smartphone,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onShow()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.create_rename)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.DriveFileRenameOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onRename()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.create_duplicate)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.ContentCopy,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onDuplicate()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.create_share)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.Share,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onShare()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.create_export)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.Download,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onExport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.create_delete)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.DeleteOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onDelete()
-                        },
-                    )
+                    DialogBackdropBlur()
+                    fun choose(action: () -> Unit) { menuOpen = false; action() }
+                    LibraryMenuItem(R.string.create_show, Icons.Outlined.Smartphone) { choose(onShow) }
+                    onPlay?.let { LibraryMenuItem(R.string.toy_feed_play, Icons.Outlined.Smartphone) { choose(it) } }
+                    LibraryMenuItem(
+                        if (inFeed) R.string.library_remove_feed else R.string.library_add_feed,
+                        if (inFeed) Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,
+                    ) { choose { onFeed(item.feedId, !inFeed) } }
+                    LibraryMenuItem(R.string.create_rename, Icons.Outlined.DriveFileRenameOutline) { choose(onRename) }
+                    onDuplicate?.let { LibraryMenuItem(R.string.create_duplicate, Icons.Outlined.ContentCopy) { choose(it) } }
+                    onShare?.let { LibraryMenuItem(R.string.create_share, Icons.Outlined.Share) { choose(it) } }
+                    LibraryMenuItem(R.string.create_export, Icons.Outlined.Download) { choose(onExport) }
+                    onUpload?.let { upload ->
+                        LibraryMenuItem(R.string.library_upload, Icons.Outlined.Upload) {
+                            choose { upload(item.id, item is LibraryItem.Interactive) }
+                        }
+                    }
+                    LibraryMenuItem(R.string.create_delete, Icons.Outlined.DeleteOutline) { choose(onDelete) }
                 }
             }
         }
@@ -796,7 +809,7 @@ private fun DesignCard(
             Modifier
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
-                .clearAndSetSemantics { contentDescription = text.spoken },
+                .clearAndSetSemantics { contentDescription = "$type$META_SEPARATOR${text.spoken}" },
         ) {
             Text(
                 name,
@@ -804,6 +817,7 @@ private fun DesignCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(type, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             Text(
                 text.meta,
                 style = MaterialTheme.typography.bodySmall,
@@ -820,6 +834,17 @@ private fun DesignCard(
             )
         }
     }
+}
+
+private val BLANK_TOY_CELLS = IntArray(CELLS)
+
+@Composable
+private fun LibraryMenuItem(label: Int, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(MenuDefaults.LeadingIconSize)) },
+        onClick = onClick,
+    )
 }
 
 @Immutable
@@ -858,7 +883,7 @@ private fun rememberDesignCardStrings(): DesignCardStrings {
 @Composable
 private fun rememberDesignCardText(design: Design, name: String): DesignCardText {
     val strings = rememberDesignCardStrings()
-    return remember(design.id, design.modifiedAt, name, strings) {
+    return remember(design, name, strings) {
         designCardText(design, name, strings)
     }
 }
@@ -965,14 +990,13 @@ private fun ImportButton(onImport: () -> Unit) {
 }
 
 @Composable
-private fun ToyBuilderButton() {
-    val context = LocalContext.current
+private fun NewToyButton(onClick: () -> Unit) {
     Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 6.dp)) {
         Button(
-            onClick = { context.startActivity(space.linuxct.glyphworks.toyengine.ui.ToyBuilderActivity.intent(context)) },
+            onClick = onClick,
             colors = filledButtonColors(),
         ) {
-            Text(stringResource(R.string.toy_builder_open))
+            Text(stringResource(R.string.toy_builder_new))
         }
     }
 }
@@ -1114,10 +1138,10 @@ internal fun NewDesignFields(
 }
 
 @Composable
-private fun DesignNameField(name: String, onName: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun DesignNameField(name: String, onName: (String) -> Unit, modifier: Modifier = Modifier, maxLength: Int = DesignCodec.MAX_NAME_LENGTH) {
     OutlinedTextField(
         value = name,
-        onValueChange = { onName(it.replace('\n', ' ').take(DesignCodec.MAX_NAME_LENGTH)) },
+        onValueChange = { onName(it.replace('\n', ' ').take(maxLength)) },
         modifier = modifier,
         label = { Text(stringResource(R.string.create_name_label)) },
         singleLine = true,
@@ -1125,19 +1149,20 @@ private fun DesignNameField(name: String, onName: (String) -> Unit, modifier: Mo
 }
 
 @Composable
-private fun RenameDesignDialog(design: Design, onDismiss: () -> Unit, onRename: (String) -> Unit) {
-    var typed by remember(design.id) { mutableStateOf(design.name) }
-    val renamed = renamedName(design.name, typed)
+private fun RenameLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var typed by remember(item.feedId) { mutableStateOf(item.name) }
+    val renamed = renamedName(item.name, typed)
     AlertDialog(
         containerColor = dialogSurface(),
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.create_rename_title)) },
+        title = { Text(stringResource(if (item is LibraryItem.Interactive) R.string.library_rename_toy else R.string.create_rename_title)) },
         text = {
             DesignNameField(
                 name = typed,
                 onName = { typed = it },
                 modifier = Modifier.fillMaxWidth(),
+                maxLength = if (item is LibraryItem.Interactive) ToyStore.MAX_NAME else DesignCodec.MAX_NAME_LENGTH,
             )
         },
         confirmButton = {
@@ -1165,14 +1190,15 @@ private fun targetLabel(option: Set<PokemonCodename>): String =
         ?: stringResource(R.string.create_target_both)
 
 @Composable
-private fun DeleteDesignDialog(design: Design, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val unnamed = stringResource(R.string.pref_custom_unnamed)
+private fun DeleteLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val isToy = item is LibraryItem.Interactive
+    val unnamed = stringResource(if (isToy) R.string.toy_builder_default_name else R.string.pref_custom_unnamed)
     AlertDialog(
         containerColor = dialogSurface(),
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.create_delete_title, design.name.ifBlank { unnamed })) },
-        text = { Text(stringResource(R.string.create_delete_body)) },
+        title = { Text(stringResource(R.string.create_delete_title, item.name.ifBlank { unnamed })) },
+        text = { Text(stringResource(if (isToy) R.string.library_delete_toy_body else R.string.create_delete_body)) },
         confirmButton = {
             DialogBackdropBlur()
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.create_delete)) }

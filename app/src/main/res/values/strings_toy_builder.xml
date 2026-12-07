@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="toy_builder_title">Toy builder</string>
     <string name="toy_builder_new">New toy</string>
-    <string name="toy_builder_empty">No toys yet. Make one, or install one from the community.</string>
     <string name="toy_builder_default_name">My toy</string>
     <string name="toy_builder_name">Name</string>
     <string name="toy_builder_open_failed">That toy could not be opened.</string>
     <string name="toy_save_failed">That toy could not be saved.</string>
-    <string name="toy_delete_failed">That toy could not be deleted.</string>
     <string name="toy_undo">Undo</string>
     <string name="toy_view_blocks">Blocks</string>
     <string name="toy_view_code">Code</string>
@@ -143,13 +140,8 @@
     <string name="toy_preview_stopped">Stopped</string>
     <string name="toy_preview_errors">Problems</string>
     <string name="toy_preview_restart">Restart</string>
-    <string name="toy_builder_open">Open the Toy builder</string>
     <string name="toy_builder_rename">Rename</string>
-    <string name="toy_builder_delete_confirm">Delete \u201c%1$s\u201d? This can\u2019t be undone.</string>
-    <string name="toy_builder_row_detail">%1$s \u00b7 %2$d frames</string>
     <string name="toy_builder_cancel">Cancel</string>
-    <string name="toy_builder_my_toys">My toys</string>
-    <string name="toy_builder_community">Community</string>
     <string name="toy_show_on_matrix">Play now</string>
     <string name="toy_builder_show_hint">Plays on your Glyph Matrix. Press the Essential Key to use the toy\u2019s button.</string>
     <string name="toy_edit_frames">Open frame editor</string>
@@ -158,11 +150,6 @@
     <string name="toy_anim_steps_summary">%1$d steps \u00b7 %2$s s each</string>
     <string name="toy_unused_frames">Frames you can show with Show Frame: %1$s</string>
     <string name="toy_feed_play">Play now</string>
-    <string name="toy_feed_add">Add to feed</string>
-    <string name="toy_feed_in">In feed \u2713</string>
-    <string name="toy_feed_hint">Toys in the feed get their own place in the Glyph Toys tab and the Essential Key\u2019s rotation.</string>
-    <string name="toy_builder_designs_title">Your designs</string>
-    <string name="toy_builder_designs_hint">Animations from the Create tab can join the feed too.</string>
     <string name="toys_desc_feed_toy">Built in the Toy builder. Press the Essential Key to use its button.</string>
     <string name="toy_act_wait">Wait</string>
     <string name="toy_act_game">Game Mode</string>

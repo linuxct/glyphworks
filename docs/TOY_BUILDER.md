@@ -4,7 +4,7 @@ The Toy builder makes small interactive toys for the 13×13 matrix: pixels, anim
 logic ("when the button is pressed, move the cactus"). Toys are files on the phone and play on the
 Glyph Matrix as entries in the toy feed.
 
-- **Build:** Create tab → **Open the Toy builder**.
+- **Build:** Open **Your toys and designs** and tap **New toy**. To edit an existing toy, tap its preview.
 - **Where the code is:** `toyengine/` (engine, format, editor state, UI). It uses no network and is the
   same in both builds.
 
@@ -15,7 +15,7 @@ measures, what the gallery stores and what the database's size check counts.
 
 ```json
 {"v":1,"author":"you","modified":1793717220,
- "framedata":{"dino":{"pixels":[43,44],"brightness":{"default":50,"30":[43]}}},
+ "framedata":{"dino":{"pixels":[43,44],"brightness":{"default":50,"30":[43]}},"dino2":{"pixels":[45]}},
  "animation":{"run":{"frames":["dino","dino2"],"dif":0.3,"loop":false}},
  "code":"def on_start():\n play_anim(\"run\")"}
 ```
@@ -24,7 +24,11 @@ measures, what the gallery stores and what the database's size check counts.
   `"30":[43]` sets pixel 43 to 30 %.
 - `dif` is the step delay in seconds. `loop` is true unless it says `false`.
 - Defaults are left out, ids are sorted, key order is fixed: equal toys are equal bytes.
-- `glyph.design` files import into this format (`ToyImport`); the 13×13 `bellsprout` artwork is used.
+
+Use **Export to a file** in the editor or its library menu to save the toy's title and this entire
+payload in a [versioned `glyph.toy` envelope](glyph-design-format.md#11-interactive-toys-glyphtoy).
+**Import a design** creates a new local copy, even if you already have the original. Animation
+designs imported with the same button stay animations; they aren't converted into builder scripts.
 
 ## The code
 

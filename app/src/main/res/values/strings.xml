@@ -304,11 +304,11 @@
 
     <!-- Create tab -->
     <string name="create_title">Your toys and designs</string>
-    <string name="create_hint">Designs you draw here play on the Glyph Matrix. Use “Show on Glyph Matrix” in a design\'s ⋮ menu to put one there.</string>
+    <string name="create_hint">Open a toy or animation to edit it. Use its ⋮ menu to show it on the matrix or add it to Glyph Toys.</string>
 
     <string name="create_new">New design</string>
-    <string name="create_empty_title">Nothing drawn yet</string>
-    <string name="create_empty_body">Your designs live here — a single still image, or an animation that plays on the Glyph Matrix. Start one with the + button beside the navigation bar.</string>
+    <string name="create_empty_title">No toys or animations yet</string>
+    <string name="create_empty_body">Make an interactive toy, draw an animation or import one from a file.</string>
     <string name="create_empty_action">Start your first design</string>
     <string name="create_name_label">Name</string>
     <string name="create_kind_static">Static</string>
@@ -324,7 +324,7 @@
     <string name="create_target_hint_both">Each size is a separate drawing — nothing is scaled between them.</string>
     <string name="create_create">Create</string>
     <string name="create_cancel">Cancel</string>
-    <string name="create_more">More options for this design</string>
+    <string name="create_more">More options for %1$s</string>
     <string name="create_duplicate">Duplicate</string>
     <string name="create_delete">Delete</string>
     <!-- Create tab · renaming a design. The field itself is labelled by

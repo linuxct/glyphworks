@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -32,6 +33,14 @@ class ToyStore internal constructor(private val dir: File, private val rename: (
     private fun json(id: String) = File(dir, "$id.json")
     private fun nameFile(id: String) = File(dir, "$id.name")
 
+    private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
+    fun addChangeListener(listener: () -> Unit) { changeListeners.add(listener) }
+    fun removeChangeListener(listener: () -> Unit) { changeListeners.remove(listener) }
+
+    private fun notifyIfChanged(changed: Boolean) {
+        if (changed) changeListeners.forEach { runCatching(it) }
+    }
+
     /** Writes the toy. Returns false for an unsafe id, a toy over the cap, or an I/O failure. */
     fun save(id: String, name: String, toy: Toy): Boolean {
         if (!isSafeId(id)) return false
@@ -43,7 +52,7 @@ class ToyStore internal constructor(private val dir: File, private val rename: (
                 saveFiles(id, name.trim().take(MAX_NAME), bytes)
                 true
             } catch (_: IOException) { false }
-        }
+        }.also(::notifyIfChanged)
     }
 
     fun load(id: String): Entry? {
@@ -73,7 +82,7 @@ class ToyStore internal constructor(private val dir: File, private val rename: (
                 nameFile(id).delete()
                 true
             } catch (_: IOException) { false }
-        }
+        }.also(::notifyIfChanged)
     }
 
     private fun replace(staged: File, target: File) {

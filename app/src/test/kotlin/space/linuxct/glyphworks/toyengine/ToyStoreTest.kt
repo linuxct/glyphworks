@@ -14,6 +14,22 @@ class ToyStoreTest {
     private fun store() = ToyStore(File(tmp.root, "toys"))
     private val toy = Toy(author = "me", modified = 100, framedata = mapOf("a" to ToyFrame(listOf(1, 2), 40)), code = "def on_start():\n show_frame(\"a\")")
 
+    @Test fun libraryObserversSeeOnlyCommittedChangesAndCanUnsubscribe() {
+        val store = store()
+        val id = ToyStore.newId()
+        val observed = mutableListOf<String?>()
+        val listener: () -> Unit = { observed += store.load(id)?.name }
+        store.addChangeListener(listener)
+        assertTrue(store.save(id, "Lamp", toy))
+        assertFalse(store.save(id, "Too big", toy.copy(author = "x".repeat(ToyBudget.MAX_BYTES + 1))))
+        assertTrue(store.save(id, "Renamed", toy))
+        assertTrue(store.delete(id))
+        assertFalse(store.delete(id))
+        store.removeChangeListener(listener)
+        assertTrue(store.save(id, "Later", toy))
+        assertEquals(listOf("Lamp", "Renamed", null), observed)
+    }
+
     @Test fun saveLoadListDelete() {
         val s = store()
         val id = ToyStore.newId()

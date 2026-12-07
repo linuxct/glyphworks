@@ -1,7 +1,32 @@
 package space.linuxct.glyphworks.toyengine.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -14,7 +39,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithText
@@ -34,6 +58,16 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.*
+import space.linuxct.glyphworks.ui.theme.LocalLucent
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
+import space.linuxct.glyphworks.core.design.Design
+import space.linuxct.glyphworks.core.design.DesignFrame
+import space.linuxct.glyphworks.core.design.DesignVariant
+import space.linuxct.glyphworks.core.design.PokemonCodename
+import space.linuxct.glyphworks.ui.LibraryCard
+import space.linuxct.glyphworks.ui.PreviewClock
+import space.linuxct.glyphworks.ui.libraryItems
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w420dp-h933dp-notnight-xxhdpi")
@@ -465,16 +499,5 @@ class ToyEditorUiTest {
     }
 }
 
-internal class FakeFeed : FeedControl {
-    val inFeed = HashSet<String>()
-    val played = ArrayList<String>()
-    var changes = 0
-    var designList = listOf<FeedItem>()
-    override fun isInFeed(feedId: String) = feedId in inFeed
-    override fun setInFeed(feedId: String, inFeed: Boolean) { if (inFeed) this.inFeed.add(feedId) else this.inFeed.remove(feedId) }
-    override fun play(feedId: String): space.linuxct.glyphworks.ui.ShowOnMatrix? { played.add(feedId); inFeed.add(feedId); return space.linuxct.glyphworks.ui.ShowOnMatrix.Shown }
-    override fun changed() { changes++ }
-    override fun designs() = designList
-}
 
 
