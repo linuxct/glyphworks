@@ -80,7 +80,6 @@ class CommunityController(
     /** The recovery code this phone holds, or null before the first share. Whoever has it can take over what you shared. */
     var recoveryCode by mutableStateOf(client.owners.load()?.secret?.takeIf { it.isNotEmpty() })
         private set
-    val legacyRecoveryCode = client.owners.legacyRecoveryCode
 
     /** The owner this phone shares as, once the server has confirmed it. A toy is yours if it belongs to this. */
     var ownerId by mutableStateOf(client.ownerId())
@@ -112,8 +111,6 @@ class CommunityController(
             Failure.BAD_CODE -> R.string.community_err_bad_code
             Failure.TOO_SOON -> R.string.community_err_too_soon
             Failure.NOT_OWNER -> R.string.community_err_not_owner
-            Failure.DELETE_PENDING -> R.string.community_err_delete_pending
-            Failure.DELETE_STORE -> R.string.community_err_delete_store
             Failure.SHARE_UNCONFIRMED -> R.string.community_err_share_unconfirmed
         },
     )
@@ -205,10 +202,6 @@ class CommunityController(
             if (account != null) {
                 syncOwner()
                 (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
-                when (val retry = withContext(io) { client.retryPendingDeletions() }) {
-                    is Outcome.Failed -> message = failureText(retry)
-                    is Outcome.Ok -> if (retry.value > 0) reload()
-                }
             }
         }
     }
@@ -233,7 +226,7 @@ class CommunityController(
      */
     private suspend fun syncOwner() {
         val rec = client.owners.load() ?: return
-        if (rec.secret.isEmpty() || rec.ownerId == null) return
+        if (rec.ownerId == null) return
         when (val r = withContext(io) { client.myOwner() }) {
             is Outcome.Ok -> if (r.value != rec.ownerId && client.owners.load() == rec) {
                 client.owners.save(OwnerRecord(rec.secret, null, requiresRestore = true))

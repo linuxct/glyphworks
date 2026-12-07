@@ -36,9 +36,9 @@ class CommunityControllerTest {
     private fun controller(store: ToyStore = toys(), io: CoroutineDispatcher = Dispatchers.Unconfined, configured: Boolean = true, needsCaptcha: Boolean = true) =
         CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, captcha, needsCaptcha, nowSec = { 1_700_000_123L }, saveDesign = { savedDesigns.add(it); true })
     private fun rows(vararg ids: Int) = ids.joinToString(",", "[", "]") { rowJson(id = idOf(it), title = "toy$it") }
-    private fun files(body: String = ToyJson.encode(SAMPLE_TOY)) = http.on({ it.url.contains("/storage/v1/object/authenticated/") }) { HttpResponse(200, body) }
-    private fun listing(vararg ids: Int) = http.on("/rest/v1/toys", 200, rows(*ids))
-    private fun signup() = http.on("/auth/v1/signup", 200, sessionReply())
+    private fun files(body: String = ToyJson.encode(SAMPLE_TOY)) = http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(200, body) }
+    private fun listing(vararg ids: Int) = http.on("/v1/toys?", 200, rows(*ids))
+    private fun signup() = http.allowSignup()
 
     @Test fun theListShowsAtOnceAndTheToysFilesFillIn() {
         listing(1, 2, 3); files()
@@ -46,17 +46,17 @@ class CommunityControllerTest {
         assertEquals(listOf("toy1", "toy2", "toy3"), c.items.map { it.title })
         assertTrue("every file arrived", c.items.all { it.toy == SAMPLE_TOY })
         assertFalse(c.loading); assertNull(c.error); assertFalse(c.hasMore)
-        assertEquals(3, http.requests.count { it.url.contains("/storage/") })
+        assertEquals(3, http.requests.count { it.url.contains("/v1/toys/") })
     }
 
     @Test fun aBadFileDropsOutOfTheListAndAnUnreachableOneWaits() {
         listing(1, 2)
-        http.on({ it.url.contains(idOf(1)) && it.url.contains("/storage/") }) { HttpResponse(200, "not a toy") }
-        http.on({ it.url.contains(idOf(2)) && it.url.contains("/storage/") }) { HttpResponse(500, "") }
+        http.on({ it.url.contains(idOf(1)) && it.url.contains("/v1/toys/") }) { HttpResponse(200, "not a toy") }
+        http.on({ it.url.contains(idOf(2)) && it.url.contains("/v1/toys/") }) { HttpResponse(500, "") }
         val c = controller(); c.reload()
         assertEquals(listOf("toy2"), c.items.map { it.title }); assertEquals(1, c.skipped)
         assertNull(c.items[0].toy)
-        http.on({ it.url.contains("/storage/") }) { HttpResponse(200, ToyJson.encode(SAMPLE_TOY)) }
+        http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(200, ToyJson.encode(SAMPLE_TOY)) }
         c.load(c.items[0])
         assertEquals(SAMPLE_TOY, c.items[0].toy)
     }
@@ -83,12 +83,12 @@ class CommunityControllerTest {
         assertEquals((1..30).map { idOf(it) }, c.items.map { it.id }); assertFalse(c.hasMore)
         assertTrue(c.items.all { it.toy != null })
         c.loadMore()
-        assertEquals(2, http.requests.count { it.url.contains("/rest/v1/toys") })
+        assertEquals(2, http.requests.count { it.url.contains("/v1/toys?") })
     }
 
     @Test fun aSlowOldSearchCannotOverwriteANewerOne() {
-        http.on({ it.url.contains("title=ilike.*old*") }) { HttpResponse(200, rows(1)) }
-        http.on({ it.url.contains("title=ilike.*new*") }) { HttpResponse(200, rows(2)) }
+        http.on({ it.url.contains("q=old") }) { HttpResponse(200, rows(1)) }
+        http.on({ it.url.contains("q=new") }) { HttpResponse(200, rows(2)) }
         files()
         val io = ManualDispatcher(); val c = controller(io = io)
         c.search("old"); c.search("new")
@@ -105,12 +105,12 @@ class CommunityControllerTest {
         assertEquals("toy1", saved.name); assertEquals(SAMPLE_TOY.copy(modified = 1_700_000_123L), saved.toy)
         assertTrue(ToyStore.isSafeId(saved.id)); assertEquals(setOf(idOf(1)), c.installed)
         assertEquals(R.string.community_msg_installed, c.message!!.res)
-        assertTrue("installing needs no identity", http.requests.none { it.url.contains("/auth/") }); assertEquals(0, asked)
+        assertTrue("installing needs no identity", http.requests.none { it.url.endsWith("/v1/sessions") }); assertEquals(0, asked)
     }
 
     @Test fun installingFetchesTheFileIfItHasNotArrivedYet() {
         listing(1)
-        http.on({ it.url.contains("/storage/") }) { HttpResponse(500, "") }
+        http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(500, "") }
         val store = toys(); val c = controller(store); c.reload()
         assertNull(c.items[0].toy)
         files(); c.install(c.items[0])
@@ -122,8 +122,8 @@ class CommunityControllerTest {
         File(tmp.root, "toys").writeText("a file where the folder should be")
         val c = controller(); c.reload(); c.install(c.items[0])
         assertEquals(R.string.community_msg_install_failed, c.message!!.res); assertTrue(c.installed.isEmpty())
-        http.on({ it.url.contains("/storage/") }) { HttpResponse(404, """{"statusCode":"404","message":"Object not found"}""") }
-        val d = controller(); d.install(GalleryToy(idOf(9), OTHER, "x", "", "", "$OTHER/${idOf(9)}.json"))
+        http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(404, """{"code":"not_found"}""") }
+        val d = controller(); d.install(GalleryToy(idOf(9), OTHER, "x", "", ""))
         assertEquals(R.string.community_err_not_found, d.message!!.res)
     }
 
@@ -140,7 +140,7 @@ class CommunityControllerTest {
     ).let { (it as ToyImport.Result.Ok).toy }
 
     @Test fun installingAnAnimationMakesADesignInCreateAndNotAToy() {
-        http.on("/rest/v1/toys", 200, "[" + rowJson(id = idOf(1), title = "Sunrise", author = "ann", kind = "animation") + "]")
+        http.on("/v1/toys?", 200, "[" + rowJson(id = idOf(1), title = "Sunrise", author = "ann", kind = "animation") + "]")
         files(ToyJson.encode(animationFile()))
         val store = toys(); val c = controller(store); c.reload()
         c.install(c.items[0])
@@ -152,13 +152,13 @@ class CommunityControllerTest {
     }
 
     @Test fun installingAToyStillGoesToTheToyBuilder() {
-        http.on("/rest/v1/toys", 200, "[" + rowJson(id = idOf(1), title = "Dino", kind = "toy") + "]"); files()
+        http.on("/v1/toys?", 200, "[" + rowJson(id = idOf(1), title = "Dino", kind = "toy") + "]"); files()
         val store = toys(); val c = controller(store); c.reload(); c.install(c.items[0])
         assertEquals(1, store.list().size); assertTrue(savedDesigns.isEmpty()); assertEquals(R.string.community_msg_installed, c.message!!.res)
     }
 
     @Test fun ifTheDesignCannotBeSavedTheInstallSaysSo() {
-        http.on("/rest/v1/toys", 200, "[" + rowJson(id = idOf(1), kind = "animation") + "]"); files(ToyJson.encode(animationFile()))
+        http.on("/v1/toys?", 200, "[" + rowJson(id = idOf(1), kind = "animation") + "]"); files(ToyJson.encode(animationFile()))
         val c = CommunityController(client, auth, toys(), CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, true, captcha, true, saveDesign = { false })
         c.reload(); c.install(c.items[0])
         assertEquals(R.string.community_msg_install_failed, c.message!!.res); assertTrue(c.installed.isEmpty())
@@ -168,26 +168,24 @@ class CommunityControllerTest {
         listing(1); files()
         val c = controller(); c.reload()
         c.showOnly(CommunityKind.ANIMATION)
-        assertEquals(CommunityKind.ANIMATION, c.filter); assertTrue(http.requests.last { it.url.contains("/rest/v1/toys") }.url.contains("kind=eq.animation"))
+        assertEquals(CommunityKind.ANIMATION, c.filter); assertTrue(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind=animation"))
         c.loadMore()
-        c.showOnly(null); assertFalse(http.requests.last { it.url.contains("/rest/v1/toys") }.url.contains("kind=eq"))
+        c.showOnly(null); assertFalse(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind="))
         val before = http.requests.size; c.showOnly(null); assertEquals("choosing the same filter does nothing", before, http.requests.size)
     }
 
     @Test fun sharingAnAnimationCarriesItsKindAndChecksYouFirst() {
         signup(); val store = toys()
-        http.on({ it.url.contains("/storage/") && it.method == "POST" }) { HttpResponse(200, "{}") }
-        http.on({ it.url.endsWith("/rest/v1/toys") && it.method == "POST" }) { HttpResponse(404, """{"code":"PGRST205","message":"Could not find the table 'public.toys' in the schema cache"}""") }
-        http.on({ it.method == "DELETE" }) { HttpResponse(200, "{}") }
+        http.on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { HttpResponse(404, "not found") }
         val c = controller(store); var done = false
         c.shareToy("Sunrise", animationFile(), CommunityKind.ANIMATION) { done = true }
         assertEquals(1, asked); assertFalse(done)
         assertEquals("not 'that toy is gone'", R.string.community_err_not_set_up, c.message!!.res)
-        assertTrue(http.requests.first { it.url.endsWith("/rest/v1/toys") && it.method == "POST" }.body!!.contains("\"kind\":\"animation\""))
+        assertTrue(http.requests.first { it.url.endsWith("/v1/toys") && it.method == "POST" }.body!!.contains("\"kind\":\"animation\""))
     }
 
-    @Test fun aServerWithNoTablesGetsAnErrorThatSaysWhatIsWrong() {
-        http.on("/rest/v1/toys", 404, """{"code":"PGRST205","message":"Could not find the table 'public.toys' in the schema cache"}""")
+    @Test fun aServerWithoutTheGalleryRouteIsNotAnEmptyGallery() {
+        http.on("/v1/toys?", 404, "not found")
         val c = controller(); c.reload()
         assertEquals(R.string.community_err_not_set_up, c.error!!.res)
     }
@@ -195,14 +193,14 @@ class CommunityControllerTest {
     // ---- the identity: asked for once, only when it is needed ------------------------------------------------
 
     @Test fun reportingAsksForTheCheckOnceAndThenNeverAgain() {
-        listing(1, 2); files(); signup(); http.on("/rest/v1/toy_reports", 201, "")
+        listing(1, 2); files(); signup(); http.on("/reports", 204, "")
         val c = controller(); c.reload()
         c.report(c.items[0], "spam")
         assertEquals(1, asked); assertEquals(R.string.community_msg_reported, c.message!!.res); assertEquals(USER, c.account!!.userId)
-        assertTrue(http.requests.first { it.url.contains("/auth/v1/signup") }.body!!.contains(TOKEN))
+        assertTrue(http.requests.first { it.url.endsWith("/v1/sessions") }.body!!.contains(TOKEN))
         c.report(c.items[1], "spam")
         assertEquals("the second action reuses the identity", 1, asked)
-        assertEquals(1, http.requests.count { it.url.contains("/auth/v1/signup") })
+        assertEquals(1, http.requests.count { it.url.endsWith("/v1/sessions") })
     }
 
     @Test fun browsingAndInstallingNeverShowTheCheck() {
@@ -219,34 +217,34 @@ class CommunityControllerTest {
         c.report(c.items[0], "spam") { done++ }
         assertEquals(R.string.community_msg_verify_cancelled, c.message!!.res)
         assertEquals(0, done); assertNull(c.account); assertFalse(c.busy)
-        assertTrue(http.requests.none { it.url.contains("/auth/v1/signup") || it.url.contains("toy_reports") })
+        assertTrue(http.requests.none { it.url.endsWith("/v1/sessions") || it.url.contains("/reports") })
     }
 
     @Test fun aRefusedCheckIsExplained() {
         listing(1); files()
-        http.on("/auth/v1/signup", 400, """{"msg":"captcha verification process failed"}""")
+        http.on("/v1/sessions", 400, """{"code":"captcha"}""")
         val c = controller(); c.reload(); c.report(c.items[0], "spam")
-        assertEquals(R.string.community_msg_sign_in_failed, c.message!!.res); assertEquals(listOf<Any>("captcha verification process failed"), c.message!!.args)
+        assertEquals(R.string.community_msg_sign_in_failed, c.message!!.res); assertEquals(listOf<Any>("The verification check was refused."), c.message!!.args)
         assertFalse(c.busy)
     }
 
     @Test fun aProjectWithoutTurnstileSignsInWithoutAsking() {
-        listing(1); files(); signup(); http.on("/rest/v1/toy_reports", 201, "")
+        listing(1); files(); signup(); http.on("/reports", 204, "")
         val c = controller(needsCaptcha = false); c.reload(); c.report(c.items[0], "spam")
         assertEquals(0, asked); assertEquals(R.string.community_msg_reported, c.message!!.res)
-        assertFalse(http.requests.first { it.url.contains("/signup") }.body!!.contains("captcha"))
+        assertFalse(http.requests.first { it.url.endsWith("/v1/sessions") }.body!!.contains("captcha"))
     }
 
     @Test fun reportingTwiceStillClosesTheDialog() {
         listing(1); files(); signedIn(sessions)
-        http.on("/rest/v1/toy_reports", 201, "")
+        http.on("/reports", 204, "")
         val c = controller(); c.reload()
         var done = 0
         c.report(c.items[0], "spam") { done++ }
-        http.on("/rest/v1/toy_reports", 409, """{"code":"23505","message":"dup"}""")
+        http.on("/reports", 409, """{"code":"already_reported"}""")
         c.report(c.items[0], "spam") { done++ }
         assertEquals(R.string.community_err_already_reported, c.message!!.res); assertEquals(2, done)
-        http.on("/rest/v1/toy_reports", 409, """{"code":"23503","message":"fk"}""")
+        http.on("/reports", 404, """{"code":"not_found"}""")
         c.report(c.items[0], "spam") { done++ }
         assertEquals(R.string.community_err_not_found, c.message!!.res); assertEquals(2, done)
     }
@@ -254,23 +252,19 @@ class CommunityControllerTest {
     @Test fun sharingUploadsUnderTheLocalNameAndRefreshesTheList() {
         signedIn(sessions)
         val store = toys(); val id = ToyStore.newId(); store.save(id, "My Dino", SAMPLE_TOY)
-        http.on({ it.url.contains("/storage/v1/object/community-files/") && it.method == "POST" }) { HttpResponse(200, "{}") }
-        http.on({ it.url.endsWith("/rest/v1/toys") && it.method == "POST" }) { r ->
-            val path = Regex("\"path\":\"([^\"]+)\"").find(r.body!!)!!.groupValues[1]; val gid = path.substringAfter('/').removeSuffix(".json")
-            HttpResponse(201, "[" + rowJson(id = gid, user = USER, title = "My Dino", path = path) + "]")
-        }
-        http.on({ it.url.contains("/rest/v1/toys_feed?") && it.method == "GET" }) { HttpResponse(200, "[]") }
+        http.allowUpload()
+        http.on({ it.url.contains("/v1/toys?") && it.method == "GET" }) { HttpResponse(200, "[]") }
         val c = controller(store); var done = false
         c.share(store.load(id)!!) { done = true }
         assertTrue(done); assertEquals(R.string.community_msg_shared, c.message!!.res)
-        assertTrue(http.requests.first { it.url.endsWith("/rest/v1/toys") }.body!!.contains("\"title\":\"My Dino\""))
+        assertTrue(http.requests.first { it.url.endsWith("/v1/toys") }.body!!.contains("\"title\":\"My Dino\""))
         assertEquals(0, asked)
     }
 
     @Test fun sharingWithoutAnIdentityAsksForTheCheckFirst() {
         val store = toys(); val id = ToyStore.newId(); store.save(id, "x", SAMPLE_TOY)
         signup()
-        http.on({ it.url.contains("/storage/") && it.method == "POST" }) { HttpResponse(403, """{"statusCode":"403","message":"new row violates row-level security policy"}""") }
+        http.on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { HttpResponse(429, """{"code":"limit"}""") }
         val c = controller(store)
         c.share(store.load(id)!!)
         assertEquals(1, asked); assertEquals(R.string.community_err_limit, c.message!!.res); assertFalse(c.busy)
@@ -279,16 +273,16 @@ class CommunityControllerTest {
     // ---- usernames ---------------------------------------------------------------------------------------
 
     @Test fun choosingAUsernameSignsInIfNeededAndShowsTheNameBack() {
-        listing(); signup(); http.on("/rest/v1/rpc/set_username", 200, """{"user_id":"$USER","username":"Hari_7"}""")
+        listing(); signup(); http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
         val c = controller(); var done = 0; c.reload()
         c.setUsername("Hari_7") { done++ }
         assertEquals("Hari_7", c.username); assertEquals(1, done); assertEquals(R.string.community_msg_username_set, c.message!!.res)
         assertEquals("signed in once, for the check", 1, asked)
-        assertTrue("the list is read again, so everything shows the new name", http.requests.count { it.url.contains("/rest/v1/toys_feed") } >= 2)
+        assertTrue("the list is read again, so everything shows the new name", http.requests.count { it.url.contains("/v1/toys?") } >= 2)
     }
 
     @Test fun aTakenNameKeepsTheDialogOpenAndSaysSo() {
-        listing(); signedIn(sessions); http.on("/rest/v1/rpc/set_username", 409, """{"code":"23505","message":"duplicate"}""")
+        listing(); signedIn(sessions); http.on("/v1/profile", 409, """{"code":"name_taken"}""")
         val c = controller(); var done = 0
         c.setUsername("Taken_1") { done++ }
         assertEquals(0, done); assertNull(c.username); assertEquals(R.string.community_err_name_taken, c.message!!.res)
@@ -302,47 +296,42 @@ class CommunityControllerTest {
 
     @Test fun yourNameIsLoadedWhenTheTabOpensAndSharesCarryIt() {
         listing(); signedIn(sessions)
-        http.on("/rest/v1/profiles", 200, """[{"username":"Hari_7"}]""")
-        http.on("/rest/v1/rpc/update_toy", 200, "[" + rowJson(id = idOf(1), user = USER, title = "Rain", path = "$USER/${idOf(1)}.json") + "]")
-        http.on({ it.url.contains("/storage/") && it.method == "POST" }) { HttpResponse(200, "{}") }
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
+        http.on({ it.method == "PUT" && it.url.endsWith(fileFor(idOf(1))) }) { HttpResponse(200, rowJson(idOf(1), USER, "Rain")) }
         val c = controller(); c.refreshAccount()
         assertEquals("Hari_7", c.username)
-        c.updateMine(GalleryToy(idOf(1), USER, "Rain", "", "", "$USER/${idOf(1)}.json"), "Rain", SAMPLE_TOY.copy(author = "someone else"))
-        val file = http.requests.first { it.url.contains("/storage/") && it.method == "POST" }.body!!
+        c.updateMine(GalleryToy(idOf(1), USER, "Rain", "", ""), "Rain", SAMPLE_TOY.copy(author = "someone else"))
+        val file = http.requests.single { it.method == "PUT" }.jsonBody().getValue("toy").toString()
         assertTrue("the file says who made it: $file", file.contains("Hari_7") && !file.contains("someone else"))
     }
 
     @Test fun withoutAnIdentityThereIsNoNameToLoad() {
         listing(); val c = controller(); c.refreshAccount()
-        assertNull(c.username); assertTrue(http.requests.none { it.url.contains("/profiles") })
+        assertNull(c.username); assertTrue(http.requests.none { it.url.contains("/v1/profile") })
     }
 
     @Test fun anIdentityThatCannotBeRenewedJustNowIsNotReplacedAndSharingSaysTryAgain() {
         sessions.session = CommunitySession("old", "r1", 0, USER)               // long expired
-        http.on("grant_type=refresh_token", 429, """{"error_code":"over_request_rate_limit"}""")
+        http.on("/v1/sessions/refresh", 429, """{"code":"limit"}""")
         signup()
         val c = controller(); c.shareToy("Rain", SAMPLE_TOY)
         assertEquals(R.string.community_msg_identity_later, c.message!!.res)
-        assertEquals("no check was shown and no new identity made", 0, asked); assertTrue(http.requests.none { it.url.contains("/auth/v1/signup") })
+        assertEquals("no check was shown and no new identity made", 0, asked); assertTrue(http.requests.none { it.url.endsWith("/v1/sessions") })
         assertEquals("r1", sessions.session!!.refreshToken)
-        assertTrue("and nothing was uploaded", http.requests.none { it.method == "POST" && it.url.contains("/storage/") })
+        assertTrue("and nothing was uploaded", http.requests.none { it.method == "POST" && it.url.endsWith("/v1/toys") })
     }
 
     @Test fun onlyConfirmedRemovalClosesTheDialogAndRemovesTheItem() {
         signedIn(sessions)
         val mine = rowJson(idOf(1), USER, "toy1")
-        http.on("/rest/v1/toys_feed", 200, "[$mine,${rowJson(idOf(2), title = "toy2")}]")
+        http.on("/v1/toys?", 200, "[$mine,${rowJson(idOf(2), title = "toy2")}]")
         files()
-        http.on("/rest/v1/rpc/my_owner", 200, "\"$USER\"")
-        http.on("/rest/v1/toys?id=eq.", 204, "")
-        http.on("toys_feed?select=id&id=eq.", 200, "[]")
-        http.on({ it.url.contains("/storage/") && it.method == "DELETE" }) { HttpResponse(200, """{"message":"Successfully deleted"}""") }
-        http.on("/object/info/authenticated/", 200, """{"name":"$USER/${idOf(1)}.json"}""")
+        http.on({ it.method == "DELETE" }) { HttpResponse(503, "") }
         val c = controller(); c.reload()
         var closed = 0
         c.deleteMine(c.items.first()) { closed++ }
-        assertEquals(0, closed); assertEquals(2, c.items.size); assertEquals(R.string.community_err_delete_pending, c.message!!.res)
-        http.on("/object/info/authenticated/", 400, """{"statusCode":"404","code":"NoSuchKey"}""")
+        assertEquals(0, closed); assertEquals(2, c.items.size); assertEquals(R.string.community_err_server, c.message!!.res)
+        http.on({ it.method == "DELETE" }) { HttpResponse(204, "") }
         c.deleteMine(c.items.first()) { closed++ }
         assertEquals(1, closed); assertEquals(listOf("toy2"), c.items.map { it.title }); assertEquals(R.string.community_msg_deleted, c.message!!.res)
         c.deleteMine(c.items.single()) { closed++ }

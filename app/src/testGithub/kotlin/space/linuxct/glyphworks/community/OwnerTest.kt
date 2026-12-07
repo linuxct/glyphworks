@@ -53,22 +53,18 @@ class OwnerTest {
     private fun failed(o: Outcome<*>) = (o as Outcome.Failed).kind
     private fun uuidJson(u: String) = "\"$u\""
     private fun shareRules(owner: String = OWNER) {
-        http.on("/rest/v1/rpc/register_owner", 200, uuidJson(owner))
-        http.on({ it.url.contains("/storage/") && it.method == "POST" }) { HttpResponse(200, "{}") }
-        http.on({ it.url.endsWith("/rest/v1/toys") && it.method == "POST" }) { r ->
-            val path = Regex("\"path\":\"([^\"]+)\"").find(r.body!!)!!.groupValues[1]
-            HttpResponse(201, "[" + rowJson(id = path.substringAfter('/').removeSuffix(".json"), user = owner, title = "Rain", path = path) + "]")
-        }
-        http.on("/rest/v1/toys_feed", 200, "[]")
+        http.on("/v1/owner/register", 200, uuidJson(owner))
+        http.allowUpload(owner)
+        http.on("/v1/toys?", 200, "[]")
     }
 
     // ---- the client -----------------------------------------------------------------------------
 
     @Test fun registeringSendsOnlyTheCodeAndReadsTheOwnerBack() {
-        signedIn(sessions); http.on("/rest/v1/rpc/register_owner", 200, uuidJson(OWNER))
+        signedIn(sessions); http.on("/v1/owner/register", 200, uuidJson(OWNER))
         assertEquals(OWNER, (client.registerOwner(CODE) as Outcome.Ok).value)
         val r = http.requests.single()
-        assertEquals("""{"p_secret":"$CODE"}""", r.body); assertEquals("Bearer jwt", r.headers["Authorization"])
+        assertEquals("""{"code":"$CODE"}""", r.body); assertEquals("Bearer jwt", r.headers["Authorization"])
     }
 
     @Test fun shortCodesAndNoSignInNeverReachTheServer() {
@@ -79,43 +75,43 @@ class OwnerTest {
 
     @Test fun claimingSaysApartAWrongCodeFromTooSoon() {
         signedIn(sessions)
-        http.on("/rest/v1/rpc/claim_owner", 400, """{"code":"P0001","message":"recovery code not recognised"}""")
+        http.on("/v1/owner/claim", 400, """{"code":"bad_code"}""")
         assertEquals(Failure.BAD_CODE, failed(client.claimOwner(CODE)))
-        http.on("/rest/v1/rpc/claim_owner", 400, """{"code":"P0001","message":"recovery is allowed once a week"}""")
+        http.on("/v1/owner/claim", 429, """{"code":"too_soon"}""")
         assertEquals(Failure.TOO_SOON, failed(client.claimOwner(CODE)))
-        http.on("/rest/v1/rpc/claim_owner", 404, """{"code":"PGRST202","message":"Could not find the function public.claim_owner"}""")
-        assertEquals("a server that has not run the migration", Failure.NOT_SET_UP, failed(client.claimOwner(CODE)))
+        http.on("/v1/owner/claim", 404, "not found")
+        assertEquals("a server without the API route", Failure.NOT_SET_UP, failed(client.claimOwner(CODE)))
     }
 
     @Test fun anUnreadableOrOddReplyIsAServerProblem() {
         signedIn(sessions)
         for (body in listOf("", "null", "{}", "[]", "\"not-a-uuid\"", "12")) {
-            http.on("/rest/v1/rpc/register_owner", 200, body)
+            http.on("/v1/owner/register", 200, body)
             assertEquals(body, Failure.SERVER, failed(client.registerOwner(CODE)))
         }
     }
 
     @Test fun myOwnerIsNullWhenTheAccountIsNotLinked() {
         signedIn(sessions)
-        http.on("/rest/v1/rpc/my_owner", 200, "null"); assertNull((client.myOwner() as Outcome.Ok).value)
-        http.on("/rest/v1/rpc/my_owner", 200, uuidJson(OWNER.uppercase())); assertEquals(OWNER, (client.myOwner() as Outcome.Ok).value)
+        http.on("/v1/owner", 200, "null"); assertNull((client.myOwner() as Outcome.Ok).value)
+        http.on("/v1/owner", 200, uuidJson(OWNER.uppercase())); assertEquals(OWNER, (client.myOwner() as Outcome.Ok).value)
         for (body in listOf("{}", "[]", "\"not-an-owner\"", "not json")) {
-            http.on("/rest/v1/rpc/my_owner", 200, body)
+            http.on("/v1/owner", 200, body)
             assertEquals(body, Failure.SERVER, failed(client.myOwner()))
         }
     }
 
-    @Test fun sharingFilesUnderTheOwnerNotTheAccount() {
+    @Test fun sharingBelongsToTheOwnerNotTheAccount() {
         signedIn(sessions, USER); owners.record = OwnerRecord(CODE, OWNER); shareRules()
         val up = client.upload("Rain", space.linuxct.glyphworks.toyengine.Toy()) as Outcome.Ok
-        assertTrue("folder is the owner: ${up.value.path}", up.value.path.startsWith("$OWNER/")); assertEquals(OWNER, up.value.userId)
+        assertEquals(OWNER, up.value.userId)
         assertTrue(http.requests.none { it.url.contains(USER) })
     }
 
     @Test fun onlyTheOwnerCanReplaceAndTheAccountIdIsNotTheOwner() {
         signedIn(sessions, USER); owners.record = OwnerRecord(CODE, OWNER)
-        val item = GalleryToy(idOf(1), USER, "Dino", "", "", "$USER/${idOf(1)}.json")      // listed under the account id, not the owner
-        assertEquals(Failure.REJECTED, failed(client.update(item, "x", SAMPLE_TOY)))
+        val item = GalleryToy(idOf(1), USER, "Dino", "", "")      // listed under the account id, not the owner
+        assertEquals(Failure.NOT_OWNER, failed(client.update(item, "x", SAMPLE_TOY)))
         assertTrue(http.requests.isEmpty())
     }
 
@@ -132,10 +128,10 @@ class OwnerTest {
         val c = controller(); c.shareToy("Rain", SAMPLE_TOY)
         assertEquals(R.string.community_msg_shared, c.message!!.res)
         assertEquals(OwnerRecord(CODE, OWNER), owners.record); assertEquals(CODE, c.recoveryCode); assertEquals(OWNER, c.ownerId)
-        val order = http.requests.map { it.url.substringAfter("supabase.co") }
-        assertTrue("registered before any file went up: $order", order.indexOfFirst { it.contains("register_owner") } < order.indexOfFirst { it.contains("/storage/") })
+        val order = http.requests.map { it.url.removePrefix(CONFIG.baseUrl) }
+        assertTrue("registered before publishing: $order", order.indexOfFirst { it.contains("/owner/register") } < order.indexOfFirst { it.endsWith("/v1/toys") })
         c.shareToy("Rain 2", SAMPLE_TOY)
-        assertEquals("the code is made once", 1, http.requests.count { it.url.contains("register_owner") })
+        assertEquals("the code is made once", 1, http.requests.count { it.url.contains("/owner/register") })
     }
 
     @Test fun theCodeIsWrittenDownBeforeAskingSoALostReplyCanBeRetriedWithTheSameOne() {
@@ -147,41 +143,41 @@ class OwnerTest {
         val c2 = CommunityController(client, auth, ToyStore(File(tmp.root, "t2")), CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, true, CaptchaProvider { null }, true, newCode = { again++; "ZZZZZZZZZZZZZZZZZZZZZZZZ" })
         c2.shareToy("Rain", SAMPLE_TOY)
         assertEquals(0, again); assertEquals(OwnerRecord(CODE, OWNER), owners.record)
-        assertTrue(http.requests.any { it.body?.contains(CODE) == true && it.url.contains("register_owner") })
+        assertTrue(http.requests.any { it.body?.contains(CODE) == true && it.url.contains("/owner/register") })
     }
 
-    @Test fun aServerThatHasNotRunTheMigrationBlocksSharingAndSaysSo() {
+    @Test fun aServerWithoutOwnerRegistrationBlocksSharingAndSaysSo() {
         signedIn(sessions)
-        http.on("/rest/v1/rpc/register_owner", 404, """{"code":"PGRST202","message":"Could not find the function public.register_owner"}""")
+        http.on("/v1/owner/register", 404, "not found")
         val c = controller(); c.shareToy("Rain", SAMPLE_TOY)
         assertEquals(R.string.community_err_not_set_up, c.message!!.res)
-        assertTrue(http.requests.none { it.url.contains("/storage/") })
+        assertTrue(http.requests.none { it.url.endsWith("/v1/toys") })
     }
 
     @Test fun reportingNeedsAnAccountButNotAnOwner() {
-        signedIn(sessions); http.on("/rest/v1/toy_reports", 201, "")
-        val c = controller(); c.report(GalleryToy(idOf(1), OTHER, "x", "", "", "$OTHER/${idOf(1)}.json"), "spam")
+        signedIn(sessions); http.on("/reports", 204, "")
+        val c = controller(); c.report(GalleryToy(idOf(1), OTHER, "x", "", ""), "spam")
         assertEquals(R.string.community_msg_reported, c.message!!.res)
-        assertNull(owners.record); assertTrue(http.requests.none { it.url.contains("register_owner") })
+        assertNull(owners.record); assertTrue(http.requests.none { it.url.contains("/owner/register") })
     }
 
     @Test fun restoringMovesYourSharesToThisPhone() {
-        signedIn(sessions); http.on("/rest/v1/rpc/claim_owner", 200, uuidJson(OWNER)); http.on("/rest/v1/toys_feed", 200, "[]")
-        http.on("/rest/v1/profiles", 200, """[{"username":"Hari_7"}]""")
+        signedIn(sessions); http.on("/v1/owner/claim", 200, uuidJson(OWNER)); http.on("/v1/toys?", 200, "[]")
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
         val c = controller(); var done = 0
         c.restore("abcd-efgh-jklm-npqr-stuv-wxyz") { done++ }
         assertEquals(1, done); assertEquals(R.string.community_msg_restored, c.message!!.res)
         assertEquals(OwnerRecord(CODE, OWNER), owners.record); assertEquals(OWNER, c.ownerId); assertEquals(CODE, c.recoveryCode); assertEquals("Hari_7", c.username)
-        assertEquals("""{"p_secret":"$CODE"}""", http.requests.first { it.url.contains("claim_owner") }.body)
+        assertEquals("""{"code":"$CODE"}""", http.requests.first { it.url.contains("/owner/claim") }.body)
     }
 
     @Test fun aBadCodeChangesNothing() {
         signedIn(sessions); owners.record = OwnerRecord("KEEPKEEPKEEPKEEPKEEPKEEP", OWNER)
         val c = controller()
         c.restore("not a code"); assertEquals(R.string.community_err_code_shape, c.message!!.res); assertTrue(http.requests.isEmpty())
-        http.on("/rest/v1/rpc/claim_owner", 400, """{"code":"P0001","message":"recovery code not recognised"}""")
+        http.on("/v1/owner/claim", 400, """{"code":"bad_code"}""")
         c.restore(RecoveryCode.display(CODE)); assertEquals(R.string.community_err_bad_code, c.message!!.res)
-        http.on("/rest/v1/rpc/claim_owner", 400, """{"code":"P0001","message":"recovery is allowed once a week"}""")
+        http.on("/v1/owner/claim", 429, """{"code":"too_soon"}""")
         c.restore(CODE); assertEquals(R.string.community_err_too_soon, c.message!!.res)
         assertEquals("what the phone had is untouched", OwnerRecord("KEEPKEEPKEEPKEEPKEEPKEEP", OWNER), owners.record)
     }
@@ -190,13 +186,13 @@ class OwnerTest {
         signedIn(sessions)
         for (reply in listOf("null", uuidJson(OTHER))) {
             owners.record = OwnerRecord(CODE, OWNER)
-            http.on("/rest/v1/rpc/my_owner", 200, reply)
+            http.on("/v1/owner", 200, reply)
             val c = controller(); c.refreshAccount()
             assertEquals(OwnerRecord(CODE, null, requiresRestore = true), owners.record)
             assertNull(c.ownerId); assertEquals(CODE, c.recoveryCode)
             c.shareToy("Rain", SAMPLE_TOY)
             assertEquals(R.string.community_owner_restore_required, c.message?.res)
-            assertTrue(http.requests.none { it.body.orEmpty().contains(CODE) || it.url.contains("/storage/") })
+            assertTrue(http.requests.none { it.body.orEmpty().contains(CODE) || it.url.endsWith("/v1/toys") })
         }
     }
 

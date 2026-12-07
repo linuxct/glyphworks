@@ -3,9 +3,8 @@ package space.linuxct.glyphworks.community
 import android.content.Context
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -25,7 +24,6 @@ interface SessionStore {
 }
 
 class PrefsSessionStore(context: Context, config: CommunityConfig) : SessionStore {
-    // An unscoped legacy token has no trustworthy destination, even if its unverified JWT names one.
     private val sp = config.preferences(context, "session")
     internal val userId: String? get() = sp.getString("user", null)
 
@@ -52,15 +50,7 @@ sealed interface SignIn {
     data class Failed(val message: String) : SignIn
 }
 
-/**
- * An anonymous Supabase identity, for sharing and reporting. Creating one needs a Cloudflare
- * Turnstile token, which the server checks (CAPTCHA protection in the dashboard), so a script cannot
- * mint identities by the thousand. Once it exists it is kept and refreshed, so the check is a
- * one-time thing. Browsing needs none of this.
- *
- * Requests carry only the `apikey` header until there is a session: a publishable key is not a JWT
- * and is not sent as a bearer token.
- */
+/** An anonymous gallery login. Only creation can require Turnstile; browsing never needs a login. */
 class CommunityAuth(
     private val config: CommunityConfig,
     private val http: HttpTransport,
@@ -75,13 +65,16 @@ class CommunityAuth(
         // (that would orphan everything shared with it). It goes only when the server says it is gone.
         if (store.load() != null) return SignIn.Failed("An identity is already kept on this phone.")
         val body = buildJsonObject {
-            put("data", buildJsonObject { })
-            if (captchaToken != null) put("gotrue_meta_security", buildJsonObject { put("captcha_token", captchaToken) })
+            if (captchaToken != null) put("captcha_token", captchaToken)
         }.toString()
         val r = try {
-            http.execute(request("POST", "/auth/v1/signup", body))
+            http.execute(request("POST", "/v1/sessions", body))
         } catch (e: IOException) { return SignIn.Failed("No connection.") }
-        if (r.code !in 200..299) return SignIn.Failed(errorMessage(r.body) ?: "The check was refused (${r.code}).")
+        if (r.code !in 200..299) return SignIn.Failed(when (errorCode(r.body)) {
+            "captcha" -> "The verification check was refused."
+            "limit" -> "Too many sign-in requests. Try again later."
+            else -> "The gallery refused sign-in (${r.code})."
+        })
         val s = parseSession(r.body) ?: return SignIn.Failed("The server's reply was not understood.")
         store.save(s)
         return SignIn.Done(s)
@@ -95,16 +88,17 @@ class CommunityAuth(
         if (s.expiresAtMs - EXPIRY_MARGIN_MS > nowMs()) return s
         val body = buildJsonObject { put("refresh_token", s.refreshToken) }.toString()
         val r = try {
-            http.execute(request("POST", "/auth/v1/token?grant_type=refresh_token", body))
+            http.execute(request("POST", "/v1/sessions/refresh", body))
         } catch (e: IOException) {
             // offline: keep what we have, and keep using it only while it is still valid
             return s.takeIf { it.expiresAtMs > nowMs() }
         }
         // Only a refusal of the token itself ends the identity. A rate limit (429), a timeout or a server error
         // says "later", and a person who cannot log back in must not lose the ability to delete what they shared.
-        if (r.code in GONE) { store.clear(); return null }
+        if (r.code == 401 && errorCode(r.body) == "unauthorized") { store.clear(); return null }
         if (r.code !in 200..299) return s.takeIf { it.expiresAtMs > nowMs() }
-        val fresh = parseSession(r.body) ?: return s.takeIf { it.expiresAtMs > nowMs() }
+        val fresh = parseSession(r.body)?.takeIf { it.userId == s.userId }
+            ?: return s.takeIf { it.expiresAtMs > nowMs() }
         store.save(fresh)
         return fresh
     }
@@ -112,43 +106,45 @@ class CommunityAuth(
     /** True while an identity is kept on this phone, even if it cannot be renewed right now. */
     fun isSignedIn(): Boolean = config.isConfigured && store.load() != null
 
-
     /** Forgets the login on this phone; a kept owner code can still recover its shares. */
+    @Synchronized
     fun signOut() {
         val s = store.load()
         store.clear()
-        if (config.isConfigured && s != null) runCatching { http.execute(request("POST", "/auth/v1/logout", "{}", bearer = s.accessToken)) }
+        if (config.isConfigured && s != null) try {
+            http.execute(request("DELETE", "/v1/session", null, bearer = s.accessToken))
+        } catch (_: IOException) { /* Local sign-out works offline. */ }
     }
 
     private fun request(method: String, path: String, body: String?, bearer: String? = null) = HttpRequest(
         method, config.baseUrl + path,
         buildMap {
-            put("apikey", config.anonKey); put("Content-Type", "application/json")
+            if (body != null) put("Content-Type", "application/json")
             if (bearer != null) put("Authorization", "Bearer $bearer")
         },
         body,
     )
 
-    private fun parseSession(text: String): CommunitySession? = try {
-        val o = Json.parseToJsonElement(text).jsonObject
-        val expiresIn = o["expires_in"]?.jsonPrimitive?.longOrNull ?: 3600L
-        CommunitySession(
-            accessToken = o["access_token"]!!.jsonPrimitive.content.also { require(it.isNotBlank()) },
-            refreshToken = o["refresh_token"]!!.jsonPrimitive.content.also { require(it.isNotBlank()) },
-            expiresAtMs = nowMs() + expiresIn.coerceIn(60, 7 * 24 * 3600) * 1000,
-            userId = o["user"]!!.jsonObject["id"]!!.jsonPrimitive.content.also { require(UUID.matches(it)) },
-        )
-    } catch (_: Exception) { null }
+    private fun parseSession(text: String): CommunitySession? {
+        val o = parseObject(text) ?: return null
+        val access = o.string("access_token") ?: return null
+        val refresh = o.string("refresh_token") ?: return null
+        val user = (o["user"] as? JsonObject)?.string("id")?.takeIf(UUID::matches) ?: return null
+        val expires = (o["expires_in"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0 } ?: return null
+        return CommunitySession(access, refresh, nowMs() + expires.coerceAtMost(7 * 24 * 3600L) * 1000, user)
+    }
 
-    private fun errorMessage(body: String): String? = runCatching {
-        val o: JsonObject = Json.parseToJsonElement(body).jsonObject
-        (o["error_description"] ?: o["msg"] ?: o["message"])?.jsonPrimitive?.content
-    }.getOrNull()
+    private fun JsonObject.string(key: String) =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+
+    private fun parseObject(text: String) = try {
+        Json.parseToJsonElement(text) as? JsonObject
+    } catch (_: IllegalArgumentException) { null }
+
+    private fun errorCode(body: String) = parseObject(body)?.string("code")
 
     companion object {
-        /** What the auth server answers when the refresh token is unknown, used or revoked. */
-        private val GONE = setOf(400, 401, 403, 404, 422)
         const val EXPIRY_MARGIN_MS = 60_000L
-        val UUID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+        val UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }

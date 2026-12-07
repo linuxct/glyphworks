@@ -78,13 +78,9 @@ class CommunityShareTest {
     }
 
     private fun uploadRules() {
-        http.on("/auth/v1/signup", 200, sessionReply())
-        http.on({ it.url.contains("/storage/v1/object/community-files/") && it.method == "POST" }) { HttpResponse(200, "{}") }
-        http.on({ it.url.endsWith("/rest/v1/toys") && it.method == "POST" }) { r ->
-            val path = Regex("\"path\":\"([^\"]+)\"").find(r.body!!)!!.groupValues[1]
-            HttpResponse(201, "[" + rowJson(id = path.substringAfter('/').removeSuffix(".json"), user = USER, title = "Dino", path = path) + "]")
-        }
-        http.on({ it.url.contains("/rest/v1/toys_feed?") && it.method == "GET" }) { HttpResponse(200, "[]") }
+        http.allowSignup()
+        http.allowUpload()
+        http.on({ it.url.contains("/v1/toys?") && it.method == "GET" }) { HttpResponse(200, "[]") }
     }
 
     @Test fun nothingIsSentUntilYouConfirm() {
@@ -95,21 +91,20 @@ class CommunityShareTest {
         assertEquals(1, done); assertTrue(http.requests.isEmpty())
     }
 
-    @Test fun confirmingChecksYouOnceThenUploadsTheFileAndTheListing() {
+    @Test fun confirmingChecksYouOnceThenPublishes() {
         uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY))
         compose.onNodeWithTag("share-confirm").performClick()
         until { compose.onAllNodes(hasTestTag("check-pass")).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("nothing uploaded before the check", http.requests.none { it.url.contains("/storage/") })
+        assertTrue("nothing uploaded before the check", http.requests.none { it.url.endsWith("/v1/toys") })
         compose.onNodeWithTag("check-pass").performClick(); compose.waitForIdle()
-        assertTrue(http.requests.any { it.url.contains("/storage/v1/object/community-files/$USER/") && it.method == "POST" })
-        assertTrue(http.requests.any { it.url.endsWith("/rest/v1/toys") && it.method == "POST" })
+        assertTrue(http.requests.any { it.url.endsWith("/v1/toys") && it.method == "POST" })
         assertEquals("finished", 1, done)
     }
 
     @Test fun anExistingIdentityMeansNoCheck() {
         signedIn(sessions); uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY))
         compose.onNodeWithTag("share-confirm").performClick(); compose.waitForIdle()
-        assertTrue(http.requests.none { it.url.contains("/auth/v1/signup") }); assertEquals(1, done)
+        assertTrue(http.requests.none { it.url.endsWith("/v1/sessions") }); assertEquals(1, done)
     }
 
     @Test fun backingOutOfTheCheckUploadsNothingAndEndsTheDialog() {
@@ -117,7 +112,7 @@ class CommunityShareTest {
         compose.onNodeWithTag("share-confirm").performClick()
         until { compose.onAllNodes(hasTestTag("check-cancel")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("check-cancel").performClick(); compose.waitForIdle()
-        assertTrue(http.requests.none { it.url.contains("/storage/") }); assertEquals(1, done)
+        assertTrue(http.requests.none { it.url.endsWith("/v1/toys") }); assertEquals(1, done)
     }
 
     @Test fun aDesignThatLostFramesToFitSaysSoBeforeSharing() {
@@ -139,9 +134,9 @@ class CommunityShareTest {
 
     @Test fun theDailyLimitIsExplainedAndEndsTheDialog() {
         signedIn(sessions)
-        http.on({ it.url.contains("/storage/") && it.method == "POST" }) { HttpResponse(403, """{"statusCode":"403","message":"new row violates row-level security policy"}""") }
+        http.on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { HttpResponse(429, """{"code":"limit"}""") }
         show(ShareRequest("Dino", SAMPLE_TOY))
         compose.onNodeWithTag("share-confirm").performClick(); compose.waitForIdle()
-        assertEquals(1, done); assertTrue(http.requests.none { it.url.endsWith("/rest/v1/toys") })
+        assertEquals(1, done); assertEquals(1, http.requests.count { it.url.endsWith("/v1/toys") && it.method == "POST" })
     }
 }

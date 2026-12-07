@@ -171,11 +171,11 @@ The GitHub build includes three additional network features whose code is absent
 
 - The **community toy gallery** (Toy builder, Community tab) is off until you open the Community tab: the app
   does not contact the gallery's server before that. Browsing and installing need no account: the app asks the
-  gallery's server (a Supabase project) for the list of shared toys and their files, and sends your search text
-  and your IP address as part of that connection. **Sharing, deleting and reporting** use an anonymous identity
-  (a random ID, no name, email or sign-in), created the first time you need it after a one-time Cloudflare
-  Turnstile check, which runs in a web view and sees your IP address and basic browser signals. The identity,
-  and a random **recovery code** made when you first share, are kept on your phone and are not backed up.
+  self-hosted gallery for the list of shared toys and their files. Its operator receives your search text and
+  IP address. **Sharing, deleting and reporting** use an anonymous identity (a random ID, no name or email).
+  If the operator enables Cloudflare Turnstile, creating an identity opens a web view that sends Cloudflare
+  your IP address and basic browser signals. The login and a random **recovery code** made when you first
+  share are kept on your phone and are not backed up.
   The code is sent over HTTPS to the configured gallery to register or restore ownership. The database
   stores its hash; the code is never part of a public toy or listing. A toy you share,
   its title, your username if you choose one, the author name in the file and the time are **public**: anyone can

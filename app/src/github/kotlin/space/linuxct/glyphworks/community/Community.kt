@@ -2,7 +2,7 @@ package space.linuxct.glyphworks.community
 
 import android.content.Context
 
-/** The one gallery client, built on first use from the build's Supabase settings. */
+/** The one gallery client, built on first use from the configured gallery URL. */
 object Community {
     @Volatile private var auth: CommunityAuth? = null
     @Volatile private var client: ToyGalleryClient? = null
@@ -20,7 +20,6 @@ object Community {
     fun client(context: Context): ToyGalleryClient = client ?: synchronized(this) {
         client ?: ToyGalleryClient(
             config, UrlConnectionTransport(), auth(context), owners(context),
-            pendingDeletions = PrefsPendingDeletionStore(context, config),
         ).also { client = it }
     }
 }

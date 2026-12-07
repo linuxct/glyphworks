@@ -61,6 +61,9 @@ jobs:
       # one keystore.properties written above covers them and none can drift from
       # another's commit.
       - name: Build release artefacts
+        env:
+          GLYPHWORKS_GALLERY_URL: ${{ vars.GLYPHWORKS_GALLERY_URL }}
+          GLYPHWORKS_TURNSTILE_SITE_KEY: ${{ vars.GLYPHWORKS_TURNSTILE_SITE_KEY }}
         run: >
           ./gradlew assembleGithubRelease bundlePlayRelease assemblePlayRelease
           --no-daemon

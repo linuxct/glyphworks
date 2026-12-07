@@ -14,6 +14,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.toyengine.ToyStore
+import java.security.MessageDigest
+import java.util.Base64
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
@@ -40,7 +42,7 @@ class ProjectCredentialsTest {
         val owner = OwnerRecord(originalCode, USER)
         sessions(CONFIG).save(session)
         owners(CONFIG).save(owner)
-        http.on("/rest/v1/toys_feed", 200, "[]")
+        http.on("/v1/toys?", 200, "[]")
         for (endpoint in listOf("https://other.example", CONFIG.baseUrl + ":8443", CONFIG.baseUrl + "/another-project")) {
             val next = CONFIG.copy(baseUrl = endpoint)
             for (expires in listOf(session.expiresAtMs, now - 1)) {
@@ -54,49 +56,40 @@ class ProjectCredentialsTest {
                 assertTrue(client.list(null, 0) is Outcome.Ok)
                 auth.signOut()
                 val only = http.requests.single()
-                assertTrue(only.url.startsWith("$endpoint/rest/v1/")); assertNull(only.headers["Authorization"])
+                assertTrue(only.url.startsWith("$endpoint/v1/toys?")); assertNull(only.headers["Authorization"])
             }
         }
-        val rotatedKey = CONFIG.copy(anonKey = "new-publishable-key")
+        val rotatedKey = CONFIG.copy(turnstileSiteKey = "another-site-key")
         assertEquals(session.copy(expiresAtMs = now - 1), sessions(rotatedKey).load())
         assertEquals(owner, owners(rotatedKey).load())
-        http.on("grant_type=refresh_token", 200, sessionReply())
+        http.on("/v1/sessions/refresh", 200, sessionReply())
         assertEquals("acc", auth(rotatedKey).session()?.accessToken)
         val refresh = http.requests.last()
-        assertTrue(refresh.url.startsWith(CONFIG.baseUrl + "/auth/")); assertTrue(refresh.body!!.contains(session.refreshToken))
+        assertEquals(CONFIG.baseUrl + "/v1/sessions/refresh", refresh.url); assertTrue(refresh.body!!.contains(session.refreshToken))
     }
 
-    @Test fun aLegacyCodeRemainsAvailableForExplicitRecoveryButIsNotAnActiveCredential() {
-        context.getSharedPreferences("community_session", Context.MODE_PRIVATE).edit()
-            .putString("access", "old-access").putString("refresh", "old-refresh").putString("user", USER)
-            .putLong("expires", now - 1).commit()
-        context.getSharedPreferences("community_owner", Context.MODE_PRIVATE).edit()
-            .putString("secret", originalCode).putString("owner", USER).commit()
+    @Test fun theNewServiceCannotInheritCredentialsEvenAtTheSameUrl() {
+        val hash = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(CONFIG.baseUrl.toByteArray(Charsets.UTF_8)),
+        )
+        for (suffix in listOf("", "_$hash")) {
+            context.getSharedPreferences("community_session$suffix", Context.MODE_PRIVATE).edit()
+                .putString("access", session.accessToken).putString("refresh", session.refreshToken)
+                .putString("user", USER).putLong("expires", now - 1).commit()
+            context.getSharedPreferences("community_owner$suffix", Context.MODE_PRIVATE).edit()
+                .putString("secret", originalCode).putString("owner", USER).putString("account", USER).commit()
+        }
         val c = controller(CONFIG)
         c.refreshAccount()
         assertNull(c.account); assertNull(c.ownerId); assertNull(c.recoveryCode)
-        assertEquals(originalCode, c.legacyRecoveryCode)
         assertTrue(http.requests.isEmpty())
-
-        http.on("/auth/v1/signup", 200, sessionReply(user = OTHER))
-        http.on("/rpc/register_owner", 200, "\"$OTHER\"")
-        c.shareToy("Rain", SAMPLE_TOY)
-        assertEquals(OwnerRecord(newCode, OTHER), owners(CONFIG).load())
-        assertEquals(originalCode, controller(CONFIG).legacyRecoveryCode)
-        assertTrue(http.requests.none { r -> r.body.orEmpty().contains(originalCode) || r.body.orEmpty().contains("old-refresh") || r.headers["Authorization"] == "Bearer old-access" })
-
-        http.requests.clear()
-        http.on("/rpc/claim_owner", 200, "\"$USER\"")
-        c.restore(originalCode)
-        assertEquals(OwnerRecord(originalCode, USER), owners(CONFIG).load())
-        assertEquals(listOf(CONFIG.baseUrl + "/rest/v1/rpc/claim_owner"), http.requests.filter { it.body.orEmpty().contains(originalCode) }.map { it.url })
     }
 
     @Test fun anExpiredAccountCannotOrphanTheCodeOrRegisterItUnderTheNextAccount() {
         sessions(CONFIG).save(session.copy(expiresAtMs = now - 1))
         owners(CONFIG).save(OwnerRecord(originalCode, USER))
-        http.on("grant_type=refresh_token", 400, """{"error":"invalid_grant"}""")
-        http.on("/auth/v1/signup", 200, sessionReply(user = OTHER))
+        http.on("/v1/sessions/refresh", 401, """{"code":"unauthorized"}""")
+        http.on({ it.url == "${CONFIG.baseUrl}/v1/sessions" }) { HttpResponse(201, sessionReply(user = OTHER)) }
         val c = controller(CONFIG)
         c.refreshAccount()
         assertNull(c.account); assertNull(c.ownerId); assertEquals(originalCode, c.recoveryCode)
@@ -105,8 +98,8 @@ class ProjectCredentialsTest {
         assertEquals(R.string.community_owner_restore_required, c.message?.res)
         val reopened = controller(CONFIG)
         assertEquals(originalCode, reopened.recoveryCode); assertNull(reopened.ownerId)
-        assertTrue(http.requests.none { it.body.orEmpty().contains(originalCode) || it.url.contains("/storage/") })
-        http.on("/rpc/claim_owner", 200, "\"$USER\"")
+        assertTrue(http.requests.none { it.body.orEmpty().contains(originalCode) || it.url.endsWith("/v1/toys") })
+        http.on("/v1/owner/claim", 200, "\"$USER\"")
         reopened.restore(originalCode)
         assertEquals(USER, owners(CONFIG).load()?.ownerId)
     }

@@ -14,11 +14,8 @@ val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
-// The community gallery's Supabase project. Both values are public by design (the URL, and the
-// `anon` key that row-level security makes safe to ship), but they belong to whoever runs the
-// project, so they come from gradle.properties, local.properties or the environment rather than
-// from source. Left blank, the GitHub build simply shows the Community tab as "not set up".
-// The `service_role` key must never be put here.
+// Only the GitHub flavor talks to the gallery. Both settings are public build inputs;
+// an empty URL leaves Community offline. No database or server credential belongs in an APK.
 val localProperties = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -27,7 +24,9 @@ fun communityValue(property: String, env: String): String =
     (providers.gradleProperty(property).orNull
         ?: localProperties.getProperty(property)
         ?: System.getenv(env)
-        ?: "").trim().replace("\\", "").replace("\"", "")
+        ?: "").trim().also { value ->
+        require(value.none { it.isISOControl() || it == '"' || it == '\\' }) { "Invalid characters in $property" }
+    }
 
 android {
     namespace = "space.linuxct.glyphworks"
@@ -91,9 +90,8 @@ android {
         create("github") {
             dimension = "distribution"
             isDefault = true
-            buildConfigField("String", "SUPABASE_URL", "\"${communityValue("glyphworks.supabaseUrl", "GLYPHWORKS_SUPABASE_URL")}\"")
-            buildConfigField("String", "SUPABASE_ANON_KEY", "\"${communityValue("glyphworks.supabaseAnonKey", "GLYPHWORKS_SUPABASE_ANON_KEY")}\"")
-            // Cloudflare Turnstile's public site key. The secret lives only in the Supabase dashboard.
+            buildConfigField("String", "GALLERY_URL", "\"${communityValue("glyphworks.galleryUrl", "GLYPHWORKS_GALLERY_URL")}\"")
+            // Optional public site key. The matching secret belongs only on the backend.
             buildConfigField("String", "TURNSTILE_SITE_KEY", "\"${communityValue("glyphworks.turnstileSiteKey", "GLYPHWORKS_TURNSTILE_SITE_KEY")}\"")
         }
         create("play") {
@@ -174,6 +172,13 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
+    if (name == "testGithubDebugUnitTest" || name == "testGithubReleaseUnitTest") {
+        val gallery = providers.environmentVariable("GLYPHWORKS_TEST_GALLERY_URL").orElse("")
+        inputs.property("integrationGalleryUrl", gallery)
+        // A live service is external state: never reuse a previous result when explicitly requested.
+        outputs.upToDateWhen { gallery.get().isEmpty() }
+        outputs.doNotCacheIf("Uses a live gallery") { gallery.get().isNotEmpty() }
+    }
     inputs.files(robolectricSdk).withPathSensitivity(PathSensitivity.NONE)
     val sdkDirectory = robolectricSdk.elements.map { it.single().asFile.parent }
     jvmArgumentProviders.add(CommandLineArgumentProvider {

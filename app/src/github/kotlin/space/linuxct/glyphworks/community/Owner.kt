@@ -12,8 +12,6 @@ import java.security.SecureRandom
 data class OwnerRecord(val secret: String, val ownerId: String?, val requiresRestore: Boolean = false)
 
 interface OwnerStore {
-    /** Display/copy only. Its project is unknown; never register it or claim it automatically. */
-    val legacyRecoveryCode: String? get() = null
     fun load(): OwnerRecord?
     fun save(record: OwnerRecord)
 }
@@ -22,11 +20,6 @@ interface OwnerStore {
 class PrefsOwnerStore(context: Context, config: CommunityConfig) : OwnerStore {
     private val sp = config.preferences(context, "owner")
     private val sessions = PrefsSessionStore(context, config)
-    private val legacy = context.applicationContext.getSharedPreferences("community_owner", Context.MODE_PRIVATE)
-
-    override val legacyRecoveryCode: String?
-        get() = legacy.getString("secret", null)?.let(RecoveryCode::normalize)
-
     override fun load(): OwnerRecord? {
         val secret = sp.getString("secret", null) ?: return null
         val account = sessions.userId
@@ -39,15 +32,6 @@ class PrefsOwnerStore(context: Context, config: CommunityConfig) : OwnerStore {
         sp.edit().putString("secret", record.secret).putString("owner", record.ownerId)
             .putString("account", if (record.requiresRestore) null else sessions.userId).commit()
     }
-}
-
-/**
- * Before owners existed, the owner of everything you shared was your account. This is that, so a
- * client built without an owner store (and a project that has not run the owner migration) behaves as it did.
- */
-class AccountOwner(private val auth: CommunityAuth) : OwnerStore {
-    override fun load(): OwnerRecord? = auth.session()?.userId?.let { OwnerRecord("", it.lowercase()) }
-    override fun save(record: OwnerRecord) = Unit
 }
 
 /**

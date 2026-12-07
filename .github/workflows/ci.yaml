@@ -7,25 +7,6 @@ on:
     branches: ["**"]
 
 jobs:
-  gallery-policies:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: gallery_test
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ["127.0.0.1:5432:5432"]
-        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Apply migrations and test gallery policies
-        env:
-          PGHOST: 127.0.0.1
-          PGUSER: postgres
-          PGDATABASE: gallery_test
-        run: bash supabase/tests/run.sh
-
   build:
     runs-on: ubuntu-latest
 
@@ -43,12 +24,22 @@ jobs:
       - name: Grant Gradle wrapper execute permission
         run: chmod +x gradlew
 
+      - name: Start the gallery API used by the GitHub client tests
+        env:
+          BACKEND_REV: f17fc85cc6a27fb81afc41877ce56f0f8ba03b98
+        run: |
+          docker build -t glyphworks-gallery-ci "https://github.com/linuxct/glyphworks-backend.git#$BACKEND_REV"
+          docker run -d --name gallery -p 127.0.0.1:18080:8080 glyphworks-gallery-ci
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:18080/readyz
+
       # Both flavours, always. The two `ui/OptionalFeatures.kt` files must keep
       # identical signatures and nothing but a build of the other flavour checks
       # that — building only `github` would let `play` rot silently until release
       # day. The unit tests differ per flavour by design: `github` runs the AI and
       # updater suites, `play` does not have that code to test.
       - name: Build and test both flavours
+        env:
+          GLYPHWORKS_TEST_GALLERY_URL: http://127.0.0.1:18080
         run: >
           ./gradlew assembleGithubDebug assemblePlayDebug
           testGithubDebugUnitTest testPlayDebugUnitTest --no-daemon
