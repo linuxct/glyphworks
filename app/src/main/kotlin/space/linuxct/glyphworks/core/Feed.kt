@@ -29,6 +29,14 @@ object FeedIds {
     /** Ids in a stored list, in order, without blanks, repeats or anything that is not a feed id. */
     fun parse(stored: String): List<String> =
         stored.split(',').map { it.trim() }.filter { isFeed(it) && rawId(it).isNotEmpty() }.distinct()
+
+    internal fun setIncluded(prefs: Prefs, id: String, include: Boolean) {
+        if (!isFeed(id)) return
+        val ids = parse(prefs.getString(PrefKeys.FEED_ITEMS, PrefKeys.FEED_ITEMS_DEF))
+        if ((id in ids) == include) return
+        if (include) prefs.putBoolean(PrefKeys.screenEnabled(id), true)
+        prefs.putString(PrefKeys.FEED_ITEMS, (if (include) ids + id else ids - id).joinToString(","))
+    }
 }
 
 /**

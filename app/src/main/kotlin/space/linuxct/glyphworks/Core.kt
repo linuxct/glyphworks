@@ -217,9 +217,7 @@ object Core {
     fun isInFeed(feedId: String): Boolean = feedId in feedIds()
 
     fun setInFeed(feedId: String, inFeed: Boolean) {
-        if (!FeedIds.isFeed(feedId)) return
-        val now = feedIds().filter { it != feedId } + if (inFeed) listOf(feedId) else emptyList()
-        prefs.putString(PrefKeys.FEED_ITEMS, now.joinToString(","))
+        FeedIds.setIncluded(prefs, feedId, inFeed)
         refreshFeed()
     }
 
@@ -231,10 +229,13 @@ object Core {
      */
     fun refreshFeed() {
         scheduler.run {
+            val wasShowingFeed = FeedIds.isFeed(screenManager.currentScreen().id)
             feed.update(feedIds().mapNotNull(::feedEntry))
             // a toy that was only being played is forgotten once something else is showing
-            feed.playing?.let { p -> if (feedEntry(p.id) == null || screenManager.currentScreen().id != p.id) feed.playing = null }
-            if (FeedIds.isFeed(screenManager.currentScreen().id)) screenManager.refreshCurrentScreen()
+            feed.playing?.let { p ->
+                if (feed.entries.any { it.id == p.id } || screenManager.currentScreen().id != p.id || feedEntry(p.id) == null) feed.playing = null
+            }
+            if (wasShowingFeed || FeedIds.isFeed(screenManager.currentScreen().id)) screenManager.refreshCurrentScreen()
         }
     }
 

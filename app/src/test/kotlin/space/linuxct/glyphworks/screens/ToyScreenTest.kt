@@ -120,6 +120,20 @@ class FeedTest {
         assertNull(FeedIds.kindOf("clock")); assertFalse(FeedIds.isFeed("custom"))
     }
 
+    @Test fun readdingADisabledLibraryItemPutsItBackInRotationWithoutChangingItsNamesake() {
+        val prefs = TestHarness(13).prefs
+        val toy = FeedIds.toy("a")
+        val design = FeedIds.design("a")
+        FeedIds.setIncluded(prefs, design, true)
+        FeedIds.setIncluded(prefs, toy, true)
+        for (id in listOf(toy, design)) prefs.putBoolean(PrefKeys.screenEnabled(id), false)
+        FeedIds.setIncluded(prefs, toy, false)
+        FeedIds.setIncluded(prefs, toy, true)
+        assertEquals(listOf(design, toy), FeedIds.parse(prefs.getString(PrefKeys.FEED_ITEMS, "")))
+        assertTrue(prefs.getBoolean(PrefKeys.screenEnabled(toy), false))
+        assertFalse(prefs.getBoolean(PrefKeys.screenEnabled(design), true))
+    }
+
     @Test fun theCatalogTellsListenersOnlyWhenSomethingChanged() {
         val c = FeedCatalog(); var calls = 0
         val l: (List<FeedEntry>) -> Unit = { calls++ }
