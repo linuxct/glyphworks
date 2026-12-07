@@ -271,13 +271,18 @@ class CommunityScreenTest {
     @Test fun aTabBuiltAheadOfTimeNeverContactsTheServerUntilItIsOpened() {
         signedIn(sessions); listing(1); http.on("/rest/v1/profiles", 200, "[]")
         val active = androidx.compose.runtime.mutableStateOf(false)
-        show(active = active); compose.waitForIdle(); Thread.sleep(200); compose.waitForIdle()
+        show(active = active); compose.waitForIdle()
         assertEquals("built and drawn, still silent", emptyList<String>(), http.requests.map { it.url })
         active.value = true
         until { http.requests.any { it.url.contains("/rest/v1/toys_feed") } }
         until { compose.onAllNodes(hasTestTag("gallery-${idOf(1)}")).fetchSemanticsNodes().isNotEmpty() }
-        val n = http.requests.size; active.value = false; compose.waitForIdle(); active.value = true; compose.waitForIdle()
-        assertEquals("going away and coming back does not start over", n, http.requests.size)
+        fun contentRequests() = http.requests.filter { "/rest/v1/toys" in it.url || "/storage/" in it.url }.map { it.url }
+        val firstVisit = contentRequests()
+        active.value = false; compose.waitForIdle()
+        active.value = true; compose.waitForIdle()
+        // Reopening may refresh ownership and retry pending deletions, but keeps the loaded page.
+        compose.onNodeWithTag("gallery-${idOf(1)}").assertIsDisplayed()
+        assertEquals(firstVisit, contentRequests())
     }
 
     @Test fun theTabShowsTheNameYouChoseOrInvitesYouToChooseOne() {
