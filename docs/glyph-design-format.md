@@ -6,10 +6,9 @@ your own tool and GlyphWorks will play it.
 It's an interchange format, not an app-private one. The same bytes go to storage, to export and
 through import.
 
-Import is not limited to this format. A file that is not a `glyph.design` gets one more attempt as
-a third-party Glyph design format, recognised by its shape rather than by any name inside it; if
-that works it is converted to the format below and stored like any other import. See
-`ThirdPartyDesign.kt`.
+**Import a design** also accepts [`glyph.toy` builder files](#11-interactive-toys-glyphtoy)
+and third-party animation designs. Third-party designs are recognised by their frame layout and
+converted to the animation format below (see `ThirdPartyDesign.kt`).
 
 This page describes **format version 1**, as shipped in GlyphWorks 2.0.0. The code lives in
 `app/src/main/kotlin/space/linuxct/glyphworks/core/design/` (`Design.kt`, `DesignCodec.kt`,
@@ -27,6 +26,7 @@ This page describes **format version 1**, as shipped in GlyphWorks 2.0.0. The co
 8. [A complete example](#8-a-complete-example)
 9. [Writing your own exporter](#9-writing-your-own-exporter)
 10. [Forward compatibility](#10-forward-compatibility)
+11. [Interactive toys (`glyph.toy`)](#11-interactive-toys-glyphtoy)
 
 ---
 
@@ -400,3 +400,36 @@ What you can rely on as the format changes:
 
 So a version-1 file you write today stays readable. And a version-1 reader meeting a later file
 either reads it or tells you clearly why it can't.
+
+## 11. Interactive toys (`glyph.toy`)
+
+An interactive toy shares the design file conventions (UTF-8, `.json`, `application/json`, a
+`format` discriminator and a separate `formatVersion`). Its payload is **not** a `glyph.design`
+animation. For example, this toy waits for a button press before showing a pixel:
+
+```json
+{
+  "format": "glyph.toy",
+  "formatVersion": 1,
+  "id": "9f2c4a1e6b7d40f8a1c3e5d7b9f0a2c4",
+  "name": "Blink",
+  "toy": {
+    "v": 1,
+    "author": "you",
+    "modified": 1793717220,
+    "framedata": { "dot": { "pixels": [84] } },
+    "code": "def on_press():\n show_frame(\"dot\")"
+  }
+}
+```
+
+All five envelope fields are required. `formatVersion` is the integer **1**; `id` follows the
+same safe token rules as a design ID. `name` is a string of up to 48 UTF-16 code units, with no
+leading or trailing whitespace (the empty string is allowed). The `toy` object is the complete
+[builder payload](TOY_BUILDER.md#the-toy-format): the compact payload, excluding this envelope, must
+fit in 5,120 UTF-8 bytes. `v` versions the toy language independently of the envelope. Keep the
+author, modification timestamp, code, frames and animations inside that object.
+
+Import creates a new local copy on every import; the source ID never selects an item to overwrite.
+Raw version-1 builder payloads are also accepted, without a title. Invalid or unsupported versions
+of a known format are errors, not an invitation to reinterpret the file as a different kind.

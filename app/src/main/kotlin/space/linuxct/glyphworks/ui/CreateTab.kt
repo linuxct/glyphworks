@@ -196,11 +196,14 @@ internal fun CreateTab(
     ) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
-                when (val outcome = state.import(context, store, uri)) {
+                val imported = withContext(Dispatchers.IO) {
+                    importLibraryUri(context, uri, store, Core.toyStore, Core.glyphLink.size)
+                }
+                when (val outcome = imported) {
                     is ImportOutcome.Ok -> {
                         Toast.makeText(
                             context,
-                            importedTemplate.format(outcome.design.name.ifBlank { unnamed }),
+                            importedTemplate.format(outcome.name.ifBlank { unnamed }),
                             Toast.LENGTH_SHORT,
                         ).show()
                         state.gridState.animateScrollToItem(0)
@@ -550,33 +553,15 @@ internal class CreateState {
         if (saved) reload(store)
         return saved
     }
-
     suspend fun delete(store: DesignStore, design: Design) {
         withContext(Dispatchers.IO) { store.delete(design.id) }
         reload(store)
     }
 
-    suspend fun import(context: Context, store: DesignStore, uri: Uri): ImportOutcome {
-        val outcome = withContext(Dispatchers.IO) {
-            when (val result = readDesign(context, uri)) {
-                is DesignCodec.Result.Invalid -> ImportOutcome.Failed(result.reason)
-                is DesignCodec.Result.Ok -> {
-                    val design = importedDesign(result.design, store.allocateId(), nowIsoUtc())
-                    if (saveRespectingAuthor(store, design)) {
-                        ImportOutcome.Ok(design)
-                    } else {
-                        ImportOutcome.Failed(context.getString(R.string.create_import_save_failed))
-                    }
-                }
-            }
-        }
-        if (outcome is ImportOutcome.Ok) reload(store)
-        return outcome
-    }
 }
 
 internal sealed interface ImportOutcome {
-    data class Ok(val design: Design) : ImportOutcome
+    data class Ok(val name: String) : ImportOutcome
     data class Failed(val reason: String) : ImportOutcome
 }
 

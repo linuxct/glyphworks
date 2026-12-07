@@ -79,27 +79,54 @@ object DesignCodec {
      * third-party path, where a file carries exactly one panel's artwork and a mismatch can never
      * render here. Our own format keeps a variant per device, so it is never filtered.
      */
-    fun decode(stream: InputStream, panelSize: Int = 0): Result {
+    fun decode(stream: InputStream, panelSize: Int = 0): Result =
+        readDocument(stream, Result::Invalid) { decodeObject(it, panelSize) }
+
+    /** One bounded read and parse, including when a library import accepts multiple document kinds. */
+    internal fun <T> readDocument(stream: InputStream, invalid: (String) -> T, decode: (JsonObject) -> T): T {
         val text = try {
-            readBounded(stream) ?: return Result.Invalid(REASON_TOO_LARGE)
-        } catch (e: Exception) {
-            return Result.Invalid(REASON_UNREADABLE + " (" + (e.message ?: e.javaClass.simpleName) + ")")
+            readBounded(stream) ?: return invalid(REASON_TOO_LARGE)
+        } catch (_: Exception) {
+            return invalid(REASON_UNREADABLE)
         }
-        return decode(text, panelSize)
+        return parseDocument(text, invalid, decode)
     }
 
-    fun decode(text: String, panelSize: Int = 0): Result {
-        if (text.length > MAX_CHARS) return Result.Invalid(REASON_TOO_LARGE)
+    fun decode(text: String, panelSize: Int = 0): Result =
+        parseDocument(text, Result::Invalid) { decodeObject(it, panelSize) }
+
+    private fun <T> parseDocument(text: String, invalid: (String) -> T, decode: (JsonObject) -> T): T {
+        if (text.length > MAX_CHARS) return invalid(REASON_TOO_LARGE)
+        // Even ignored fields can contain recursive containers. Bound the depth before constructing
+        // the JSON tree or serializing any of its children (e.g. a nested builder payload).
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (c in text) {
+            if (quoted) {
+                if (escaped) escaped = false else when (c) {
+                    '\\' -> escaped = true
+                    '"' -> quoted = false
+                }
+            } else when (c) {
+                '"' -> quoted = true
+                '{', '[' -> if (++depth > 64) return invalid(REASON_NOT_JSON)
+                '}', ']' -> depth--
+            }
+        }
 
         // Check the magic first: every property has a default, so `{}` alone would decode as ours.
         val root: JsonObject = try {
             reader.parseToJsonElement(text) as? JsonObject
-                ?: return Result.Invalid(REASON_NOT_A_DESIGN)
+                ?: return invalid(REASON_NOT_A_DESIGN)
         } catch (e: Exception) {
             // The exception text would leak file contents, so it is dropped.
-            return Result.Invalid(REASON_NOT_JSON)
+            return invalid(REASON_NOT_JSON)
         }
+        return decode(root)
+    }
 
+    internal fun decodeObject(root: JsonObject, panelSize: Int): Result {
         val magic = (root[FIELD_FORMAT] as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (magic != DESIGN_FORMAT) return decodeThirdParty(root, panelSize)
 
@@ -189,16 +216,19 @@ object DesignCodec {
 
     private fun readBounded(stream: InputStream): String? {
         val buffer = ByteArray(8 * 1024)
-        val out = java.io.ByteArrayOutputStream(minOf(MAX_BYTES, 64 * 1024))
+        val out = object : java.io.ByteArrayOutputStream(minOf(MAX_BYTES, 64 * 1024)) {
+            fun utf8() = buf.decodeToString(endIndex = count, throwOnInvalidSequence = true)
+        }
         var total = 0
         while (true) {
-            val read = stream.read(buffer)
+            val read = stream.read(buffer, 0, minOf(buffer.size, MAX_BYTES - total + 1))
             if (read < 0) break
+            if (read == 0) throw java.io.IOException("No bytes available")
             total += read
             if (total > MAX_BYTES) return null
             out.write(buffer, 0, read)
         }
-        return out.toString(Charsets.UTF_8.name())
+        return out.utf8()
     }
 
     // The design list sorts timestamps as plain strings, and `Instant.parse` also takes

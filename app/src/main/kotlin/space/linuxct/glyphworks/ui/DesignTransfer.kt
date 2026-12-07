@@ -5,13 +5,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
-import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignCodec
+import space.linuxct.glyphworks.designs.DesignStore
+import space.linuxct.glyphworks.toyengine.ToyStore
+import space.linuxct.glyphworks.R
 import java.io.File
 
-// `core/design/DesignCodec` is the trust boundary: nothing here validates a design.
+// The document codecs own validation; these adapters only open the requested content URI.
 // Everything that touches a stream blocks. Callers are on `Dispatchers.IO`.
 
 internal const val DESIGN_MIME = "application/json"
@@ -57,14 +59,15 @@ internal fun sanitiseFileBaseName(raw: String): String {
 internal fun importedDesign(incoming: Design, freshId: String, importedAt: String): Design =
     incoming.copy(id = freshId, modifiedAt = importedAt)
 
-// Pass the stream, never a string read here: `DesignCodec.decode` stops one byte past
-// its size cap, so an oversized file is never fully read.
-internal fun readDesign(context: Context, uri: Uri): DesignCodec.Result = try {
-    context.contentResolver.openInputStream(uri)?.use { DesignCodec.decode(it, Core.glyphLink.size) }
-        ?: DesignCodec.Result.Invalid(DesignCodec.REASON_UNREADABLE)
+internal fun importLibraryUri(
+    context: Context, uri: Uri, designs: DesignStore, toys: ToyStore, panelSize: Int,
+): ImportOutcome = try {
+    context.contentResolver.openInputStream(uri)?.use {
+        importLibraryDocument(it, panelSize, designs, toys, context.getString(R.string.create_import_save_failed))
+    } ?: ImportOutcome.Failed(DesignCodec.REASON_UNREADABLE)
 } catch (e: Exception) {
     DebugLog.w(TAG, "import from $uri failed: ${e.message}")
-    DesignCodec.Result.Invalid(DesignCodec.REASON_UNREADABLE)
+    ImportOutcome.Failed(DesignCodec.REASON_UNREADABLE)
 }
 
 internal fun writeDesign(context: Context, uri: Uri, design: Design): Boolean =
