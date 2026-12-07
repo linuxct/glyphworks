@@ -9,9 +9,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import android.annotation.SuppressLint
 import android.provider.Settings
-import android.view.WindowManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -20,15 +18,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.RippleConfiguration
 import com.google.android.material.color.utilities.Hct
@@ -64,32 +59,10 @@ internal val LucentShapes = Shapes(
 
 internal val PillShape = RoundedCornerShape(percent = 50)
 
-/**
- * Cards are translucent; dialogs are not. Nothing's own dialogs sit opaque over a dimmed page,
- * because a frosted sheet with text behind it cannot be read.
- */
+/** Keep overlaid text legible while allowing broad shapes from the blurred page through. */
 @Composable
-internal fun dialogSurface(): Color = MaterialTheme.colorScheme.surface.copy(alpha = 1f)
-
-/**
- * Frosts the page behind a dialog. This is a window-level blur, so it reaches the Activity
- * underneath — and it quietly does nothing for a Popup, which is what the design-card menu is.
- */
-@Composable
-internal fun DialogBackdropBlur(radius: Dp = NAV_BLUR) {
-    val lucent = MaterialTheme.lucent
-    val view = LocalView.current
-    val px = with(LocalDensity.current) { radius.roundToPx() }
-    DisposableEffect(view, lucent, px) {
-        val window = (view.parent as? DialogWindowProvider)?.window
-        val manager = window?.context?.getSystemService(WindowManager::class.java)
-        if (lucent && window != null && manager?.isCrossWindowBlurEnabled == true) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.also { it.blurBehindRadius = px }
-        }
-        onDispose { }
-    }
-}
+internal fun dialogSurface(): Color =
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LUCENT_OVERLAY_ALPHA)
 
 /**
  * A press lands on exactly the colour a selected row wears, so the two read as one state.

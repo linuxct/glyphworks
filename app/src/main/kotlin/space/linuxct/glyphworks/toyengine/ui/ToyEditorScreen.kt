@@ -64,6 +64,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.toyengine.*
+import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.modalBackdrop
 
 private val WARN_BG = Color(0xFFFFB300)
 private val WARN_INK = Color(0xFF3A2A00)
@@ -109,12 +112,17 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, on
             }
         }
     }
-    if (holder.selection != Selection.None) ToySheet(onDismiss = { holder.selection = Selection.None }) {
+    if (holder.selection != Selection.None) ToySheet(
+        onDismiss = { holder.selection = Selection.None },
+        modifier = Modifier.modalBackdrop(holder.alert != null),
+    ) {
         ToyDrawer(holder, Modifier.fillMaxSize())
     }
     if (holder.codeEditing) CodeEditorSheet(holder) { holder.codeEditing = false }
     holder.alert?.let { a ->
+        DialogBackdropBlur()
         AlertDialog(
+            containerColor = dialogSurface(),
             onDismissRequest = holder::dismissAlert,
             title = { Text(stringResource(if (a.limit) R.string.toy_limit_title else R.string.toy_cannot_do_title)) },
             text = { Text(a.message, modifier = Modifier.testTag("alert-message")) },

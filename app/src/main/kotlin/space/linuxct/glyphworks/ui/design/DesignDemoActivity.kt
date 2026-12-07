@@ -230,6 +230,7 @@ private fun DemoNewDesignSheet(sandbox: DemoSandbox) {
         modifier = Modifier.width(dialogCardWidth()),
         shape = glyphCorner(28.dp, 36.dp),
         color = dialogSurface(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
             Text(
@@ -422,6 +423,7 @@ private fun DemoCaption(
             modifier = Modifier.widthIn(max = CAPTION_MAX_WIDTH),
             shape = glyphCorner(24.dp, 32.dp),
             color = dialogSurface(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 8.dp,
         ) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {

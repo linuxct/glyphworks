@@ -141,6 +141,7 @@ import space.linuxct.glyphworks.ui.ShowOnMatrix
 import space.linuxct.glyphworks.ui.theme.GlyphSlider
 import space.linuxct.glyphworks.ui.theme.dialogSurface
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -162,7 +163,9 @@ class DesignEditorActivity : ComponentActivity() {
         }
         setContent {
             GlyphWorksTheme {
-                DesignEditor(designId = designId, scratchDir = scratch, onClose = ::finish)
+                PageBackdrop(Modifier.fillMaxSize()) {
+                    DesignEditor(designId = designId, scratchDir = scratch, onClose = ::finish)
+                }
             }
         }
     }
@@ -487,6 +490,7 @@ internal fun DesignSettingsCard(state: EditorState, onChanged: () -> Unit, onClo
         modifier = Modifier.width(dialogCardWidth()),
         shape = RoundedCornerShape(28.dp),
         color = dialogSurface(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             Modifier

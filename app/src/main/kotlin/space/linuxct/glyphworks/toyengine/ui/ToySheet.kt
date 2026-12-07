@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.dialogSurface
 
 /**
  * An editing window: a bottom sheet that rises to about 80% of the screen. Swipe it down (or tap
@@ -18,9 +21,22 @@ import androidx.compose.ui.platform.testTag
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ToySheet(onDismiss: () -> Unit, tag: String = "toy-sheet", fraction: Float = 0.8f, content: @Composable ColumnScope.() -> Unit) {
+internal fun ToySheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    tag: String = "toy-sheet",
+    fraction: Float = 0.8f,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    DialogBackdropBlur()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        modifier = modifier,
+        sheetState = state,
+        containerColor = dialogSurface(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         Column(Modifier.fillMaxHeight(fraction).imePadding().testTag(tag), content = content)
     }
 }

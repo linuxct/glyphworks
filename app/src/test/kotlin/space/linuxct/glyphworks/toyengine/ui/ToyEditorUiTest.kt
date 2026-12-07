@@ -100,6 +100,56 @@ class ToyEditorUiTest {
     }
     private fun tapAdd(hook: String, chip: String) { tap("add-$hook"); tap("chip-$chip") }
 
+    @Test fun classicActionSheetKeepsPageBlurredAfterLimitAlert() = checkNestedActionSheet(false)
+
+    @Test fun lucentActionSheetKeepsPageBlurredAfterLimitAlert() = checkNestedActionSheet(true)
+
+    private fun checkNestedActionSheet(lucent: Boolean) {
+        val full = Toy(author = "a".repeat(ToyBudget.MAX_BYTES - ToyJson.utf8Size(Toy())))
+        val holder = EditorHolder(ToyEditorState(full))
+        host {
+            CompositionLocalProvider(LocalLucent provides lucent) {
+                MaterialTheme(colorScheme = if (lucent) darkColorScheme() else lightColorScheme()) {
+                    PageBackdrop(Modifier.fillMaxSize()) {
+                        Column {
+                            // Sample an edge in the Activity window itself, not the sheet or its scrim.
+                            Canvas(Modifier.fillMaxWidth().height(64.dp).testTag("page-edge")) {
+                                drawRect(Color.Black)
+                                drawRect(Color.White, topLeft = Offset((size.width.toInt() / 2).toFloat(), 0f))
+                            }
+                            ToyEditorScreen(holder, "Full toy", onClose = {}, onExport = {})
+                        }
+                    }
+                }
+            }
+        }
+        fun edgeIsSharp(): Boolean {
+            val bitmap = compose.onNodeWithTag("page-edge").captureToImage().asAndroidBitmap()
+            val mid = bitmap.width / 2
+            fun value(x: Int) = android.graphics.Color.red(bitmap.getPixel(x, bitmap.height / 2))
+            val contrast = value(mid + mid / 2) - value(mid - mid / 2)
+            assertTrue("The black and white halves must remain distinguishable", contrast > 80)
+            // A dim-only scrim reduces both contrasts equally; a blur smooths just the edge.
+            return (value(mid + 2) - value(mid - 2)) > contrast / 2
+        }
+        assertTrue(edgeIsSharp())
+        tap("add-START")
+        assertFalse(edgeIsSharp())
+        tap("chip-STOP")
+        compose.onNodeWithTag("alert-message").assertIsDisplayed()
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithTag("alert-message").assertDoesNotExist()
+        assertFalse(edgeIsSharp())
+        tap("chip-MOVE_POLY")
+        compose.onNodeWithText("Create a polygon first.").assertIsDisplayed()
+        compose.onNodeWithTag("toy-sheet").performTouchInput { swipeDown(startY = top + 40f, endY = bottom, durationMillis = 250) }
+        compose.waitUntil(5000) { holder.selection == Selection.None }
+        compose.onNodeWithTag("toy-sheet").assertDoesNotExist()
+        assertTrue(edgeIsSharp())
+        tap("view-code")
+        compose.onNodeWithTag("edit-code").assertIsDisplayed()
+    }
+
     @Test fun showsTheThreeHooksAndAnAddSlotForEach() {
         show()
         for (h in listOf("START", "PRESS", "TICK")) compose.onNodeWithTag("hook-$h").assertIsDisplayed()
@@ -273,62 +323,103 @@ class ToyEditorUiTest {
         t.close()
     }
 
-    @Test fun builderListCreatesOpensAndAutosavesAToy() {
+    @Test fun mixedLibraryCardsRenderAndToggleIndependentGlyphToys() {
+        // The raw ids deliberately collide, just as a toy and a design imported from different
+        // sources can. Neither the lazy key nor the inclusion control may identify the other one.
+        val id = "0123456789abcdef0123456789abcdef"
+        val cross = buildString {
+            for (y in 0 until GRID) for (x in 0 until GRID) append(if (x == 6 || y == 6) '2' else '0')
+        }
+        val design = Design(
+            id = id, name = "Pulse", author = "Artist", modifiedAt = "2026-07-30T12:00:00Z",
+            variants = mapOf("bellsprout" to DesignVariant(listOf(DesignFrame(cells = cross)))),
+        )
+        val bulb = (0 until CELLS).filter { cell ->
+            val x = cell % GRID - 6
+            val y = cell / GRID - 5
+            x*x + y*y <= 12 || (x in -1..1 && y in 4..5)
+        }
+        val toy = Toy(author = "Maker", framedata = mapOf("light" to ToyFrame(bulb)),
+            code = "def on_start():\n show_frame(\"light\")")
+        val entries = libraryItems(listOf(design), listOf(ToyStore.Entry(id, "Lamp", toy)))
+        val included = mutableStateListOf<String>()
+        val uploadEnabled = mutableStateOf(false)
+        val uploads = mutableListOf<Pair<String, Boolean>>()
+        val upload: (String, Boolean) -> Unit = { sourceId, isToy -> uploads.add(sourceId to isToy) }
+        host {
+            MaterialTheme {
+                val clock = remember { PreviewClock() }
+                LazyVerticalGrid(columns = GridCells.Fixed(3), contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("library-grid")) {
+                    items(entries, key = { it.feedId }) { item ->
+                        LibraryCard(
+                            item, item.name, clock, PokemonCodename.BELLSPROUT, item.feedId in included,
+                            onFeed = { feedId, add -> if (add) included.add(feedId) else included.remove(feedId) },
+                            onOpen = {}, onShow = {}, onPlay = null, onRename = {}, onDuplicate = null,
+                            onDelete = {}, onExport = {}, onShare = null,
+                            onUpload = upload.takeIf { uploadEnabled.value },
+                            placement = Modifier.testTag(item.feedId), discSideInset = 18.dp,
+                        )
+                    }
+                }
+            }
+        }
+        fun options(name: String) = compose.onNodeWithContentDescription("More options for $name").performClick()
+        compose.onNodeWithContentDescription("Toy · Lamp", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Animation · Pulse", substring = true).assertIsDisplayed()
+        // Both actual renderers should paint lit cells inside their dark discs. The toy's
+        // thumbnail comes from the interpreter off the test clock; wait on pixels, not a sleep.
+        for (entry in entries) {
+            val card = compose.onNodeWithTag(entry.feedId)
+            compose.waitUntil(5_000) {
+                val image = card.captureToImage().asAndroidBitmap()
+                val radius = image.width / 8
+                val centerX = image.width / 2
+                val centerY = image.width / 2
+                var dark = 0
+                var bright = 0
+                for (y in centerY - radius until centerY + radius step 2)
+                    for (x in centerX - radius until centerX + radius step 2) {
+                        val red = android.graphics.Color.red(image.getPixel(x, y))
+                        if (red < 30) dark++ else if (red > 200) bright++
+                    }
+                dark > 5 && bright > 5
+            }
+        }
+        val output = File("build/reports/library/mixed-cards.png")
+        output.parentFile!!.mkdirs()
+        val image = compose.onNodeWithTag("library-grid").captureToImage().asAndroidBitmap()
+        output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        options("Lamp")
+        compose.onNodeWithText("Upload to community").assertDoesNotExist()
+        compose.onNodeWithText("Add to Glyph Toys").performClick()
+        options("Pulse")
+        compose.onNodeWithText("Add to Glyph Toys").performClick()
+        assertEquals(listOf("toy:$id", "design:$id"), included.toList())
+        options("Lamp")
+        compose.onNodeWithText("Remove from Glyph Toys").performClick()
+        assertEquals(listOf("design:$id"), included.toList())
+
+        compose.runOnIdle { uploadEnabled.value = true }
+        for (name in listOf("Lamp", "Pulse")) {
+            options(name)
+            compose.onNodeWithText("Upload to community").performClick()
+        }
+        assertEquals(listOf(id to true, id to false), uploads)
+    }
+
+    @Test fun directEditorAutosavesTheOpenedToy() {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "toys-" + System.nanoTime())
         val store = ToyStore(dir)
-        host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}) } }
-        compose.onNodeWithText("No toys yet. Make one, or install one from the community.").assertIsDisplayed()
-        compose.onNodeWithTag("new-toy").performClick()
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-title")).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(1, store.list().size)
+        val id = ToyStore.newId()
+        store.save(id, "My toy", Toy())
+        val entry = requireNotNull(store.load(id))
+        host { androidx.compose.material3.MaterialTheme { ToyEditorHost(store, entry, onSaved = {}, onClose = {}) } }
+        compose.onNodeWithTag("toy-title").assertTextContains("My toy")
         tapAdd("START", "STOP")
         // autosave is debounced by 500 ms
-        compose.waitUntil(5000) { store.list().firstOrNull()?.toy?.code == "def on_start():\n stop()" }
-        dir.deleteRecursively()
-    }
-
-    @Test fun everyToyAndDesignHasItsOwnSwitchForTheFeed() {
-        val dir = java.io.File(System.getProperty("java.io.tmpdir"), "toys-feed-" + System.nanoTime())
-        val store = ToyStore(dir); val id = ToyStore.newId(); store.save(id, "Mine", Toy(code = "def on_start():\n stop()"))
-        val feed = FakeFeed().also { it.designList = listOf(FeedItem("design:abc", "Sunrise")) }
-        host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}, feed = feed) } }
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-$id")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Your designs").assertIsDisplayed()
-        compose.onNodeWithText("Sunrise").assertIsDisplayed()
-        compose.onNodeWithTag("feed-$id").assertTextContains("Add to feed", substring = true)
-        compose.onNodeWithTag("feed-$id").performClick()
-        assertTrue(feed.isInFeed("toy:$id")); compose.waitForIdle()
-        compose.onNodeWithTag("feed-$id").assertTextContains("In feed", substring = true)
-        compose.onNodeWithTag("feed-$id").performClick()
-        assertFalse(feed.isInFeed("toy:$id"))
-        compose.onNodeWithTag("feed-design:abc").performClick(); assertTrue(feed.isInFeed("design:abc"))
-        compose.onNodeWithTag("play-design:abc").performClick(); assertEquals(listOf("design:abc"), feed.played)
-        compose.onNodeWithTag("play-$id").performClick(); assertEquals(listOf("design:abc", "toy:$id"), feed.played)
-        dir.deleteRecursively()
-    }
-
-    @Test fun deletingAToyTakesItOutOfTheFeed() {
-        val dir = java.io.File(System.getProperty("java.io.tmpdir"), "toys-del-" + System.nanoTime())
-        val store = ToyStore(dir); val id = ToyStore.newId(); store.save(id, "Gone", Toy())
-        val feed = FakeFeed().also { it.inFeed.add("toy:$id") }
-        host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}, feed = feed) } }
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-$id")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Delete").performClick()
-        compose.onAllNodesWithText("Delete").onLast().performClick()
-        // Disk deletion finishes before the main thread refreshes the feed and the list.
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-$id")).fetchSemanticsNodes().isEmpty() }
-        assertNull(store.load(id))
-        assertFalse(feed.isInFeed("toy:$id")); assertTrue(feed.changes > 0)
-        dir.deleteRecursively()
-    }
-
-    @Test fun theStarterToysAppearOnTheFirstVisitOnly() {
-        val dir = java.io.File(System.getProperty("java.io.tmpdir"), "toys-seed-" + System.nanoTime())
-        val store = ToyStore(dir)
-        host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}, seedSamples = true) } }
-        compose.waitUntil(8000) { compose.onAllNodes(hasText("Hopper")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Hopper").assertExists(); compose.onNodeWithText("Snake").assertExists()
-        assertEquals(ToySamples.all().size, store.list().size)
+        compose.waitUntil(5000) { store.load(id)?.toy?.code == "def on_start():\n stop()" }
         dir.deleteRecursively()
     }
 
@@ -483,21 +574,6 @@ class ToyEditorUiTest {
         tap("frames-toggle"); tap("new-frame")
         assertEquals(listOf("frame1"), opened); assertTrue(h.state.toy.framedata.containsKey("frame1"))
     }
-
-    // ---- the community is not in here ------------------------------------------------------------------
-
-    @Test fun theBuilderHasNoCommunityOrShareControlsAnyMore() {
-        val dir = java.io.File(System.getProperty("java.io.tmpdir"), "toys-nocomm-" + System.nanoTime())
-        val store = ToyStore(dir); val id = ToyStore.newId(); store.save(id, "Mine", Toy(code = "def on_start():\n stop()"))
-        val feed = FakeFeed().also { it.designList = listOf(FeedItem("design:abc", "Sunrise")) }
-        host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}, feed = feed) } }
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-$id")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodes(hasTestTag("tab-community")).assertCountEquals(0); compose.onAllNodes(hasTestTag("tab-mine")).assertCountEquals(0)
-        compose.onAllNodes(hasTestTag("share-$id")).assertCountEquals(0); compose.onAllNodes(hasTestTag("share-design:abc")).assertCountEquals(0)
-        compose.onNodeWithTag("play-$id").assertIsDisplayed(); compose.onNodeWithTag("feed-$id").assertIsDisplayed()
-        dir.deleteRecursively()
-    }
 }
-
 
 

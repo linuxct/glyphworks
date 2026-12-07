@@ -15,17 +15,19 @@ import androidx.compose.ui.unit.dp
 
 private val LocalModalCount = staticCompositionLocalOf<MutableIntState?> { null }
 
+internal fun Modifier.modalBackdrop(covered: Boolean): Modifier = if (covered) blur(16.dp) else this
+
 /** Covers the header, scrollable page and floating navigation. Dialogs draw in separate windows. */
 @Composable
 internal fun PageBackdrop(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     val count = remember { mutableIntStateOf(0) }
     CompositionLocalProvider(LocalModalCount provides count) {
-        Box(if (count.intValue > 0) modifier.blur(16.dp) else modifier, content = content)
+        Box(modifier.modalBackdrop(count.intValue > 0), content = content)
     }
 }
 
 @Composable
-internal fun BlurPageWhileVisible() {
+internal fun DialogBackdropBlur() {
     val count = LocalModalCount.current ?: return
     DisposableEffect(count) {
         count.intValue++

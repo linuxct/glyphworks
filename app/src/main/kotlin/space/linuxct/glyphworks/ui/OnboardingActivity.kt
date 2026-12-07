@@ -95,6 +95,7 @@ import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.notifications.NotificationAccess
 import space.linuxct.glyphworks.ui.theme.GlyphRadioButton
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -108,10 +109,12 @@ class OnboardingActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GlyphWorksTheme {
-                OnboardingFlow(
-                    onFinished = { completeOnboarding() },
-                    onStartDrawing = { completeOnboarding(MainActivity.createTabIntent(this)) },
-                )
+                PageBackdrop(Modifier.fillMaxSize()) {
+                    OnboardingFlow(
+                        onFinished = { completeOnboarding() },
+                        onStartDrawing = { completeOnboarding(MainActivity.createTabIntent(this@OnboardingActivity)) },
+                    )
+                }
             }
         }
     }
