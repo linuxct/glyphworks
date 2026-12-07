@@ -76,6 +76,9 @@ class ToyCodeTest {
     }
 
     @Test fun nestingIsBounded() {
+        val chain = "def on_start():\n x=" + List(ToyCode.MAX_DEPTH) { "1" }.joinToString("+")
+        roundTrips(chain)
+        assertThrows(ToyParseException::class.java) { ToyCode.parse("$chain+1") }
         val deepExpr = "def on_start():\n x=" + "(".repeat(5000) + "1" + ")".repeat(5000)
         try { ToyCode.parse(deepExpr); fail() } catch (_: ToyParseException) {}
         val deepNot = "def on_start():\n x=" + "not ".repeat(5000) + "1"

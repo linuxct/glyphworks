@@ -11,6 +11,7 @@ import kotlin.math.roundToLong
 import kotlin.random.Random
 
 private class StopSignal : RuntimeException(null, null, false, false)
+private class RuntimeLimit(val reason: String) : RuntimeException(reason, null, false, false)
 class ToyRuntimeError(msg: String) : RuntimeException(msg)
 
 /**
@@ -37,7 +38,13 @@ class ToyRuntime(
         const val MAX_POLYS = 200
         const val MAX_ERRORS = 50
         const val MAX_WAIT_SEC = 3600.0
+        internal const val MAX_TASKS = 128
+        internal const val MAX_TEXT_CHARS = 5120
+        private const val MAX_WORK = 8192
+        private const val MAX_EVENTS_PER_ADVANCE = 64
     }
+
+    init { require(tickMs > 0) { "tick interval must be positive" } }
 
     val scene = ToyScene()
     val vars = LinkedHashMap<String, Any?>()
@@ -72,34 +79,44 @@ class ToyRuntime(
     private var tickTask: Task? = null
 
     // animation
-    private var animGen = 0
+    private var animEvent: Ev? = null
     private var animDone = true
+
+    // Shared across every nested expression and loop in one uninterrupted hook/resumption.
+    private var workLeft = 0
 
     val nextEventTime: Long? get() = queue.peek()?.time
 
     fun start() {
         check(!started) { "already started" }
+        if (stopped) return
         started = true
         now = clock.nowMs()
-        spawn(program.onStart, immediate = true)
-        if (program.onTick.isNotEmpty() && !stopped) schedule(now + tickMs, ::tick)
+        dispatch {
+            if (program.onStart.isNotEmpty()) spawn(program.onStart, immediate = true)
+            if (program.onTick.isNotEmpty() && !stopped) schedule(tickMs, ::tick)
+        }
     }
 
     fun press() {
         if (!started || stopped) return
         advance()
-        if (!stopped) spawn(program.onPress, immediate = true)
+        if (!stopped && program.onPress.isNotEmpty()) dispatch { spawn(program.onPress, immediate = true) }
     }
 
-    /** Runs everything that is due by the clock. */
+    /** Drains a bounded batch. After a clock jump, remaining overdue timers resume at current time. */
     fun advance() {
         val target = clock.nowMs()
-        while (!stopped) {
+        var remaining = MAX_WORK
+        var events = 0
+        while (!stopped && events < MAX_EVENTS_PER_ADVANCE && remaining > 0) {
             val e = queue.peek() ?: break
             if (e.time > target) break
             queue.poll()
             now = maxOf(now, e.time)
-            e.run()
+            dispatch(e.run)
+            remaining -= MAX_WORK - workLeft
+            events++
         }
         now = maxOf(now, target)
     }
@@ -110,7 +127,10 @@ class ToyRuntime(
         tasks.forEach { it.cancelled = true }
         tasks.clear()
         queue.clear()
-        animGen++
+        tickTask = null
+        animEvent = null
+        animDone = true
+        keyCapture = false
     }
 
     fun close() = stop()
@@ -119,16 +139,42 @@ class ToyRuntime(
 
     // ---- scheduling -------------------------------------------------------------------------
 
-    private fun schedule(time: Long, run: () -> Unit) { queue.add(Ev(time, seq++, run)) }
+    private inline fun dispatch(run: () -> Unit) {
+        workLeft = MAX_WORK
+        try { run() } catch (e: RuntimeLimit) { stopForLimit(e) }
+    }
+
+    private fun stopForLimit(e: RuntimeLimit) {
+        recordError(e.reason)
+        stop()
+    }
+
+    private fun charge(units: Int = 1) {
+        workLeft -= units
+        if (workLeft < 0) throw RuntimeLimit("toy exceeded its work limit")
+    }
+
+    // All callers supply non-negative delays. Never enqueue a wrapped (already due) timestamp.
+    private fun schedule(delay: Long, run: () -> Unit): Ev {
+        if (now > Long.MAX_VALUE - delay) throw RuntimeLimit("timer deadline out of range")
+        return Ev(now + delay, seq++, run).also { queue.add(it) }
+    }
+
+    private fun intervalMs(seconds: Double): Long {
+        if (seconds.isNaN()) throw ToyRuntimeError("interval needs a number")
+        return Math.round(seconds.coerceIn(0.0, MAX_WAIT_SEC) * 1000.0).coerceAtLeast(MIN_INTERVAL_MS)
+    }
 
     private fun tick() {
         if (stopped) return
-        schedule(now + tickMs, ::tick)
+        schedule(tickMs, ::tick)
         if (tickTask?.done == false) return // previous on_tick is still held; do not pile up
         tickTask = spawn(program.onTick, immediate = true)
     }
 
-    private fun spawn(body: List<Stmt>, immediate: Boolean, run: (suspend (Task) -> Unit)? = null): Task {
+    // Each live task owns at most one queued continuation. Tick and animation own one event each.
+    private fun spawn(body: List<Stmt>, immediate: Boolean, run: (suspend (Task) -> Unit)? = null): Task? {
+        if (tasks.size >= MAX_TASKS) { recordError("too many pending tasks"); return null }
         val t = Task()
         tasks.add(t)
         val co = (suspend {
@@ -140,6 +186,7 @@ class ToyRuntime(
                 result.exceptionOrNull()?.let { ex ->
                     when (ex) {
                         is StopSignal -> stop()
+                        is RuntimeLimit -> stopForLimit(ex)
                         is ToyRuntimeError -> recordError(ex.message ?: "error")
                         is StackOverflowError -> recordError("too deeply nested")
                         else -> recordError("internal error: ${ex::class.simpleName}: ${ex.message}")
@@ -147,14 +194,14 @@ class ToyRuntime(
                 }
             }
         })
-        if (immediate) co.resume(Unit) else schedule(now) { if (!t.cancelled) co.resume(Unit) }
+        if (immediate) co.resume(Unit) else schedule(0) { if (!t.cancelled) co.resume(Unit) }
         return t
     }
 
     private fun recordError(m: String) { if (errors.size < MAX_ERRORS) errors.add(m) }
 
     private suspend fun sleep(t: Task, ms: Long) = suspendCoroutine<Unit> { c ->
-        schedule(now + ms) { if (!t.cancelled) c.resume(Unit) }
+        schedule(ms) { if (!t.cancelled) c.resume(Unit) }
     }
 
     // ---- statements -------------------------------------------------------------------------
@@ -162,6 +209,7 @@ class ToyRuntime(
     private suspend fun execBlock(b: List<Stmt>, t: Task) { for (s in b) exec(s, t) }
 
     private suspend fun exec(s: Stmt, t: Task) {
+        charge()
         when (s) {
             is Assign -> {
                 val v = eval(s.value)
@@ -180,31 +228,36 @@ class ToyRuntime(
                     // the one step that gives up the thread: everything after it happens later
                     if (c.args.size != 1 || c.kwargs.isNotEmpty()) throw ToyRuntimeError("wait takes one number of seconds")
                     val sec = dbl(eval(c.args[0]))
-                    if (sec.isNaN()) throw ToyRuntimeError("wait needs a number")
-                    sleep(t, Math.round(sec.coerceIn(0.0, MAX_WAIT_SEC) * 1000.0).coerceAtLeast(MIN_INTERVAL_MS))
+                    sleep(t, intervalMs(sec))
                 } else eval(c)
             }
             is If -> {
                 for ((c, b) in s.branches) if (truthy(eval(c))) { execBlock(b, t); return }
                 s.orelse?.let { execBlock(it, t) }
             }
-            is ForEach -> for (p in scene.polys(s.tag)) {
-                if (p.destroyed) continue
-                vars[s.v] = p
-                execBlock(s.body, t)
+            is ForEach -> {
+                // Snapshot creation scans the whole scene; a tag filter can compare text for each poly.
+                val tagLength = s.tag?.length ?: 0
+                charge(1 + scene.polyCount / 16 + scene.polyCount * (tagLength / 16))
+                for (p in scene.polys(s.tag)) {
+                    charge() // including a pass-only body and destroyed snapshot entries
+                    if (p.destroyed) continue
+                    vars[s.v] = p
+                    execBlock(s.body, t)
+                }
             }
             is While -> if (s.mode == LoopMode.HOLD) loop(s, t) else {
                 if (asyncLoops >= MAX_ASYNC_LOOPS) throw ToyRuntimeError("too many background loops")
-                asyncLoops++
-                spawn(emptyList(), immediate = false) { self ->
+                val task = spawn(emptyList(), immediate = false) { self ->
                     try { loop(s, self) } finally { asyncLoops-- }
                 }
+                if (task != null) asyncLoops++
             }
         }
     }
 
     private suspend fun loop(s: While, t: Task) {
-        val ms = maxOf(MIN_INTERVAL_MS, Math.round(s.every * 1000.0))
+        val ms = intervalMs(s.every)
         var steps = 0
         while (truthy(eval(s.cond))) {
             // Only a Hold loop is capped: it blocks the branch, so a forgotten exit would freeze
@@ -243,10 +296,15 @@ class ToyRuntime(
     private fun poly(v: Any?): ToyPoly = v as? ToyPoly ?: throw ToyRuntimeError("expected a poly")
     private fun str(v: Any?): String = v as? String ?: throw ToyRuntimeError("expected text")
 
-    private fun eval(e: Expr): Any? = when (e) {
+    private fun eval(e: Expr): Any? {
+        charge()
+        return evalNode(e)
+    }
+
+    private fun evalNode(e: Expr): Any? = when (e) {
         is IntLit -> e.v
         is FloatLit -> e.v
-        is StrLit -> e.v
+        is StrLit -> e.v.also { if (it.length > MAX_TEXT_CHARS) throw RuntimeLimit("text too long") }
         is BoolLit -> e.v
         is Name -> if (e.id in vars) vars[e.id] else throw ToyRuntimeError("'${e.id}' is not defined")
         is Point -> throw ToyRuntimeError("a point only belongs inside poly(...)")
@@ -254,7 +312,7 @@ class ToyRuntime(
             val p = poly(eval(e.obj))
             when (e.name) {
                 "x" -> p.x.toLong(); "y" -> p.y.toLong()
-                "collided" -> p.collided
+                "collided" -> { charge(scene.pendingRasterSteps / 16); p.collided }
                 "tag" -> p.tag ?: ""
                 else -> throw ToyRuntimeError("poly has no '${e.name}'")
             }
@@ -275,6 +333,7 @@ class ToyRuntime(
         if (e.op == "and") { val l = eval(e.l); return if (!truthy(l)) l else eval(e.r) }
         if (e.op == "or") { val l = eval(e.l); return if (truthy(l)) l else eval(e.r) }
         val l = eval(e.l); val r = eval(e.r)
+        if (l is String && r is String && l !== r && e.op != "+") charge(minOf(l.length, r.length) / 16)
         when (e.op) {
             "==" -> return equal(l, r)
             "!=" -> return !equal(l, r)
@@ -285,7 +344,13 @@ class ToyRuntime(
                 return when (e.op) { "<" -> c < 0; "<=" -> c <= 0; ">" -> c > 0; else -> c >= 0 }
             }
         }
-        if (e.op == "+" && l is String && r is String) return l + r
+        if (e.op == "+" && l is String && r is String) {
+            if (l.length > MAX_TEXT_CHARS - r.length) throw RuntimeLimit("text too long")
+            if (l.isEmpty()) return r
+            if (r.isEmpty()) return l
+            charge(1 + (l.length + r.length) / 16)
+            return l + r
+        }
         if (!isNum(l) || !isNum(r)) throw ToyRuntimeError("'${e.op}' needs numbers")
         val ints = l is Long && r is Long
         return when (e.op) {
@@ -312,7 +377,7 @@ class ToyRuntime(
             "move" -> { need(2); p.move(coord(a[0]), coord(a[1])); null }
             "set_pos" -> { need(2); p.setPos(coord(a[0]), coord(a[1])); null }
             "destroy" -> { need(0); p.destroy(); null }
-            "collided_with" -> { need(1); p.collidedWith(poly(a[0])) }
+            "collided_with" -> { need(1); charge(scene.pendingRasterSteps / 16); p.collidedWith(poly(a[0])) }
             else -> throw ToyRuntimeError("poly has no method '${e.name}'")
         }
     }
@@ -348,7 +413,11 @@ class ToyRuntime(
             "now_hour" -> { need(0); sensors.hour().toLong() }
             "now_minute" -> { need(0); sensors.minute().toLong() }
             "now_second" -> { need(0); sensors.second().toLong() }
-            "elapsed" -> { need(0); (now - bornAt) / 1000.0 }
+            "elapsed" -> {
+                need(0)
+                val ms = now - bornAt
+                (if (ms < 0 && now >= bornAt) now.toDouble() - bornAt.toDouble() else ms.toDouble()) / 1000.0
+            }
             "stop" -> { need(0); throw StopSignal() }
             "wait" -> throw ToyRuntimeError("wait is a step of its own, not part of a sum")
             "game_mode" -> { need(1); keyCapture = truthy(a[0]); null }
@@ -360,6 +429,7 @@ class ToyRuntime(
 
     private fun makePoly(e: Call): ToyPoly {
         if (e.args.isEmpty()) throw ToyRuntimeError("poly needs at least one point")
+        if (scene.polyCount >= MAX_POLYS) throw ToyRuntimeError("too many polys")
         val pts = e.args.map {
             val p = it as? Point ?: throw ToyRuntimeError("poly points look like (x,y)")
             Pt(coord(eval(p.x)), coord(eval(p.y)))
@@ -370,38 +440,44 @@ class ToyRuntime(
             if (k == "tag") tag = str(value) else br = coord(value)
         }
         if (br !in 0..100) throw ToyRuntimeError("brightness must be 0..100")
-        if (scene.polys().size >= MAX_POLYS) throw ToyRuntimeError("too many polys")
-        return scene.poly(*pts.toTypedArray(), tag = tag, brightness = br)
+        return scene.addPoly(pts, tag, br)
     }
 
     // ---- frames and animations ----------------------------------------------------------------
 
+    private fun cancelAnimation() {
+        animEvent?.let { queue.remove(it) }
+        animEvent = null
+        animDone = true
+    }
+
     private fun showFrame(name: String) {
         val f = toy.framedata[name] ?: throw ToyRuntimeError("no frame named '$name'")
-        animGen++; animDone = true
+        cancelAnimation()
         scene.setBase(f)
     }
 
     private fun playAnim(name: String, dif: Any?, loop: Any?) {
         val a = toy.animation[name] ?: throw ToyRuntimeError("no animation named '$name'")
-        if (a.frames.isEmpty()) { animGen++; animDone = true; return }
+        if (a.frames.isEmpty()) { cancelAnimation(); return }
+        charge(1 + a.frames.size / 16)
         for (f in a.frames) if (f !in toy.framedata) throw ToyRuntimeError("animation '$name' uses missing frame '$f'")
-        val ms = maxOf(MIN_INTERVAL_MS, Math.round((if (dif == null) a.dif else dbl(dif)) * 1000.0))
+        val ms = intervalMs(if (dif == null) a.dif else dbl(dif))
         val looping = if (loop == null) a.loop else truthy(loop)
-        val gen = ++animGen
+        cancelAnimation()
         animDone = false
         var idx = 0
         scene.setBase(toy.framedata[a.frames[0]])
         fun step() {
-            if (gen != animGen || stopped) return
+            animEvent = null
             idx++
             if (idx >= a.frames.size) {
                 if (!looping) { animDone = true; return }
                 idx = 0
             }
             scene.setBase(toy.framedata[a.frames[idx]])
-            schedule(now + ms, ::step)
+            animEvent = schedule(ms, ::step)
         }
-        if (a.frames.size == 1 && !looping) animDone = true else schedule(now + ms, ::step)
+        if (a.frames.size == 1 && !looping) animDone = true else animEvent = schedule(ms, ::step)
     }
 }

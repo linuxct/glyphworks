@@ -4,6 +4,8 @@ private enum class K { NUM, STR, NAME, OP, NEWLINE, INDENT, DEDENT, EOF }
 private data class Tok(val k: K, val text: String, val line: Int)
 
 private fun tokenize(src: String): List<Tok> {
+    // Allow formatting and comments in a paste without tokenizing arbitrarily large input.
+    if (src.length > 4 * ToyBudget.MAX_BYTES) throw ToyParseException(1, "source is too long")
     val out = ArrayList<Tok>()
     val indents = ArrayList<Int>().apply { add(0) }
     val lines = src.replace("\r", "").split('\n')
@@ -169,7 +171,25 @@ internal class ToyParser(src: String) {
         return While(cond, sec, mode, block())
     }
 
-    fun expr(): Expr = nested { orExpr() }
+    fun expr(): Expr = subexpression().also { checkHeight(it, 1) }
+
+    private fun subexpression(): Expr = nested { orExpr() }
+
+    // The grammar parses operator and member chains iteratively. Bound the resulting tree too:
+    // the editor, serializer and interpreter all walk it recursively.
+    private fun checkHeight(e: Expr, height: Int) {
+        if (height > ToyCode.MAX_DEPTH) fail("expression is too deeply nested")
+        val child = height + 1
+        when (e) {
+            is Unary -> checkHeight(e.e, child)
+            is Attr -> checkHeight(e.obj, child)
+            is Bin -> { checkHeight(e.l, child); checkHeight(e.r, child) }
+            is Point -> { checkHeight(e.x, child); checkHeight(e.y, child) }
+            is MethodCall -> { checkHeight(e.obj, child); e.args.forEach { checkHeight(it, child) } }
+            is Call -> { e.args.forEach { checkHeight(it, child) }; e.kwargs.forEach { checkHeight(it.second, child) } }
+            is Name, is IntLit, is FloatLit, is StrLit, is BoolLit -> Unit
+        }
+    }
 
     private fun orExpr(): Expr {
         var l = andExpr()
@@ -227,10 +247,10 @@ internal class ToyParser(src: String) {
             if (peek().k == K.NAME && t[i + 1].k == K.OP && t[i + 1].text == "=") {
                 val k = next().text; i++
                 if (fn != "poly" || k !in setOf("tag", "brightness")) fail("unexpected keyword '$k'")
-                kw.add(k to expr())
+                kw.add(k to subexpression())
             } else {
                 if (kw.isNotEmpty()) fail("positional argument after keyword")
-                pos.add(expr())
+                pos.add(subexpression())
             }
             if (isOp(",")) i++ else break
         }
@@ -256,8 +276,8 @@ internal class ToyParser(src: String) {
                 }
             }
             K.OP -> if (tok.text == "(") {
-                val a = expr()
-                if (isOp(",")) { i++; val b = expr(); expectOp(")"); Point(a, b) } else { expectOp(")"); a }
+                val a = subexpression()
+                if (isOp(",")) { i++; val b = subexpression(); expectOp(")"); Point(a, b) } else { expectOp(")"); a }
             } else fail("unexpected '${tok.text}'", tok)
             else -> fail("unexpected end of input", tok)
         }

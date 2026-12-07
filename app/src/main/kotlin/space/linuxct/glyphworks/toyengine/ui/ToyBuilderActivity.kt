@@ -54,8 +54,6 @@ import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
 import space.linuxct.glyphworks.ui.showOnMatrixMessage
 import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
-import space.linuxct.glyphworks.ui.showOnMatrixMessage
-import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import java.io.File
 
@@ -94,7 +92,6 @@ internal fun ToyBuilderHost(store: ToyStore, finish: () -> Unit, feed: FeedContr
 
     val current = open
     if (current != null) {
-        BackHandler { open = null }
         ToyEditorHost(store, current, feed, onClose = { open = null })
     } else {
         BackHandler(onBack = finish)
@@ -105,16 +102,18 @@ internal fun ToyBuilderHost(store: ToyStore, finish: () -> Unit, feed: FeedContr
                 scope.launch {
                     val toy = Toy(modified = System.currentTimeMillis() / 1000)
                     val name = "Toy ${(toys?.size ?: 0) + 1}"
-                    withContext(Dispatchers.IO) { store.save(id, name, toy) }
-                    open = ToyStore.Entry(id, name, toy)
+                    if (withContext(Dispatchers.IO) { store.save(id, name, toy) }) {
+                        open = ToyStore.Entry(id, name, toy)
+                    } else Toast.makeText(context, R.string.toy_save_failed, Toast.LENGTH_SHORT).show()
                 }
             },
             onOpen = { open = it },
             onDelete = { e ->
                 scope.launch {
-                    feed.setInFeed(FeedIds.toy(e.id), false)
-                    withContext(Dispatchers.IO) { store.delete(e.id) }
-                    feed.changed(); refresh()
+                    if (withContext(Dispatchers.IO) { store.delete(e.id) }) {
+                        feed.setInFeed(FeedIds.toy(e.id), false)
+                        feed.changed(); refresh()
+                    } else Toast.makeText(context, R.string.toy_delete_failed, Toast.LENGTH_SHORT).show()
                 }
             },
             designs = designs,
@@ -198,24 +197,37 @@ private fun ToyList(
 @Composable
 private fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, feed: FeedControl, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var name by remember(entry.id) { mutableStateOf(entry.name) }
     var renaming by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Job?>(null) }
-    val latest = remember(entry.id) { arrayOf(entry.toy) }
-    val holder = remember(entry.id) {
-        EditorHolder(ToyEditorState(entry.toy)) { toy ->
-            latest[0] = toy
-            pending?.cancel()
-            pending = scope.launch {
-                delay(500)
-                withContext(Dispatchers.IO) { store.save(entry.id, name, toy) }
-                feed.changed()      // if it is on the matrix, the matrix follows the edit
-            }
+    val saves = remember(store, entry.id, feed) {
+        PendingToySave { edit ->
+            store.save(edit.id, edit.name, edit.toy).also { if (it) feed.changed() }
         }
     }
-    DisposableEffect(entry.id) { onDispose { store.save(entry.id, name, latest[0]) } }
+    fun flush(waitMillis: Long = 0, onSaved: () -> Unit = {}) {
+        pending?.cancel()
+        pending = scope.launch {
+            if (waitMillis > 0) delay(waitMillis)
+            if (withContext(Dispatchers.IO) { saves.flush() }) onSaved()
+            else Toast.makeText(context, R.string.toy_save_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val holder = remember(saves) {
+        EditorHolder(ToyEditorState(entry.toy)) { toy ->
+            saves.update(ToyStore.Entry(entry.id, name, toy))
+            flush(500)
+        }
+    }
+    BackHandler { flush(onSaved = onClose) }
+    DisposableEffect(saves) {
+        onDispose {
+            pending?.cancel()
+            if (!saves.flush()) Toast.makeText(context, R.string.toy_save_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
 
-    val context = LocalContext.current
     val shownMessage = showOnMatrixMessage(afterEditor = false)
     var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val scratch = remember { File(context.createDeviceProtectedStorageContext().filesDir, "toy-edit") }
@@ -251,13 +263,11 @@ private fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, feed: FeedCont
         }
     }
     ToyEditorScreen(
-        holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = onClose,
+        holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = { flush(onSaved = onClose) },
         onTitleClick = { renaming = true },
         onShow = {
             // the autosave is debounced, so write what is on screen before the matrix reads it
-            pending?.cancel()
-            scope.launch {
-                withContext(Dispatchers.IO) { store.save(entry.id, name, latest[0]) }
+            flush {
                 feed.play(FeedIds.toy(entry.id))?.let { Toast.makeText(context, shownMessage(it), Toast.LENGTH_SHORT).show() }
             }
         },
@@ -268,7 +278,14 @@ private fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, feed: FeedCont
             onDismissRequest = { renaming = false },
             title = { Text(stringResource(R.string.toy_builder_rename)) },
             text = { OutlinedTextField(text, { if (it.length <= ToyStore.MAX_NAME) text = it }, singleLine = true, label = { Text(stringResource(R.string.toy_builder_name)) }) },
-            confirmButton = { TextButton(onClick = { name = text; renaming = false; scope.launch(Dispatchers.IO) { store.save(entry.id, text, latest[0]) } }) { Text(stringResource(R.string.toy_ok)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    name = text
+                    renaming = false
+                    saves.update(ToyStore.Entry(entry.id, name, holder.state.toy))
+                    flush()
+                }) { Text(stringResource(R.string.toy_ok)) }
+            },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.toy_builder_cancel)) } },
         )
     }

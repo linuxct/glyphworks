@@ -374,7 +374,7 @@ internal fun ToysTab(
             if (deck.disabledOrder.isEmpty()) {
                 LaunchedEffect(Unit) { dialogId = null }
             } else {
-                DisabledToysDialog(deck.disabledOrder, panelSize, thumbnails, { toggle(it, true) }, { dialogId = null })
+                DisabledToysDialog(deck.disabledOrder, feedEntries, panelSize, thumbnails, { toggle(it, true) }, { dialogId = null })
             }
         } else ScreenSettingsDialog(id) { dialogId = null; revision++ }
     }

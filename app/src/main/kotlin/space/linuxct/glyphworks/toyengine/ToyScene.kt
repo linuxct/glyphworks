@@ -16,6 +16,9 @@ class ToyScene {
     private val cells = HashMap<ToyPoly, Set<Int>>()
     internal var collidedIds: Set<ToyPoly> = emptySet()
         private set
+    internal val polyCount: Int get() = polys.size
+    private var rasterSteps = 0
+    internal val pendingRasterSteps: Int get() = if (dirty) rasterSteps + CELLS else 0
 
     fun setBase(frame: ToyFrame?) {
         base = frame?.toBuffer() ?: IntArray(CELLS)
@@ -28,8 +31,13 @@ class ToyScene {
         markDirty()
     }
 
-    fun poly(vararg points: Pt, tag: String? = null, brightness: Int = 100): ToyPoly {
-        val p = ToyPoly(this, tag, points.toList(), brightness)
+    fun poly(vararg points: Pt, tag: String? = null, brightness: Int = 100): ToyPoly =
+        addPoly(points.asList(), tag, brightness)
+
+    internal fun addPoly(points: List<Pt>, tag: String?, brightness: Int): ToyPoly {
+        val p = ToyPoly(this, tag, points, brightness)
+        if (p.rasterSteps > MAX_RASTER_STEPS - rasterSteps) throw ToyRuntimeError("scene too complex to draw")
+        rasterSteps += p.rasterSteps.toInt()
         polys.add(p)
         markDirty()
         return p
@@ -42,6 +50,7 @@ class ToyScene {
 
     internal fun remove(p: ToyPoly) {
         polys.remove(p)
+        rasterSteps -= p.rasterSteps.toInt()
         markDirty()
     }
 
@@ -54,16 +63,15 @@ class ToyScene {
         if (!dirty) return
         dirty = false
         cells.clear()
-        val owners = Array(CELLS) { ArrayList<ToyPoly>(0) }
+        val firstOwner = arrayOfNulls<ToyPoly>(CELLS)
         val hit = HashSet<ToyPoly>()
         for (p in polys) {
             val lit = if (p.brightness > 0) p.rasterize() else emptySet()
             cells[p] = lit
             for (id in lit) {
                 if (base[id] > 0) hit.add(p)
-                val o = owners[id]
-                if (o.isNotEmpty()) { hit.add(p); hit.addAll(o) }
-                o.add(p)
+                val first = firstOwner[id]
+                if (first == null) firstOwner[id] = p else { hit.add(first); hit.add(p) }
             }
         }
         collidedIds = hit
@@ -78,6 +86,9 @@ class ToyScene {
     }
 
     companion object {
+        // Drawing and collision resolution walk no more than this many virtual pixels per scene.
+        private const val MAX_RASTER_STEPS = 16_384
+
         /** Final output only: drops the corner cells that have no LED on the Phone (4a) Pro. */
         fun maskForDisplay(buffer: IntArray): IntArray {
             require(buffer.size == CELLS)

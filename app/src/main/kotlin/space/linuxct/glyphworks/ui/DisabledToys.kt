@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.core.FeedEntry
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.MatrixCanvas
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
@@ -48,6 +49,7 @@ internal object DisabledToys {
 @Composable
 internal fun DisabledToysDialog(
     ids: List<String>,
+    feed: List<FeedEntry>,
     panelSize: Int,
     thumbnails: Map<String, IntArray>,
     onEnable: (String) -> Unit,
@@ -63,7 +65,7 @@ internal fun DisabledToysDialog(
             DialogBackdropBlur()
             LazyColumn(Modifier.fillMaxWidth()) {
                 items(ids, key = { it }) { id ->
-                    val name = stringResource(SCREEN_DISPLAY_NAMES.getValue(id))
+                    val name = ToyRoster.title(id, feed)
                     val enable = stringResource(R.string.toys_enable, name)
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                         ToyThumbnail(thumbnails[id], panelSize, Modifier.size(36.dp))

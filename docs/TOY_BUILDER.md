@@ -55,5 +55,7 @@ def on_tick():
 - `poly((x,y),…)` is a dot or an open polyline (repeat the first point to close it); `obs.x`, `obs.y`,
   `obs.collided`, `obs.move`, `obs.set_pos`, `obs.collided_with`, `obs.destroy`. Coordinates are clamped
   to ±1024, off-screen parts are clipped, the circular mask applies only at output.
-- Limits that protect the phone from a shared toy: nesting depth 48, 64 background loops, 200 polys.
+- The 5 KB limit is for storage. At playback, the interpreter also limits work per callback, string
+  growth, pending tasks and drawing work. A toy that exceeds a runtime limit can stop without
+  blocking other toys. If a toy hits a limit, simplify the work it does in one hook.
 

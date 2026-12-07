@@ -280,9 +280,10 @@ class ToyEditorUiTest {
         host { androidx.compose.material3.MaterialTheme { ToyBuilderHost(store, finish = {}, feed = feed) } }
         compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-$id")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Delete").performClick()
-        compose.onAllNodes(androidx.compose.ui.test.isDialog()).fetchSemanticsNodes()
         compose.onAllNodesWithText("Delete").onLast().performClick()
-        compose.waitUntil(5000) { store.list().isEmpty() }
+        // Disk deletion finishes before the main thread refreshes the feed and the list.
+        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("toy-$id")).fetchSemanticsNodes().isEmpty() }
+        assertNull(store.load(id))
         assertFalse(feed.isInFeed("toy:$id")); assertTrue(feed.changes > 0)
         dir.deleteRecursively()
     }

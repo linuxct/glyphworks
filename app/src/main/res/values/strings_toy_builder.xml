@@ -6,6 +6,8 @@
     <string name="toy_builder_default_name">My toy</string>
     <string name="toy_builder_name">Name</string>
     <string name="toy_builder_open_failed">That toy could not be opened.</string>
+    <string name="toy_save_failed">That toy could not be saved.</string>
+    <string name="toy_delete_failed">That toy could not be deleted.</string>
     <string name="toy_undo">Undo</string>
     <string name="toy_view_blocks">Blocks</string>
     <string name="toy_view_code">Code</string>

@@ -147,6 +147,91 @@ class ToyRuntimeTest {
         assertEquals(ToyRuntime.MAX_POLYS, h.rt.scene.polys().size)
         assertTrue(h.rt.errors.isNotEmpty())
     }
+
+    @Test fun oneWorkBudgetCoversAllIterationsAndCancelsOtherHooks() {
+        val h = Harness("def on_start():\n game_mode(True)\n n=0\ndef on_tick():\n later=1\ndef on_press():\n for a in polys():\n  for b in polys():\n   n=n+1\n finished=True").start()
+        repeat(48) { h.rt.scene.poly(Pt(1, 1)) }
+        h.press()
+        assertTrue(h.rt.errors.any { "work limit" in it })
+        assertTrue(h.rt.stopped)
+        assertFalse(h.rt.keyCapture)
+        assertTrue((h.v("n") as Long) in 1L until 48L * 48)
+        assertNull(h.v("finished"))
+        assertNull(h.rt.nextEventTime)
+        h.run(100)
+        assertNull(h.v("later"))
+    }
+
+    @Test fun textAtLimitSucceedsAndOneMoreCharacterLeavesValueUnchanged() {
+        val h = Harness("def on_press():\n text=text+\"!\"").start()
+        h.rt.vars["text"] = "x".repeat(ToyRuntime.MAX_TEXT_CHARS - 1)
+        h.press()
+        val atLimit = h.v("text") as String
+        assertEquals(ToyRuntime.MAX_TEXT_CHARS, atLimit.length)
+        h.press()
+        assertSame(atLimit, h.v("text"))
+        assertTrue(h.rt.errors.any { "text too long" in it })
+    }
+
+    @Test fun extraHeldPressesAreDroppedButCapacityReturnsAfterWakeup() {
+        val h = Harness("def on_start():\n n=0\ndef on_press():\n wait(0.05)\n n=n+1").start()
+        repeat(ToyRuntime.MAX_TASKS + 2) { h.press() }
+        h.run(50)
+        assertEquals(ToyRuntime.MAX_TASKS.toLong(), h.v("n"))
+        assertTrue(h.rt.errors.any { "pending tasks" in it })
+        h.press().run(50)
+        assertEquals(ToyRuntime.MAX_TASKS + 1L, h.v("n"))
+    }
+
+    @Test fun showingAFrameRemovesTheReplacedAnimationDeadline() {
+        val toy = Toy(framedata = mapOf("a" to frameOf(0), "b" to frameOf(1)),
+            animation = mapOf("spin" to ToyAnimation(listOf("a", "b"), 60.0)))
+        val h = Harness("def on_start():\n play_anim(\"spin\")\ndef on_press():\n show_frame(\"b\")", toy).start()
+        assertEquals(60_000L, h.rt.nextEventTime)
+        h.press()
+        assertNull(h.rt.nextEventTime)
+        assertEquals(100, h.rt.render()[1])
+    }
+
+    @Test fun aLongClockPauseDoesNotReplayEveryMissedTick() {
+        val h = Harness("def on_start():\n n=0\ndef on_tick():\n n=n+1").start()
+        h.clock.t = 100_000
+        h.rt.advance()
+        assertTrue((h.v("n") as Long) in 1L until 1000L)
+        h.rt.advance()
+        assertEquals(h.clock.t + 100, h.rt.nextEventTime)
+        assertTrue(h.rt.errors.isEmpty())
+    }
+
+    @Test fun unrepresentableTimerStopsWithoutEnqueuingAPastDeadline() {
+        val rt = ToyRuntime(Toy(code = "def on_start():\n wait(1)\n done=True"), ManualClock(Long.MAX_VALUE - 10))
+        rt.start()
+        assertTrue(rt.errors.any { "deadline" in it })
+        assertNull(rt.nextEventTime)
+        assertNull(rt.vars["done"])
+    }
+
+    @Test fun largeLoopAndAnimationIntervalsHaveTheSameCeilingAsWait() {
+        val loop = Harness("def on_start():\n while every(7200,True):\n  n=1").start()
+        val toy = Toy(framedata = mapOf("a" to frameOf(0), "b" to frameOf(1)),
+            animation = mapOf("spin" to ToyAnimation(listOf("a", "b"))))
+        val anim = Harness("def on_start():\n play_anim(\"spin\",7200)", toy).start()
+        val maxDelay = (ToyRuntime.MAX_WAIT_SEC * 1000).toLong()
+        assertEquals(maxDelay, loop.rt.nextEventTime)
+        assertEquals(maxDelay, anim.rt.nextEventTime)
+    }
+
+    @Test fun sceneWorkLimitRejectsNewGeometryAndDestroyingShapesFreesCapacity() {
+        val h = Harness("def on_press():\n p=poly((-1024,6),(1024,6))").start()
+        repeat(9) { h.press() }
+        assertTrue(h.rt.errors.any { "too complex" in it })
+        val shapes = h.rt.scene.polys()
+        assertTrue(shapes.size in 1 until 9)
+        shapes.first().destroy()
+        h.press()
+        assertEquals(shapes.size, h.rt.scene.polys().size)
+        assertEquals(13, h.rt.render().count { it > 0 })
+    }
 }
 
 class ToyGameLoopTest {

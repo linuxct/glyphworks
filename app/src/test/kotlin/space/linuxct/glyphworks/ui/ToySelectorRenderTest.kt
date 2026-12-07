@@ -82,6 +82,8 @@ import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.TestHarness
+import space.linuxct.glyphworks.core.FeedEntry
+import space.linuxct.glyphworks.core.FeedKind
 import space.linuxct.glyphworks.core.GlyphLink
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.WeatherPrefs
@@ -121,6 +123,26 @@ class ToySelectorRenderTest {
     @Test fun disabledToysLucent() = render(13, "disabled-lucent", "hotspot", disabledFlow = true)
 
     @Test fun disabledToysClassic() = render(13, "disabled-classic", "hotspot", disabledFlow = true, lucent = false)
+
+    @Test fun disabledCustomEntriesCanBeEnabledByName() {
+        val entries = listOf(FeedEntry("toy:a", "Rain", FeedKind.TOY), FeedEntry("design:b", "Waves", FeedKind.DESIGN))
+        val enabled = mutableListOf<String>()
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            activity.get().setContent {
+                MaterialTheme {
+                    DisabledToysDialog(entries.map { it.id }, entries, 13, emptyMap(), { enabled.add(it) }, {})
+                }
+            }
+            for (entry in entries) {
+                compose.onNodeWithText(entry.title).assertIsDisplayed()
+                compose.onNodeWithContentDescription("Enable ${entry.title}").performClick()
+            }
+            assertEquals(entries.map { it.id }, enabled)
+        } finally {
+            activity.close()
+        }
+    }
 
     @Test fun fluidPreviewAndMaterialSettings() = render(13, "fluid", "fluid", "Fluid Simulation")
 
