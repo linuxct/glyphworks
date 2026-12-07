@@ -11,7 +11,8 @@ class ToyGalleryClientTest {
     private val http = FakeHttp()
     private val store = MemorySessionStore()
     private val auth = CommunityAuth(CONFIG, http, store) { 1_000L }
-    private val client = ToyGalleryClient(CONFIG, http, auth)
+    private val pending = MemoryPendingDeletionStore()
+    private val client = testGalleryClient(CONFIG, http, auth, pendingDeletions = pending)
     private fun signIn() = signedIn(store)
     private fun failed(o: Outcome<*>) = (o as Outcome.Failed).kind
     private fun page(o: Outcome<GalleryPage>) = (o as Outcome.Ok).value
@@ -81,7 +82,7 @@ class ToyGalleryClientTest {
     @Test fun unreadableRepliesAreAServerProblemNotACrash() {
         for (body in listOf("", "<html>", "{}", "null", "\"x\"")) {
             val h = FakeHttp().also { it.on("/rest/v1/toys", 200, body) }
-            val c = ToyGalleryClient(CONFIG, h, CommunityAuth(CONFIG, h, MemorySessionStore()))
+            val c = testGalleryClient(CONFIG, h, CommunityAuth(CONFIG, h, MemorySessionStore()))
             assertEquals(body, Failure.SERVER, failed(c.list(null, 0)))
         }
     }
@@ -133,12 +134,13 @@ class ToyGalleryClientTest {
         assertTrue(http.requests.single().url.contains("/rest/v1/toys_feed?select="))
     }
 
-    @Test fun beforeTheServerHasUsernamesBrowsingFallsBackToTheToysThemselves() {
-        http.on("/rest/v1/toys_feed", 404, """{"code":"PGRST205","message":"Could not find the table 'public.toys_feed' in the schema cache"}""")
-        http.on({ it.url.contains("/rest/v1/toys?") }) { HttpResponse(200, "[" + rowJson(title = "Dino") + "]") }
-        assertEquals("Dino", page(client.list(null, 0)).toys.single().title)
-        client.list(null, 0)
-        assertEquals("once it knows, it does not ask the missing view again", 1, http.requests.count { it.url.contains("toys_feed") })
+    @Test fun missingFeedNeverExposesAnUnverifiedArtworkAuthorAsThePublisher() {
+        http.on("/rest/v1/toys_feed", 404, """{"code":"PGRST205"}""")
+        http.on({ it.url.contains("/rest/v1/toys?") }) { HttpResponse(200, "[" + rowJson(author = "not a publisher") + "]") }
+        assertEquals(Failure.NOT_SET_UP, failed(client.list(null, 0)))
+        signIn()
+        assertEquals(Failure.NOT_SET_UP, failed(client.mine()))
+        assertFalse(http.requests.any { it.url.contains("/rest/v1/toys?") })
     }
 
     @Test fun choosingAUsernameSendsItToTheServerAndReturnsWhatItStored() {
@@ -192,6 +194,7 @@ class ToyGalleryClientTest {
         val mine = item(user = USER)
         val up = client.update(mine, " Dino 2 ", SAMPLE_TOY) as Outcome.Ok
         assertEquals("Dino 2", up.value.title)
+        assertEquals("a raw update row does not establish a byline", "", up.value.author)
         val put = http.requests.first()
         assertTrue(put.url.endsWith("/storage/v1/object/community-files/$USER/$A.json")); assertEquals("true", put.headers["x-upsert"])
         val body = Json.parseToJsonElement(http.requests.last().body!!) as JsonObject
@@ -233,9 +236,9 @@ class ToyGalleryClientTest {
         signIn()
         http.on({ it.url.contains("/storage/") && it.method == "POST" }) { HttpResponse(200, "{}") }
         http.on({ it.url.endsWith("/rest/v1/toys") && it.method == "POST" }) { HttpResponse(404, noTable) }
-        http.on({ it.method == "DELETE" }) { HttpResponse(200, "{}") }
+        allowFileCleanup()
         assertEquals(Failure.NOT_SET_UP, failed(client.upload("Rain", SAMPLE_TOY)))
-        assertEquals("the file was removed again", "DELETE", http.requests.last().method)
+        assertEquals("the file was removed again", http.requests.first().url, http.requests.single { it.method == "DELETE" }.url)
     }
 
     @Test fun aMissingBucketIsNotSetUpToo() {
@@ -247,8 +250,6 @@ class ToyGalleryClientTest {
     @Test fun aToyThatReallyIsGoneIsStillNotFound() {
         http.on("/storage/", 404, """{"statusCode":"404","error":"not_found","message":"Object not found"}""")
         assertEquals(Failure.NOT_FOUND, failed(client.fetchToy(item())))
-        signIn(); http.on({ it.method == "DELETE" && it.url.contains("/rest/v1/") }) { HttpResponse(200, "[]") }
-        assertEquals(Failure.NOT_FOUND, failed(client.delete(item(user = OTHER))))
     }
 
     // ---- the toy's file ------------------------------------------------------------------------------------
@@ -265,7 +266,7 @@ class ToyGalleryClientTest {
         for (body in listOf("not json", """{"v":2}""", """{"v":1,"code":"def foo(): pass"}""", """{"v":1,"framedata":{"a":{"pixels":[999]}}}""",
             ToyJson.encode(SAMPLE_TOY).dropLast(1) + ",\"code\":\"" + "x".repeat(6000) + "\"}", "")) {
             val h = FakeHttp().also { it.on("/storage/v1/", 200, body) }
-            assertEquals(body.take(30), Failure.REJECTED, failed(ToyGalleryClient(CONFIG, h, auth).fetchToy(item())))
+            assertEquals(body.take(30), Failure.REJECTED, failed(testGalleryClient(CONFIG, h, auth).fetchToy(item())))
         }
     }
 
@@ -280,6 +281,12 @@ class ToyGalleryClientTest {
 
     // ---- sharing: the file, then the listing -------------------------------------------------------------------
 
+    private fun allowFileCleanup() {
+        http.on("/rest/v1/rpc/my_owner", 200, "\"$USER\"")
+        http.on({ it.method == "DELETE" && it.url.contains("/storage/") }) { HttpResponse(200, """{"message":"Successfully deleted"}""") }
+        http.on("/object/info/authenticated/", 400, """{"statusCode":"404","code":"NoSuchKey"}""")
+    }
+
     private fun uploadRules(rowCode: Int = 201, fileCode: Int = 200) {
         http.on({ it.url.contains("/storage/v1/object/community-files/") && it.method == "POST" }) { HttpResponse(fileCode, if (fileCode == 200) """{"Key":"x"}""" else """{"statusCode":"$fileCode","error":"x","message":"new row violates row-level security policy"}""") }
         http.on({ it.url.endsWith("/rest/v1/toys") && it.method == "POST" }) { r ->
@@ -288,7 +295,7 @@ class ToyGalleryClientTest {
             if (rowCode == 201) HttpResponse(201, "[" + rowJson(id = s("id"), user = USER, title = s("title"), author = s("author"), path = s("path")) + "]")
             else HttpResponse(rowCode, """{"code":"P0001","message":"upload limit reached: 5 toys per 24 hours"}""")
         }
-        http.on({ it.method == "DELETE" }) { HttpResponse(200, "{}") }
+        allowFileCleanup()
     }
 
     @Test fun sharingPutsTheFileInYourFolderThenAddsTheListing() {
@@ -296,6 +303,7 @@ class ToyGalleryClientTest {
         val up = client.upload("  Mine  ", SAMPLE_TOY)
         val g = (up as Outcome.Ok).value
         assertEquals("Mine", g.title); assertEquals(SAMPLE_TOY, g.toy); assertEquals(USER, g.userId)
+        assertEquals("the write response carries an unverified artwork author", "", g.author)
         assertEquals("$USER/${g.id}.json", g.path)
         assertEquals(2, http.requests.size)
         val file = http.requests[0]
@@ -312,9 +320,43 @@ class ToyGalleryClientTest {
     @Test fun aListingThatIsRefusedTakesItsFileBackOut() {
         signIn(); uploadRules(rowCode = 400)
         assertEquals(Failure.LIMIT_REACHED, failed(client.upload("x", SAMPLE_TOY)))
-        val del = http.requests.last()
+        val del = http.requests.single { it.method == "DELETE" }
         assertEquals("DELETE", del.method); assertTrue(del.url.startsWith("https://proj.supabase.co/storage/v1/object/community-files/$USER/"))
         assertEquals("the one file that was put there", http.requests[0].url, del.url)
+    }
+
+    @Test fun rejectedListingQueuesOnlyItsFileIfImmediateCleanupFails() {
+        signIn(); uploadRules(rowCode = 400)
+        http.on({ it.method == "DELETE" && it.url.contains("/storage/") }) { HttpResponse(503, "") }
+        assertEquals(Failure.LIMIT_REACHED, failed(client.upload("Rain", SAMPLE_TOY)))
+        val fileUrl = http.requests.first().url
+        val id = fileUrl.substringAfterLast('/').removeSuffix(".json")
+        assertEquals(mapOf(id to DeletionStage.FILE), pending.entries(USER))
+        allowFileCleanup()
+        http.requests.clear()
+        assertEquals(1, (client.retryPendingDeletions() as Outcome.Ok).value)
+        assertEquals(fileUrl, http.requests.single { it.method == "DELETE" }.url)
+        assertTrue(pending.entries(USER).isEmpty())
+    }
+
+    @Test fun aLostListingResponseIsReconciledWithoutDestroyingThePublishedFile() {
+        signIn()
+        var id = ""
+        http.on({ it.url.contains("/storage/") && it.method == "POST" }) { r ->
+            id = r.url.substringAfterLast('/').removeSuffix(".json")
+            HttpResponse(200, "{}")
+        }
+        http.on({ it.url.endsWith("/rest/v1/toys") }) { throw java.io.IOException("reply lost") }
+        http.on({ it.url.contains("/rest/v1/toys_feed?") && it.url.contains("id=eq.$id") }) {
+            HttpResponse(200, "[${rowJson(id, USER, "Rain", author = "Bluebird")}]")
+        }
+        http.on("/storage/v1/object/authenticated/", 200, ToyJson.encode(SAMPLE_TOY))
+        val shared = (client.upload("Rain", SAMPLE_TOY) as Outcome.Ok).value
+        assertEquals(id, shared.id); assertEquals("Bluebird", shared.author)
+        http.on("/storage/v1/object/authenticated/", 200, ToyJson.encode(SAMPLE_TOY.copy(author = "different")))
+        assertEquals(Failure.SHARE_UNCONFIRMED, failed(client.upload("Rain", SAMPLE_TOY)))
+        assertTrue(http.requests.none { it.method == "DELETE" })
+        assertTrue(pending.entries(USER).isEmpty())
     }
 
     @Test fun aFileThatIsRefusedNeverGetsAListing() {
@@ -333,7 +375,7 @@ class ToyGalleryClientTest {
 
     @Test fun serverErrorsMapToThingsPeopleCanActOn() {
         signIn()
-        fun upload(rule: (FakeHttp) -> Unit): Failure { val h = FakeHttp().also(rule); return failed(ToyGalleryClient(CONFIG, h, auth).upload("t", SAMPLE_TOY)) }
+        fun upload(rule: (FakeHttp) -> Unit): Failure { val h = FakeHttp().also(rule); return failed(testGalleryClient(CONFIG, h, auth).upload("t", SAMPLE_TOY)) }
         fun storage(code: Int, body: String) = { h: FakeHttp -> h.on("/storage/v1/", code, body) }
         assertEquals(Failure.LIMIT_REACHED, upload(storage(403, """{"statusCode":"403","error":"Unauthorized","message":"new row violates row-level security policy"}""")))
         assertEquals(Failure.REJECTED, upload(storage(413, """{"statusCode":"413","error":"Payload too large","message":"The object exceeded the maximum allowed size"}""")))
@@ -356,25 +398,58 @@ class ToyGalleryClientTest {
 
     // ---- deleting and reporting -------------------------------------------------------------------------------------
 
-    @Test fun deletingTakesDownTheListingThenTheFile() {
-        signIn()
-        http.on({ it.url.contains("/rest/v1/toys") && it.method == "DELETE" }) { HttpResponse(200, "[" + rowJson(id = A, user = USER) + "]") }
-        http.on({ it.url.contains("/storage/v1/") && it.method == "DELETE" }) { HttpResponse(200, "{}") }
-        assertTrue(client.delete(item(user = USER)) is Outcome.Ok)
-        assertEquals(listOf("https://proj.supabase.co/rest/v1/toys?id=eq.$A", "https://proj.supabase.co/storage/v1/object/community-files/$USER/$A.json"), http.requests.map { it.url })
-        assertTrue(http.requests.all { it.method == "DELETE" && it.headers["Authorization"] == "Bearer jwt" })
+    @Test fun aListingHiddenFromDeleteButStillReadablePreventsFileRemoval() {
+        signIn(); allowFileCleanup()
+        http.on("/rest/v1/toys?id=eq.", 204, "")
+        http.on("toys_feed?select=id&id=eq.", 200, """[{"id":"$A"}]""")
+        assertEquals(Failure.DELETE_PENDING, failed(client.delete(item(user = USER))))
+        assertTrue(http.requests.none { it.url.contains("/storage/") })
+        assertEquals(mapOf(A to DeletionStage.LISTING), pending.entries(USER))
     }
 
-    @Test fun somebodyElsesToyIsNotFoundAndItsFileIsLeftAlone() {
+    @Test fun anotherOwnersToyAndUntrustedPathsAreNeverQueuedOrSent() {
         signIn()
-        http.on({ it.method == "DELETE" && it.url.contains("/rest/v1/") }) { HttpResponse(200, "[]") }
-        assertEquals(Failure.NOT_FOUND, failed(client.delete(item(user = OTHER))))
-        assertEquals("the server hid the row, so no file request was made", 1, http.requests.size)
-        assertEquals(Failure.NOT_FOUND, failed(client.delete(item(id = "1 or 1=1"))))
+        assertEquals(Failure.NOT_OWNER, failed(client.delete(item(user = OTHER))))
+        assertEquals(Failure.NOT_FOUND, failed(client.delete(item(id = "not-a-uuid"))))
+        assertEquals(Failure.NOT_FOUND, failed(client.delete(item(user = USER).copy(path = "$USER/$A.txt"))))
+        assertTrue(http.requests.isEmpty()); assertTrue(pending.entries(USER).isEmpty())
     }
 
     @Test fun deletingNeedsAnIdentity() {
         assertEquals(Failure.SIGN_IN_REQUIRED, failed(client.delete(item()))); assertTrue(http.requests.isEmpty())
+    }
+
+    @Test fun fileCleanupNeverMistakesConfigurationErrorsOrAmbiguousResponsesForAbsence() {
+        signIn(); allowFileCleanup()
+        val failures = listOf(
+            Triple(404, """{"code":"NoSuchBucket"}""", Failure.NOT_SET_UP),
+            Triple(400, """{"statusCode":"404","error":"Bucket not found","message":"Bucket not found"}""", Failure.NOT_SET_UP),
+            Triple(404, """{"code":"TenantNotFound"}""", Failure.SERVER),
+            Triple(404, "not found", Failure.SERVER),
+            Triple(500, """{"code":"NoSuchKey"}""", Failure.SERVER),
+            Triple(401, "unauthorized", Failure.SIGN_IN_REQUIRED),
+            Triple(403, """{"code":"AccessDenied"}""", Failure.REJECTED),
+            Triple(200, """{"name":"$USER/$A.json"}""", Failure.DELETE_PENDING),
+        )
+        pending.save(USER, A, DeletionStage.FILE)
+        for ((status, body, expected) in failures) {
+            http.on("/object/info/authenticated/", status, body)
+            assertEquals(body, expected, failed(client.retryPendingDeletions()))
+            assertEquals(mapOf(A to DeletionStage.FILE), pending.entries(USER))
+        }
+        http.on("/object/info/authenticated/", 400, """{"statusCode":"404","error":"not_found","message":"Object not found"}""")
+        assertEquals(1, (client.retryPendingDeletions() as Outcome.Ok).value)
+        assertTrue(pending.entries(USER).isEmpty())
+    }
+
+    @Test fun aFailureToRecordIntentPreventsBothDeletes() {
+        signIn()
+        val unwritable = object : PendingDeletionStore by pending {
+            override fun save(owner: String, id: String, stage: DeletionStage) = false
+        }
+        val c = testGalleryClient(CONFIG, http, auth, pendingDeletions = unwritable)
+        assertEquals(Failure.DELETE_STORE, failed(c.delete(item(user = USER))))
+        assertTrue(http.requests.isEmpty())
     }
 
     @Test fun reportingSendsOnlyTheToyAndTheReason() {
@@ -390,7 +465,7 @@ class ToyGalleryClientTest {
         http.on("/rest/v1/toy_reports", 409, """{"code":"23505","message":"duplicate key"}""")
         assertEquals(Failure.ALREADY_REPORTED, failed(client.report(uuid(1), "spam")))
         val h = FakeHttp().also { it.on("/rest/v1/toy_reports", 409, """{"code":"23503","message":"fk"}""") }
-        assertEquals(Failure.NOT_FOUND, failed(ToyGalleryClient(CONFIG, h, auth).report(uuid(1), "spam")))
+        assertEquals(Failure.NOT_FOUND, failed(testGalleryClient(CONFIG, h, auth).report(uuid(1), "spam")))
         assertEquals(Failure.REJECTED, failed(client.report(uuid(1), "  ")))
         assertEquals(Failure.NOT_FOUND, failed(client.report("x'; drop table toys;--", "spam")))
     }
@@ -408,7 +483,7 @@ class ToyGalleryClientTest {
 
     @Test fun anUnconfiguredGalleryNeverTouchesTheNetwork() {
         val none = CommunityConfig("", "")
-        val c = ToyGalleryClient(none, http, CommunityAuth(none, http, MemorySessionStore()))
+        val c = testGalleryClient(none, http, CommunityAuth(none, http, MemorySessionStore()))
         assertEquals(Failure.NOT_CONFIGURED, failed(c.list(null, 0))); assertEquals(Failure.NOT_CONFIGURED, failed(c.fetchToy(item())))
         assertTrue(http.requests.isEmpty())
     }

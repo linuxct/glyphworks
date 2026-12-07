@@ -57,5 +57,22 @@ fun signedIn(store: MemorySessionStore, userId: String = USER) {
 class MemoryOwnerStore(var record: OwnerRecord? = null) : OwnerStore {
     override fun load() = record
     override fun save(record: OwnerRecord) { this.record = record }
-    override fun clear() { record = null }
 }
+
+class MemoryPendingDeletionStore : PendingDeletionStore {
+    private val pending = mutableMapOf<String, MutableMap<String, DeletionStage>>()
+    override fun entries(owner: String) = pending[owner]?.toMap().orEmpty()
+    override fun save(owner: String, id: String, stage: DeletionStage): Boolean {
+        pending.getOrPut(owner) { mutableMapOf() }[id] = stage
+        return true
+    }
+    override fun remove(owner: String, id: String): Boolean {
+        pending[owner]?.remove(id)
+        return true
+    }
+}
+
+fun testGalleryClient(
+    config: CommunityConfig, http: HttpTransport, auth: CommunityAuth, owners: OwnerStore = AccountOwner(auth),
+    pendingDeletions: PendingDeletionStore = MemoryPendingDeletionStore(),
+) = ToyGalleryClient(config, http, auth, owners, pendingDeletions)

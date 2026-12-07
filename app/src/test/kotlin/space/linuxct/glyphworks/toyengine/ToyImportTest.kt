@@ -75,6 +75,12 @@ class ToyImportTest {
         assertTrue(ToyJson.decode(ToyJson.encode(r.toy)) is ToyJson.Result.Ok)
     }
 
+    @Test fun smallFramesStillRespectTheReadersFrameCountLimit() {
+        val result = ok(ToyImport.fromDesign(design(List(ToyJson.MAX_FRAMES + 1) { DesignFrame(100, cellsOf(it to '2')) })))
+        assertEquals(1, result.framesDropped)
+        assertEquals(result.toy, (ToyJson.decode(ToyJson.encode(result.toy)) as ToyJson.Result.Ok).toy)
+    }
+
     @Test fun importedToyAlwaysSurvivesTheJsonRoundTrip() {
         val d = design(List(3) { DesignFrame(120, cellsOf(it to '1', 50 to '2')) })
         val toy = ok(ToyImport.fromDesign(d)).toy

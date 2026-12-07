@@ -27,7 +27,7 @@ class CommunityControllerTest {
     private val http = FakeHttp()
     private val sessions = MemorySessionStore()
     private val auth = CommunityAuth(CONFIG, http, sessions) { 1_000L }
-    private val client = ToyGalleryClient(CONFIG, http, auth)
+    private val client = testGalleryClient(CONFIG, http, auth)
     private var asked = 0
     private var answer: String? = TOKEN
     private val savedDesigns = ArrayList<space.linuxct.glyphworks.core.design.Design>()
@@ -328,17 +328,25 @@ class CommunityControllerTest {
         assertTrue("and nothing was uploaded", http.requests.none { it.method == "POST" && it.url.contains("/storage/") })
     }
 
-    @Test fun deletingYourOwnToyRemovesItFromTheList() {
+    @Test fun onlyConfirmedRemovalClosesTheDialogAndRemovesTheItem() {
         signedIn(sessions)
-        http.on({ it.url.contains("/rest/v1/toys_feed?select") && it.method == "GET" }) { HttpResponse(200, rows(1, 2)) }
+        val mine = rowJson(idOf(1), USER, "toy1")
+        http.on("/rest/v1/toys_feed", 200, "[$mine,${rowJson(idOf(2), title = "toy2")}]")
         files()
-        http.on({ it.url.contains("/rest/v1/toys?id=eq.") && it.method == "DELETE" }) { HttpResponse(200, "[" + rowJson(id = idOf(1)) + "]") }
-        http.on({ it.url.contains("/storage/") && it.method == "DELETE" }) { HttpResponse(200, "{}") }
-        val c = controller(); c.reload(); c.deleteMine(c.items[0])
-        assertEquals(listOf("toy2"), c.items.map { it.title }); assertEquals(R.string.community_msg_deleted, c.message!!.res)
-        http.on({ it.url.contains("/rest/v1/toys?id=eq.") && it.method == "DELETE" }) { HttpResponse(200, "[]") }
-        c.deleteMine(c.items[0])
-        assertEquals(1, c.items.size); assertEquals(R.string.community_err_not_found, c.message!!.res)
+        http.on("/rest/v1/rpc/my_owner", 200, "\"$USER\"")
+        http.on("/rest/v1/toys?id=eq.", 204, "")
+        http.on("toys_feed?select=id&id=eq.", 200, "[]")
+        http.on({ it.url.contains("/storage/") && it.method == "DELETE" }) { HttpResponse(200, """{"message":"Successfully deleted"}""") }
+        http.on("/object/info/authenticated/", 200, """{"name":"$USER/${idOf(1)}.json"}""")
+        val c = controller(); c.reload()
+        var closed = 0
+        c.deleteMine(c.items.first()) { closed++ }
+        assertEquals(0, closed); assertEquals(2, c.items.size); assertEquals(R.string.community_err_delete_pending, c.message!!.res)
+        http.on("/object/info/authenticated/", 400, """{"statusCode":"404","code":"NoSuchKey"}""")
+        c.deleteMine(c.items.first()) { closed++ }
+        assertEquals(1, closed); assertEquals(listOf("toy2"), c.items.map { it.title }); assertEquals(R.string.community_msg_deleted, c.message!!.res)
+        c.deleteMine(c.items.single()) { closed++ }
+        assertEquals(1, closed); assertEquals(R.string.community_err_not_owner, c.message!!.res)
     }
 
     @Test fun theAccountFollowsTheSession() {

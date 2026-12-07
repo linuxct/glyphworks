@@ -11,7 +11,7 @@ import java.time.Instant
 /** Brings existing `glyph.design` files (and anything [DesignCodec] understands) in as toys. */
 object ToyImport {
     sealed interface Result {
-        /** [framesDropped] is how many trailing frames had to go to fit the 5 KB cap. */
+        /** Trailing frames omitted to meet the format's frame count and byte limits. */
         data class Ok(val toy: Toy, val framesDropped: Int = 0) : Result
         data class Invalid(val reason: String) : Result
     }
@@ -35,7 +35,8 @@ object ToyImport {
 
         val frames = LinkedHashMap<String, ToyFrame>()
         val durations = ArrayList<Int>()
-        for ((i, f) in playable.withIndex()) {
+        for (i in 0 until minOf(playable.size, ToyJson.MAX_FRAMES)) {
+            val f = playable[i]
             val cells = DesignFrames.decode(f.cells, d.levels, 13) ?: return Result.Invalid("This design has an unreadable frame.")
             frames["f${i + 1}"] = toFrame(cells)
             durations.add(f.durationMs)
@@ -46,7 +47,7 @@ object ToyImport {
         while (true) {
             val toy = build(d, frames.entries.take(keep).associate { it.key to it.value }, durations.take(keep), author, modified)
             if (ToyBudget.measure(toy).bytes <= ToyBudget.MAX_BYTES || keep == 1) {
-                return Result.Ok(toy, frames.size - keep)
+                return Result.Ok(toy, playable.size - keep)
             }
             keep--
         }

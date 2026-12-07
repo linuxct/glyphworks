@@ -53,7 +53,7 @@ class CommunityScreenTest {
     private val http = FakeHttp()
     private val sessions = MemorySessionStore()
     private val auth = CommunityAuth(CONFIG, http, sessions) { 1_000L }
-    private val client = ToyGalleryClient(CONFIG, http, auth)
+    private var client = testGalleryClient(CONFIG, http, auth)
     private val store get() = ToyStore(File(tmp.root, "toys"))
     private val gate = CaptchaGate()
     private var checksShown = 0
@@ -119,6 +119,20 @@ class CommunityScreenTest {
     @Test fun unconfiguredBuildsSayTheGalleryIsNotSetUp() {
         show(configured = false)
         compose.onNodeWithTag("community-unconfigured").assertIsDisplayed()
+        assertTrue(http.requests.isEmpty())
+    }
+
+    @Test fun anUnconfiguredBuildStillLetsYouReadThePreviousCodeWithoutSendingIt() {
+        val code = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+        val context: android.content.Context = org.robolectric.RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("community_owner", android.content.Context.MODE_PRIVATE)
+            .edit().putString("secret", code).commit()
+        client = testGalleryClient(CONFIG, http, auth, PrefsOwnerStore(context, CONFIG))
+        show(configured = false)
+        compose.onNodeWithTag("community-recovery").performClick()
+        compose.onNodeWithText(RecoveryCode.display(code)).assertIsDisplayed()
+        compose.onNodeWithTag("legacy-recovery-copy").assertIsDisplayed()
+        compose.onNodeWithTag("recovery-restore").assertDoesNotExist()
         assertTrue(http.requests.isEmpty())
     }
 

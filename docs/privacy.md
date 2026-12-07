@@ -1,11 +1,11 @@
 # Privacy Policy — GlyphWorks for Nothing
 
-Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`), version 3.5.0, as distributed
-on Google Play and GitHub. Last updated: 2026-12-06.
+Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`) as distributed on Google Play and
+GitHub. The Community gallery described below is available only in GitHub builds that include it.
 
 GlyphWorks is an independent, noncommercial, open-source app under AGPL-3.0. It has no advertising,
-analytics, crash-report uploads, or GlyphWorks accounts. The optional Weather toy uses the network
-in both builds. The GitHub build also includes the features described under [GitHub builds](#github-builds).
+analytics, or crash-report uploads. The optional Weather toy uses the network in both builds. The
+GitHub build also includes the features described under [GitHub builds](#github-builds).
 
 ## Weather and location
 
@@ -175,13 +175,14 @@ The GitHub build includes three additional network features whose code is absent
   and your IP address as part of that connection. **Sharing, deleting and reporting** use an anonymous identity
   (a random ID, no name, email or sign-in), created the first time you need it after a one-time Cloudflare
   Turnstile check, which runs in a web view and sees your IP address and basic browser signals. The identity,
-  and a random **recovery code** made when you first share, are kept on your phone and are not backed up. The
-  server keeps only a one-way **hash** of the code, which is how it can give your shares back to a new anonymous
-  identity if you enter the code later; the code itself is never uploaded in a toy or listing. A toy you share,
+  and a random **recovery code** made when you first share, are kept on your phone and are not backed up.
+  The code is sent over HTTPS to the configured gallery to register or restore ownership. The database
+  stores its hash; the code is never part of a public toy or listing. A toy you share,
   its title, your username if you choose one, the author name in the file and the time are **public**: anyone can
   see, install and report it, and you can replace or delete it from the app while you hold the identity or the
-  recovery code. Reports (the toy, your anonymous ID and the reason you chose) are visible to the gallery's
-  operator, not to other users. Nothing is sent unless you use these features.
+  recovery code. A deletion is complete only when both the listing and its stored file are gone. It cannot
+  recall copies other people already installed. Reports (the toy, your anonymous ID and the reason you
+  chose) are visible to the gallery's operator, not to other users.
 
 These requests are separate from local notification counting and optional Weather.
 

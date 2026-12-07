@@ -10,8 +10,8 @@ animations made in the [Toy builder](TOY_BUILDER.md) are shared and found. It ex
   identity on your phone, and every toy and animation you shared shows it, including ones shared before you chose
   it. Change it and it changes everywhere, because the gallery reads the live name instead of a copy stored
   with each toy. Names are 3 to 20 letters, numbers, dots, dashes or underscores, one person per name (ignoring
-  capitals), and nothing that passes for the app or its moderators. Without one, a toy shows the author name
-  stored in its own file.
+  capitals), and nothing that passes for the app or its moderators. Without one, the publisher appears as
+  Anonymous. An author credit inside a downloaded file does not identify its publisher.
 - **Replace and delete:** only the identity that shared something can replace or delete it (the server's rules
   tie the file's folder and the row to that identity). Share under a name you have used before and you are
   offered "Replace mine" or "Share as new".
@@ -34,16 +34,11 @@ secret in the app.**
 1. **Storage:** a private bucket named `community-files` with a file size limit of `5120` bytes.
 2. **Auth:** turn on *Anonymous sign-ins*, and under *Attack Protection* turn on CAPTCHA protection with
    Cloudflare Turnstile (its secret goes here, and only here). GitHub and Google are not used.
-3. **Database** (run these in the SQL editor, in this order; the later two can be run again safely):
-   `20261204000000_toy_gallery.sql`, then `20261206000000_toy_updates.sql` (replacing your own shares), then
-   `20261207000000_usernames.sql` (usernames), then `20261208000000_owner_identity.sql` (owners and recovery).
-   Until the usernames one is run the gallery still shows the author name stored with each toy; until the owner
-   one is run, sharing says the server isn't set up (it needs `register_owner`).
-
-   **Database, details:** run `supabase/migrations/20261204000000_toy_gallery.sql` in the SQL editor. If you ran an
-   earlier version of it (before toys had a `kind`), also run `20261205000000_toy_kind.sql`; on a fresh
-   project that one does nothing. **Until this is done the Community tab says the server isn't set up**
-   (the tables don't exist), and nothing can be browsed or shared.
+3. **Database:** apply every file in `supabase/migrations/` in filename order, or use `supabase db push`
+   with the project's migration history. On an existing deployment, apply only outstanding migrations.
+   If an older deployment linked two accounts to one owner, the hardening migration unlinks both rather
+   than guessing which to trust. Shares are kept. Reclaim them with the saved recovery code after the
+   normal seven-day cooldown.
 4. **The build:** give it the project's values, from `gradle.properties`, `local.properties` (git-ignored)
    or the environment. Without them the Community tab says the gallery is not set up.
 
@@ -65,14 +60,14 @@ the file's path, and its `kind`: `toy` or `animation`). Reports are rows in `pub
 Both kinds use the same compact toy file (frames, an animation, and code). An animation is a design turned
 into that format when it is shared (its brightness levels and frame timing are kept; frames held longer
 become repeats), and turned back into a design when it is installed. Only the 13×13 artwork is shared; if
-a long animation does not fit in 5 KB the last frames are left out, and the Share confirmation says how many.
+a long animation exceeds 64 frames or 5 KB, trailing frames are left out and the confirmation says how many.
 
 - **Browsing and installing need nothing.** The app reads the listing and the files with the publishable key.
 - **Sharing, deleting and reporting need an anonymous identity.** The first time one is needed the app shows
   the Turnstile check, sends its answer to Supabase when it creates the anonymous user (the server verifies it),
   and keeps the session. It is refreshed in the background, so the check is a one-off.
-- **Sharing is two steps:** the file goes in, then the listing. If the listing is refused the file is removed
-  again. Deleting does the same in reverse.
+- **Sharing** uploads the file, then creates the listing. **Deletion** must remove both. If a request fails,
+  reopen Community with the same project and owner to retry; a missing listing alone does not mean the file was removed.
 - **Losing the account** (clearing the app's data) no longer loses your shares, if you kept the recovery code:
   see "Owners and the recovery code" below. Without it they stay until removed in the dashboard.
 
@@ -104,9 +99,9 @@ Row-level security and Storage policies, not the app, are the lock:
 | Who | May |
 |---|---|
 | anyone | list toys, read toy files |
-| an owner | add a file to **its own folder** as `<owner id>/<uuid>.json`, **5 per rolling 24 h** (bucket size limit: 5,120 bytes) |
-| an identity | add a listing for a file that exists, **5 per rolling 24 h** (a trigger serialises this per identity, so racing uploads cannot slip past) |
-| an identity | delete its own file and listing; nothing can be edited or overwritten |
+| an owner | add files to its own folder as `<owner id>/<uuid>.json` (bucket size limit: 5,120 bytes) |
+| an owner | publish up to five retained new listings in a rolling 24-hour window; deletion frees a slot |
+| an owner | replace or delete its own files and listings |
 | an identity | report a toy **once** (`UNIQUE(toy_id, reporter_id)`), and read only its own reports |
 
 Clients get column-level `INSERT` only on `id, title, author, path` (`toy_id, reason` for reports), so
@@ -118,25 +113,23 @@ is ever abused, tighten the limit or add a global ceiling in the policies.
 
 Everything the app downloads is untrusted: a listing is shown only if its path is exactly
 `<user>/<id>.json`, and a file only if it passes `ToyJson.decode` (size, shape, names, ranges, and the code
-must parse). A toy runs in the engine's own interpreter, which has no file, network or device access.
+must parse). Toys run in an interpreter with no filesystem or network API. They can read a fixed set of
+local signals such as tilt and battery level.
 
 ### Who runs it
 
-The source ships no server. A fork or a self-built APK points at its own Supabase project; an official
-release would need a project run by the maintainers, who then pay for it (the free plan is small, see
-below) and handle reports: reports are rows in `toy_reports`, read in the dashboard, and taking something
-down means deleting its row and its file there. That decision is the maintainers' and is not made in code.
+An official release needs a maintainer-owned project and someone responsible for costs, reports and
+takedowns. Reports are in `toy_reports`. To take a share down manually, remove the object through the Storage
+dashboard and remove its listing. Do not delete `storage.objects` rows directly: that can leave the bytes behind.
 
 ### Testing the policies
 
-`supabase/tests/` is plain SQL that runs on any Postgres with `psql` and raises on the first failure:
+From the repository root, against a fresh **disposable** PostgreSQL database:
 
 ```sh
 createdb toytest
-psql -v ON_ERROR_STOP=1 -d toytest \
-     -f supabase/tests/00_supabase_shim.sql \
-     -f supabase/migrations/20261204000000_toy_gallery.sql \
-     -f supabase/tests/toy_gallery_rls.sql        # last line: ALL PASSED
+PGDATABASE=toytest bash supabase/tests/run.sh
 ```
 
-Against a real Supabase database leave out the shim. The script rolls everything back.
+This is the same command CI uses. It installs a test-only Supabase schema shim, applies the migrations, and
+checks the policies. Do not point it at a deployed gallery.

@@ -19,6 +19,9 @@
     <string name="community_recovery_title">Your recovery code</string>
     <string name="community_recovery_none">You don\u2019t have one yet. It is made the first time you share something.</string>
     <string name="community_recovery_warning">Keep this somewhere safe and private. If you clear this app\u2019s data you can use it to get back what you shared; without it that is lost. Anyone who has it can take over your shares, so don\u2019t post it.</string>
+    <string name="community_recovery_legacy">Code from a previous gallery configuration. Its project is unknown. Save it privately and only restore it to the original gallery.</string>
+    <string name="community_recovery_destination">Restore sends the entered code to %1$s.</string>
+    <string name="community_owner_restore_required">This login is not linked to your saved owner. Open Recovery code and restore the code to manage your shares.</string>
     <string name="community_recovery_copy">Copy</string>
     <string name="community_recovery_copied">Copied. Paste it somewhere safe.</string>
     <string name="community_recovery_restore_title">Restore from a code</string>
@@ -57,6 +60,10 @@
     <string name="community_msg_shared">Shared “%1$s”.</string>
     <string name="community_msg_reported">Thanks, we’ll take a look.</string>
     <string name="community_msg_deleted">Removed from the community.</string>
+    <string name="community_err_not_owner">This item does not belong to your current community identity.</string>
+    <string name="community_err_delete_pending">Removal is not complete. We’ll retry when you next open Community.</string>
+    <string name="community_err_delete_store">Couldn’t save the removal status on this phone. Check free space and try again.</string>
+    <string name="community_err_share_unconfirmed">The gallery couldn’t confirm the share. Check your community items before sharing it again.</string>
     <string name="community_msg_sign_in_failed">Sign-in failed: %1$s</string>
     <string name="community_err_network">Couldn’t reach the community. Check your connection.</string>
     <string name="community_err_sign_in">Your identity expired. Try again and we\u2019ll check you once more.</string>

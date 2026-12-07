@@ -6,32 +6,39 @@ import java.security.SecureRandom
 /**
  * Who owns what you shared. The anonymous account is only a login handle; the owner is what a toy
  * belongs to, and the [secret] (the recovery code) is what lets a new account become that owner again.
- * [ownerId] is null until the server has confirmed the registration.
+ * A null [ownerId] is a pending registration unless [requiresRestore] is set: in that case the
+ * login lost its link and the code may only be sent by an explicit restore.
  */
-data class OwnerRecord(val secret: String, val ownerId: String?)
+data class OwnerRecord(val secret: String, val ownerId: String?, val requiresRestore: Boolean = false)
 
 interface OwnerStore {
+    /** Display/copy only. Its project is unknown; never register it or claim it automatically. */
+    val legacyRecoveryCode: String? get() = null
     fun load(): OwnerRecord?
     fun save(record: OwnerRecord)
-    fun clear()
 }
 
 /** On this phone only, and not backed up: a copy of it elsewhere is what lets someone else take over. */
-class PrefsOwnerStore(context: Context) : OwnerStore {
-    private val sp = context.applicationContext.getSharedPreferences("community_owner", Context.MODE_PRIVATE)
+class PrefsOwnerStore(context: Context, config: CommunityConfig) : OwnerStore {
+    private val sp = config.preferences(context, "owner")
+    private val sessions = PrefsSessionStore(context, config)
+    private val legacy = context.applicationContext.getSharedPreferences("community_owner", Context.MODE_PRIVATE)
+
+    override val legacyRecoveryCode: String?
+        get() = legacy.getString("secret", null)?.let(RecoveryCode::normalize)
 
     override fun load(): OwnerRecord? {
         val secret = sp.getString("secret", null) ?: return null
+        val account = sessions.userId
+        if (account == null || account != sp.getString("account", null)) return OwnerRecord(secret, null, requiresRestore = true)
         return OwnerRecord(secret, sp.getString("owner", null))
     }
 
     @Suppress("ApplySharedPref")
     override fun save(record: OwnerRecord) {
-        sp.edit().putString("secret", record.secret).apply { if (record.ownerId != null) putString("owner", record.ownerId) else remove("owner") }.commit()
+        sp.edit().putString("secret", record.secret).putString("owner", record.ownerId)
+            .putString("account", if (record.requiresRestore) null else sessions.userId).commit()
     }
-
-    @Suppress("ApplySharedPref")
-    override fun clear() { sp.edit().clear().commit() }
 }
 
 /**
@@ -41,7 +48,6 @@ class PrefsOwnerStore(context: Context) : OwnerStore {
 class AccountOwner(private val auth: CommunityAuth) : OwnerStore {
     override fun load(): OwnerRecord? = auth.session()?.userId?.let { OwnerRecord("", it.lowercase()) }
     override fun save(record: OwnerRecord) = Unit
-    override fun clear() = Unit
 }
 
 /**

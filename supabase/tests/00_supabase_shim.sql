@@ -28,6 +28,7 @@ create table if not exists storage.objects (
   id uuid primary key default gen_random_uuid(),
   bucket_id text references storage.buckets (id),
   name text not null,
+  metadata jsonb,
   owner uuid default auth.uid(),
   created_at timestamptz not null default now(),
   unique (bucket_id, name)

@@ -7,6 +7,25 @@ on:
     branches: ["**"]
 
 jobs:
+  gallery-policies:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: gallery_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations and test gallery policies
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: gallery_test
+        run: bash supabase/tests/run.sh
+
   build:
     runs-on: ubuntu-latest
 

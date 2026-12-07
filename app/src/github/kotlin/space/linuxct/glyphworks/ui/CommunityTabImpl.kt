@@ -104,7 +104,7 @@ fun CommunityScreen(
     var opened by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(active) { if (active) opened = true }
     LaunchedEffect(opened) { if (opened) controller.reload() }
-    LifecycleResumeEffect(opened) { if (opened) controller.refreshAccount(); onPauseOrDispose { } }
+    LifecycleResumeEffect(active) { if (active) controller.refreshAccount(); onPauseOrDispose { } }
     LaunchedEffect(typed) { if (typed != controller.query) { delay(400); controller.search(typed) } }
     LaunchedEffect(selectedId, selected?.toy == null) { selected?.let(controller::load) }
     val say = controller.message
@@ -160,7 +160,7 @@ fun CommunityScreen(
     }
     reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
     if (naming) UsernameDialog(controller) { naming = false }
-    if (recovering) RecoveryDialog(controller) { recovering = false }
+    if (recovering) RecoveryDialog(controller, config.baseUrl) { recovering = false }
     pickerContent?.let { (toys, animations) -> SharePicker(toys, animations, onPick = { r -> pickerContent = null; request = r }) { pickerContent = null } }
     request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, captchaDialog = captchaDialog) }
     gate.pending?.let { ask -> captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
@@ -176,7 +176,7 @@ private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onN
         if (controller.configured) OutlinedButton(onClick = onName, enabled = !controller.busy, modifier = Modifier.testTag("community-username")) {
             Text(controller.username?.let { stringResource(R.string.community_username_is, it) } ?: stringResource(R.string.community_username_choose), maxLines = 1)
         }
-        if (controller.configured) TextButton(onClick = onRecovery, enabled = !controller.busy, modifier = Modifier.testTag("community-recovery")) {
+        if (controller.configured || controller.legacyRecoveryCode != null) TextButton(onClick = onRecovery, enabled = !controller.busy, modifier = Modifier.testTag("community-recovery")) {
             Text(stringResource(R.string.community_recovery_button), maxLines = 1)
         }
         if (controller.account != null) Text(stringResource(R.string.community_verified), style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("community-verified"))
@@ -184,8 +184,7 @@ private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onN
 }
 
 @Composable
-private fun RecoveryDialog(controller: CommunityController, onClose: () -> Unit) {
-    val context = LocalContext.current
+private fun RecoveryDialog(controller: CommunityController, destination: String, onClose: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     val code = controller.recoveryCode
     AlertDialog(
@@ -193,20 +192,19 @@ private fun RecoveryDialog(controller: CommunityController, onClose: () -> Unit)
         title = { Text(stringResource(R.string.community_recovery_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (code == null) Text(stringResource(R.string.community_recovery_none), modifier = Modifier.testTag("recovery-none"))
-                else {
-                    Text(RecoveryCode.display(code), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("recovery-code"))
-                    Text(stringResource(R.string.community_recovery_warning), style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
-                        val clip = android.content.ClipData.newPlainText("", code)
-                        // keep it out of the clipboard preview and history where the system allows
-                        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                        context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
-                        Toast.makeText(context, R.string.community_recovery_copied, Toast.LENGTH_SHORT).show()
-                    }, modifier = Modifier.testTag("recovery-copy")) { Text(stringResource(R.string.community_recovery_copy)) }
+                if (code == null && controller.legacyRecoveryCode == null) {
+                    Text(stringResource(R.string.community_recovery_none), modifier = Modifier.testTag("recovery-none"))
                 }
+                if (code != null) {
+                    DisplayRecoveryCode(code, "recovery", R.string.community_recovery_warning)
+                }
+                controller.legacyRecoveryCode?.takeIf { it != code }?.let {
+                    DisplayRecoveryCode(it, "legacy-recovery", R.string.community_recovery_legacy)
+                }
+                if (!controller.configured) return@Column
                 Text(stringResource(R.string.community_recovery_restore_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.community_recovery_restore_hint), style = MaterialTheme.typography.bodySmall)
+                if (destination.isNotEmpty()) Text(stringResource(R.string.community_recovery_destination, destination), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("recovery-field"))
                 Button(
                     onClick = { controller.restore(typed) { onClose() } },
@@ -217,6 +215,20 @@ private fun RecoveryDialog(controller: CommunityController, onClose: () -> Unit)
         },
         confirmButton = { TextButton(onClick = onClose, enabled = !controller.busy) { Text(stringResource(R.string.community_close)) } },
     )
+}
+
+@Composable
+private fun DisplayRecoveryCode(code: String, tag: String, warning: Int) {
+    val context = LocalContext.current
+    Text(RecoveryCode.display(code), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("$tag-code"))
+    Text(stringResource(warning), style = MaterialTheme.typography.bodySmall)
+    OutlinedButton(onClick = {
+        val clip = android.content.ClipData.newPlainText("", code)
+        // Keep it out of the clipboard preview and history where the system allows.
+        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+        Toast.makeText(context, R.string.community_recovery_copied, Toast.LENGTH_SHORT).show()
+    }, modifier = Modifier.testTag("$tag-copy")) { Text(stringResource(R.string.community_recovery_copy)) }
 }
 
 @Composable

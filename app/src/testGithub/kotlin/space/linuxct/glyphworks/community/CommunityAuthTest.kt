@@ -128,6 +128,21 @@ class CommunityAuthTest {
         assertFalse(CommunityConfig("https://x.supabase.co", " ").isConfigured)
         assertFalse(CommunityConfig("https://x .co", "k").isConfigured)
         assertFalse(CommunityConfig("", "").isConfigured)
+        for (invalid in listOf("https://", "https:///project", "https://user@x.example", "https://x.example:90000", "https://x.example?q=1", "https://x.example/#section")) {
+            assertFalse(invalid, CommunityConfig(invalid, "k").isConfigured)
+        }
         assertTrue(CONFIG.isConfigured)
+    }
+
+    @Test fun anInvalidEndpointCannotSignUpRefreshUseABearerOrLogOutRemotely() {
+        val bad = CommunityAuth(CONFIG.copy(baseUrl = "https://"), http, store) { now }
+        assertTrue(bad.signInAnonymously(TOKEN) is SignIn.Failed)
+        for (expires in listOf(now - 1, now + 600_000)) {
+            store.session = CommunitySession("secret-access", "secret-refresh", expires, USER)
+            assertFalse(bad.isSignedIn())
+            assertNull(bad.session())
+            bad.signOut()
+        }
+        assertTrue(http.requests.isEmpty())
     }
 }

@@ -24,13 +24,15 @@ interface SessionStore {
     fun clear()
 }
 
-class PrefsSessionStore(context: Context) : SessionStore {
-    private val sp = context.applicationContext.getSharedPreferences("community_session", Context.MODE_PRIVATE)
+class PrefsSessionStore(context: Context, config: CommunityConfig) : SessionStore {
+    // An unscoped legacy token has no trustworthy destination, even if its unverified JWT names one.
+    private val sp = config.preferences(context, "session")
+    internal val userId: String? get() = sp.getString("user", null)
 
     override fun load(): CommunitySession? {
         val a = sp.getString("access", null) ?: return null
         val r = sp.getString("refresh", null) ?: return null
-        val u = sp.getString("user", null) ?: return null
+        val u = userId ?: return null
         return CommunitySession(a, r, sp.getLong("expires", 0), u)
     }
 
@@ -68,6 +70,7 @@ class CommunityAuth(
     /** [captchaToken] is Turnstile's answer, or null when the project does not use Turnstile. */
     @Synchronized
     fun signInAnonymously(captchaToken: String?): SignIn {
+        if (!config.isConfigured) return SignIn.Failed("The community gallery is not configured.")
         // There is no login to get an identity back, so one that is stored is never replaced by a new one
         // (that would orphan everything shared with it). It goes only when the server says it is gone.
         if (store.load() != null) return SignIn.Failed("An identity is already kept on this phone.")
@@ -87,6 +90,7 @@ class CommunityAuth(
     /** The current session, refreshed if it is about to expire; null when there is none. */
     @Synchronized
     fun session(): CommunitySession? {
+        if (!config.isConfigured) return null
         val s = store.load() ?: return null
         if (s.expiresAtMs - EXPIRY_MARGIN_MS > nowMs()) return s
         val body = buildJsonObject { put("refresh_token", s.refreshToken) }.toString()
@@ -106,14 +110,14 @@ class CommunityAuth(
     }
 
     /** True while an identity is kept on this phone, even if it cannot be renewed right now. */
-    fun isSignedIn(): Boolean = store.load() != null
+    fun isSignedIn(): Boolean = config.isConfigured && store.load() != null
 
 
-    /** Forgets the identity on this phone. Toys it shared can no longer be deleted from here. */
+    /** Forgets the login on this phone; a kept owner code can still recover its shares. */
     fun signOut() {
         val s = store.load()
         store.clear()
-        if (s != null) runCatching { http.execute(request("POST", "/auth/v1/logout", "{}", bearer = s.accessToken)) }
+        if (config.isConfigured && s != null) runCatching { http.execute(request("POST", "/auth/v1/logout", "{}", bearer = s.accessToken)) }
     }
 
     private fun request(method: String, path: String, body: String?, bearer: String? = null) = HttpRequest(

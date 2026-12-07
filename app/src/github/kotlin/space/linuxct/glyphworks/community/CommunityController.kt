@@ -80,6 +80,7 @@ class CommunityController(
     /** The recovery code this phone holds, or null before the first share. Whoever has it can take over what you shared. */
     var recoveryCode by mutableStateOf(client.owners.load()?.secret?.takeIf { it.isNotEmpty() })
         private set
+    val legacyRecoveryCode = client.owners.legacyRecoveryCode
 
     /** The owner this phone shares as, once the server has confirmed it. A toy is yours if it belongs to this. */
     var ownerId by mutableStateOf(client.ownerId())
@@ -110,6 +111,10 @@ class CommunityController(
             Failure.NAME_TAKEN -> R.string.community_err_name_taken
             Failure.BAD_CODE -> R.string.community_err_bad_code
             Failure.TOO_SOON -> R.string.community_err_too_soon
+            Failure.NOT_OWNER -> R.string.community_err_not_owner
+            Failure.DELETE_PENDING -> R.string.community_err_delete_pending
+            Failure.DELETE_STORE -> R.string.community_err_delete_store
+            Failure.SHARE_UNCONFIRMED -> R.string.community_err_share_unconfirmed
         },
     )
 
@@ -195,9 +200,15 @@ class CommunityController(
     fun refreshAccount() {
         scope.launch {
             account = withContext(io) { auth.session() }
+            ownerId = if (account == null) null else withContext(io) { client.ownerId() }
+            if (ownerId == null) username = null
             if (account != null) {
                 syncOwner()
                 (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
+                when (val retry = withContext(io) { client.retryPendingDeletions() }) {
+                    is Outcome.Failed -> message = failureText(retry)
+                    is Outcome.Ok -> if (retry.value > 0) reload()
+                }
             }
         }
     }
@@ -217,17 +228,16 @@ class CommunityController(
     }
 
     /**
-     * The server is the authority on who owns what. If the recovery code was used on another phone, this account
-     * is no longer linked: forget the local owner (the toys stay with the code's holder), so the next share starts a
-     * fresh one instead of pretending.
+     * An absent link can mean the login expired, not just that ownership was transferred. Keep the
+     * code for explicit recovery, but never associate it with an unconfirmed (or different) owner.
      */
     private suspend fun syncOwner() {
         val rec = client.owners.load() ?: return
         if (rec.secret.isEmpty() || rec.ownerId == null) return
         when (val r = withContext(io) { client.myOwner() }) {
-            is Outcome.Ok -> when {
-                r.value == null -> { client.owners.clear(); ownerId = null; recoveryCode = null }
-                r.value != rec.ownerId -> { client.owners.save(rec.copy(ownerId = r.value)); ownerId = r.value }
+            is Outcome.Ok -> if (r.value != rec.ownerId && client.owners.load() == rec) {
+                client.owners.save(OwnerRecord(rec.secret, null, requiresRestore = true))
+                ownerId = null; username = null; recoveryCode = rec.secret
             }
             is Outcome.Failed -> Unit        // offline or limited: what we have is still the best guess
         }
@@ -243,6 +253,11 @@ class CommunityController(
      */
     private suspend fun ensureOwner(): Boolean {
         val rec = client.owners.load()
+        if (rec?.requiresRestore == true) {
+            ownerId = null; username = null; recoveryCode = rec.secret
+            message = Say(R.string.community_owner_restore_required)
+            return false
+        }
         if (rec?.ownerId != null) { ownerId = rec.ownerId; return true }
         val secret = rec?.secret?.takeIf { it.isNotEmpty() } ?: newCode().also { client.owners.save(OwnerRecord(it, null)) }
         return when (val r = withContext(io) { client.registerOwner(secret) }) {
@@ -273,13 +288,25 @@ class CommunityController(
 
     /** True once there is an identity to act as; asks for the Turnstile check first if there is none. */
     private suspend fun ensureAccount(): Boolean {
-        withContext(io) { auth.session() }?.let { account = it; return true }
+        withContext(io) { auth.session() }?.let {
+            if (account?.userId != it.userId) {
+                ownerId = withContext(io) { client.ownerId() }
+                username = null
+            }
+            account = it
+            return true
+        }
+        account = null; ownerId = null; username = null
         // kept but not renewable right now (rate limit, outage): wait, and never make a second identity
         if (withContext(io) { auth.isSignedIn() }) { message = Say(R.string.community_msg_identity_later); return false }
         val token = if (needsCaptcha) captcha.token() else null
         if (needsCaptcha && token == null) { message = Say(R.string.community_msg_verify_cancelled); return false }
         return when (val r = withContext(io) { auth.signInAnonymously(token) }) {
-            is SignIn.Done -> { account = r.session; true }
+            is SignIn.Done -> {
+                account = r.session
+                ownerId = withContext(io) { client.ownerId() }
+                true
+            }
             is SignIn.Failed -> { message = Say(R.string.community_msg_sign_in_failed, listOf(r.message)); false }
         }
     }
@@ -354,7 +381,6 @@ class CommunityController(
         scope.launch {
             busy = true
             try {
-                if (!ensureIdentity()) return@launch
                 when (val r = withContext(io) { client.delete(item) }) {
                     is Outcome.Ok -> { items = items.filter { it.id != item.id }; message = Say(R.string.community_msg_deleted); onDone() }
                     is Outcome.Failed -> message = failureText(r)

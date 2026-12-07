@@ -53,7 +53,7 @@ class CommunityShareTest {
     private val http = FakeHttp()
     private val sessions = MemorySessionStore()
     private val auth = CommunityAuth(CONFIG, http, sessions) { 1_000L }
-    private val client = ToyGalleryClient(CONFIG, http, auth)
+    private val client = testGalleryClient(CONFIG, http, auth)
     private val gate = CaptchaGate()
     private var done = 0
 

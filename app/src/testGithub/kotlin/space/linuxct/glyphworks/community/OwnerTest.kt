@@ -42,7 +42,7 @@ class OwnerTest {
     private val sessions = MemorySessionStore()
     private val owners = MemoryOwnerStore()
     private val auth = CommunityAuth(CONFIG, http, sessions) { 1_000L }
-    private val client = ToyGalleryClient(CONFIG, http, auth, owners)
+    private val client = testGalleryClient(CONFIG, http, auth, owners)
     private val OWNER = "33333333-3333-3333-3333-333333333333"
     private val CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ"
     private var asked = 0
@@ -99,6 +99,10 @@ class OwnerTest {
         signedIn(sessions)
         http.on("/rest/v1/rpc/my_owner", 200, "null"); assertNull((client.myOwner() as Outcome.Ok).value)
         http.on("/rest/v1/rpc/my_owner", 200, uuidJson(OWNER.uppercase())); assertEquals(OWNER, (client.myOwner() as Outcome.Ok).value)
+        for (body in listOf("{}", "[]", "\"not-an-owner\"", "not json")) {
+            http.on("/rest/v1/rpc/my_owner", 200, body)
+            assertEquals(body, Failure.SERVER, failed(client.myOwner()))
+        }
     }
 
     @Test fun sharingFilesUnderTheOwnerNotTheAccount() {
@@ -182,11 +186,18 @@ class OwnerTest {
         assertEquals("what the phone had is untouched", OwnerRecord("KEEPKEEPKEEPKEEPKEEPKEEP", OWNER), owners.record)
     }
 
-    @Test fun ifTheCodeWasUsedOnAnotherPhoneThisOneStopsClaimingToBeTheOwner() {
-        signedIn(sessions); owners.record = OwnerRecord(CODE, OWNER)
-        http.on("/rest/v1/rpc/my_owner", 200, "null"); http.on("/rest/v1/profiles", 200, "[]")
-        val c = controller(); c.refreshAccount()
-        assertNull(owners.record); assertNull(c.ownerId); assertNull(c.recoveryCode)
+    @Test fun aMissingOrDifferentLinkDoesNotDiscardOrReassignTheCode() {
+        signedIn(sessions)
+        for (reply in listOf("null", uuidJson(OTHER))) {
+            owners.record = OwnerRecord(CODE, OWNER)
+            http.on("/rest/v1/rpc/my_owner", 200, reply)
+            val c = controller(); c.refreshAccount()
+            assertEquals(OwnerRecord(CODE, null, requiresRestore = true), owners.record)
+            assertNull(c.ownerId); assertEquals(CODE, c.recoveryCode)
+            c.shareToy("Rain", SAMPLE_TOY)
+            assertEquals(R.string.community_owner_restore_required, c.message?.res)
+            assertTrue(http.requests.none { it.body.orEmpty().contains(CODE) || it.url.contains("/storage/") })
+        }
     }
 
     @Test fun offlineDoesNotMakeThePhoneForgetItsOwner() {
@@ -199,6 +210,7 @@ class OwnerTest {
         owners.record = OwnerRecord(CODE, OWNER)
         val c = controller()
         assertEquals(OWNER, c.ownerId)
-        assertNull("a phone with no code has no owner", controller().let { owners.clear(); CommunityController(client, auth, ToyStore(File(tmp.root, "t3")), CoroutineScope(Dispatchers.Unconfined)).ownerId })
+        owners.record = null
+        assertNull("a phone with no code has no owner", controller().ownerId)
     }
 }
