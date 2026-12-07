@@ -54,7 +54,7 @@ class ToyEditorUiTest {
 
     private fun show(toy: Toy = Toy(), onChanged: (Toy) -> Unit = {}): EditorHolder {
         val holder = EditorHolder(ToyEditorState(toy) { 1_700_000_000L }, onChanged)
-        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(holder, "Test toy", onClose = {}) } }
+        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(holder, "Test toy", onClose = {}, onExport = {}) } }
         return holder
     }
 
@@ -149,7 +149,7 @@ class ToyEditorUiTest {
         while (s.insert(Slot.Root(Hook.START), TSet(s.newId(), Name("variable_name_${i++}"), Bin("+", IntLit(123456), IntLit(654321)))) == EditResult.Applied) { }
         val full = s.toy
         val h = EditorHolder(s)
-        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(h, "Full", onClose = {}) } }
+        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(h, "Full", onClose = {}, onExport = {}) } }
         val blocked = h.run { s.insert(Slot.Root(Hook.START), TSet(s.newId(), Name("variable_name_$i"), Bin("+", IntLit(123456), IntLit(654321)))) }
         compose.waitForIdle()
         assertTrue(blocked is EditResult.Blocked)

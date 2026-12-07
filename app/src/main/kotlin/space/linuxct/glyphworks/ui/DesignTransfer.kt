@@ -67,8 +67,10 @@ internal fun readDesign(context: Context, uri: Uri): DesignCodec.Result = try {
     DesignCodec.Result.Invalid(DesignCodec.REASON_UNREADABLE)
 }
 
-internal fun writeDesign(context: Context, uri: Uri, design: Design): Boolean = try {
-    val bytes = DesignCodec.encode(design).toByteArray(Charsets.UTF_8)
+internal fun writeDesign(context: Context, uri: Uri, design: Design): Boolean =
+    writeJsonDocument(context, uri, DesignCodec.encode(design))
+
+internal fun writeJsonDocument(context: Context, uri: Uri, document: String): Boolean = try {
     // "wt" truncates first, so overwriting a longer file leaves no tail behind. Some
     // providers reject the mode, and then the file has to do.
     val stream = try {
@@ -80,13 +82,13 @@ internal fun writeDesign(context: Context, uri: Uri, design: Design): Boolean = 
         false
     } else {
         stream.use {
-            it.write(bytes)
+            it.write(document.toByteArray(Charsets.UTF_8))
             it.flush()
         }
         true
     }
 } catch (e: Exception) {
-    DebugLog.w(TAG, "export of ${design.id} failed: ${e.message}")
+    DebugLog.w(TAG, "export failed: ${e.message}")
     false
 }
 

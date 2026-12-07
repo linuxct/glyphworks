@@ -52,6 +52,7 @@ import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
+import space.linuxct.glyphworks.ui.rememberToyExporter
 import space.linuxct.glyphworks.ui.showOnMatrixMessage
 import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
@@ -198,6 +199,7 @@ private fun ToyList(
 private fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, feed: FeedControl, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val exportToy = rememberToyExporter()
     var name by remember(entry.id) { mutableStateOf(entry.name) }
     var renaming by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Job?>(null) }
@@ -265,6 +267,7 @@ private fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, feed: FeedCont
     ToyEditorScreen(
         holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = { flush(onSaved = onClose) },
         onTitleClick = { renaming = true },
+        onExport = { exportToy(entry.copy(name = name.trim(), toy = holder.state.toy)) },
         onShow = {
             // the autosave is debounced, so write what is on screen before the matrix reads it
             flush {

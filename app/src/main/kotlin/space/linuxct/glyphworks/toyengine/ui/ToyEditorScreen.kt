@@ -31,6 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -70,7 +74,7 @@ private val WARN_INK = Color(0xFF3A2A00)
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, modifier: Modifier = Modifier, onTitleClick: (() -> Unit)? = null, onShow: (() -> Unit)? = null) {
+fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, onExport: () -> Unit, modifier: Modifier = Modifier, onTitleClick: (() -> Unit)? = null, onShow: (() -> Unit)? = null) {
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         // The keyboard is left out on purpose: the sheet handles it, and the screen under it must not jump.
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.exclude(WindowInsets.ime))) {
@@ -83,7 +87,12 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, mo
                 if (onShow != null) TextButton(onClick = onShow, modifier = Modifier.testTag("show-on-matrix")) { Text(stringResource(R.string.toy_show_on_matrix)) }
                 TextButton(onClick = { holder.undo() }, enabled = holder.state.canUndo.also { @Suppress("UNUSED_EXPRESSION") holder.rev }, modifier = Modifier.testTag("undo")) { Text(stringResource(R.string.toy_undo)) }
             }
-            BudgetBadge(holder)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { BudgetBadge(holder) }
+                IconButton(onClick = onExport) {
+                    Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.create_export))
+                }
+            }
             FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = holder.view == TopView.BLOCKS, onClick = { holder.view = TopView.BLOCKS }, label = { Text(stringResource(R.string.toy_view_blocks)) }, modifier = Modifier.testTag("view-blocks"))
                 FilterChip(selected = holder.view == TopView.CODE, onClick = { holder.view = TopView.CODE }, label = { Text(stringResource(R.string.toy_view_code)) }, modifier = Modifier.testTag("view-code"))

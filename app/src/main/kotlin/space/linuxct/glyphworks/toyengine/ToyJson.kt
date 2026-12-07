@@ -45,7 +45,7 @@ object ToyJson {
 
     fun utf8Size(toy: Toy): Int = encode(toy).toByteArray(Charsets.UTF_8).size
 
-    private fun canonical(toy: Toy): JsonObject = buildJsonObject {
+    internal fun canonical(toy: Toy): JsonObject = buildJsonObject {
         put("v", VERSION)
         put("author", toy.author)
         put("modified", toy.modified)
@@ -79,7 +79,21 @@ object ToyJson {
         if (text.toByteArray(Charsets.UTF_8).size > ToyBudget.MAX_BYTES) return Result.Invalid("This toy is larger than 5 KB.")
         val root = try { Json.parseToJsonElement(text) } catch (_: Exception) { return Result.Invalid("This is not valid JSON.") }
         if (root !is JsonObject) return Result.Invalid("This is not a toy.")
-        return try { Result.Ok(read(root)) } catch (e: Bad) { Result.Invalid(e.message ?: "This toy is not valid.") }
+        return readChecked(root)
+    }
+
+    /** A nested payload has no stand-alone input stream; apply the same compact UTF-8 limit. */
+    internal fun decodePayload(root: JsonObject): Result {
+        if (root.toString().toByteArray(Charsets.UTF_8).size > ToyBudget.MAX_BYTES) {
+            return Result.Invalid("This toy is larger than 5 KB.")
+        }
+        return readChecked(root)
+    }
+
+    private fun readChecked(root: JsonObject): Result = try {
+        Result.Ok(read(root))
+    } catch (e: Bad) {
+        Result.Invalid(e.message ?: "This toy is not valid.")
     }
 
     private class Bad(m: String) : Exception(m)
