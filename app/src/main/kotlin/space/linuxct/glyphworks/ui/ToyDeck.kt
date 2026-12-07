@@ -284,9 +284,9 @@ internal fun ToyDeck(
                 // Keep only the visible cards and the next entering pair composed.
                 if (abs(index - state.position) <= 3.2f) {
                     val centered = id == state.selectedId
-                    val regular = id in SCREEN_DISPLAY_NAMES
+                    val regular = id != ToyRequest.ID && id != DisabledToys.ID
                     val enabled = state.isEnabled(id)
-                    val name = stringResource(toyCardTitle(id))
+                    val name = deckTitle(id, rememberFeedEntries())
                     val status = if (!regular) null else stringResource(if (enabled) R.string.toys_enabled else R.string.toys_disabled)
                     val slot = index - state.position
                     val materialDistance = if (lucent) abs(slot) else 0f

@@ -80,6 +80,10 @@
             android:name=".ui.design.DesignDemoActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".toyengine.ui.ToyBuilderActivity"
+            android:exported="false" />
+
         <service
             android:name=".notifications.GlyphNotificationListenerService"
             android:exported="false"

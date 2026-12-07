@@ -1,0 +1,59 @@
+# Toy builder
+
+The Toy builder makes small interactive toys for the 13×13 matrix: pixels, animations and a little
+logic ("when the button is pressed, move the cactus"). Toys are files on the phone and play on the
+Glyph Matrix as entries in the toy feed.
+
+- **Build:** Create tab → **Open the Toy builder**.
+- **Where the code is:** `toyengine/` (engine, format, editor state, UI). It uses no network and is the
+  same in both builds.
+
+## The toy format
+
+One compact JSON object, at most **5,120 bytes of UTF-8**. The same bytes are what the editor
+measures, what the gallery stores and what the database's size check counts.
+
+```json
+{"v":1,"author":"you","modified":1793717220,
+ "framedata":{"dino":{"pixels":[43,44],"brightness":{"default":50,"30":[43]}}},
+ "animation":{"run":{"frames":["dino","dino2"],"dif":0.3,"loop":false}},
+ "code":"def on_start():\n play_anim(\"run\")"}
+```
+
+- `pixels` are cell ids `0..168` (`id = y*13 + x`). `brightness.default` is `0..100` (100 if absent);
+  `"30":[43]` sets pixel 43 to 30 %.
+- `dif` is the step delay in seconds. `loop` is true unless it says `false`.
+- Defaults are left out, ids are sorted, key order is fixed: equal toys are equal bytes.
+- `glyph.design` files import into this format (`ToyImport`); the 13×13 `bellsprout` artwork is used.
+
+## The code
+
+A small Python subset (polygons are written `poly(…)` in code), stored minified (one space per indent). The editor writes it; nobody has to.
+
+```python
+def on_start():
+ d=poly((2,10),(2,12))
+ poly((14,10),(14,12),tag="cactus")
+def on_tick():
+ for c in polys("cactus"):
+  c.move(-1,0)
+  if c.collided_with(d):
+   stop()
+```
+
+- Hooks: `on_start`, `on_press`, `on_tick`. All share one variable scope.
+- `while every(0.5,cond):` **holds** the branch until `cond` is false; `while every_bg(0.5,cond):` runs in
+  the **background** and the steps below carry on. Intervals are at least 0.05 s; a Hold loop is cut off
+  after 10,000 steps; `stop()` ends every loop. A background loop needs a `stop()` or an exit condition.
+- Questions about the phone (no arguments): `shaken()` (true once per shake), `tilt_x()`, `tilt_y()`,
+  `tilt_z()`, `heading()`, `light()`, `battery()`, `charging()`, `now_hour()`, `now_minute()`, `now_second()`,
+  `elapsed()`; plus `abs`, `min`, `max`. They only read; a toy cannot change anything on the phone. See
+  [TECHNICAL.md](TECHNICAL.md#toy-builder-asking-the-phone).
+- `wait(sec)` pauses just this branch, then carries on below it (at least 0.05 s, at most an hour).
+- `game_mode(True)` takes the Essential Key for the toy: every short press goes to it, instantly, and changing
+  toy takes **two long presses**. `game_mode(False)` gives it back. Use it for games.
+- `poly((x,y),…)` is a dot or an open polyline (repeat the first point to close it); `obs.x`, `obs.y`,
+  `obs.collided`, `obs.move`, `obs.set_pos`, `obs.collided_with`, `obs.destroy`. Coordinates are clamped
+  to ±1024, off-screen parts are clipped, the circular mask applies only at output.
+- Limits that protect the phone from a shared toy: nesting depth 48, 64 background loops, 200 polys.
+

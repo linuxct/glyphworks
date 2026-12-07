@@ -107,6 +107,10 @@ object PrefKeys {
     const val TIMER_CHIMED_FOR = "timerChimedFor"
     const val TIMER_CHIMED_FOR_DEF = 0L
 
+    /** Comma-separated feed ids (`toy:<id>`, `design:<id>`) the person added to the toy feed. */
+    const val FEED_ITEMS = "feedItems"
+    const val FEED_ITEMS_DEF = ""
+
     const val CUSTOM_DESIGN_ID = "customDesignId"
     const val CUSTOM_DESIGN_ID_DEF = ""
 

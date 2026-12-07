@@ -8,6 +8,11 @@ import space.linuxct.glyphworks.ui.installOptionalHooks
 import space.linuxct.glyphworks.review.createReviewUsageRecorder
 import space.linuxct.glyphworks.core.AndroidRenderScheduler
 import space.linuxct.glyphworks.core.AutoBrightness
+import space.linuxct.glyphworks.core.FeedCatalog
+import space.linuxct.glyphworks.core.FeedEntry
+import space.linuxct.glyphworks.core.FeedIds
+import space.linuxct.glyphworks.core.FeedKind
+import space.linuxct.glyphworks.core.FeedScreens
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.Events
 import space.linuxct.glyphworks.core.GlyphLink
@@ -25,6 +30,8 @@ import space.linuxct.glyphworks.designs.DesignStore
 import space.linuxct.glyphworks.key.KeyActionRouter
 import space.linuxct.glyphworks.notifications.AndroidPlayback
 import space.linuxct.glyphworks.screens.CustomScreen
+import space.linuxct.glyphworks.toyengine.ToyStore
+import space.linuxct.glyphworks.toyengine.forApp
 import space.linuxct.glyphworks.screens.ScreenRegistry
 import space.linuxct.glyphworks.sensors.CompassSensor
 import space.linuxct.glyphworks.sensors.InclineSensor
@@ -60,6 +67,13 @@ object Core {
 
     lateinit var designStore: DesignStore
         private set
+
+    lateinit var toyStore: ToyStore
+        private set
+
+    /** Which toys and designs have their own place in the feed. Never null, so UI can read it freely. */
+    val feed = FeedCatalog()
+    private lateinit var feedScreens: FeedScreens
 
     lateinit var glyphLink: GlyphLink
         private set
@@ -130,8 +144,21 @@ object Core {
             ambientAiApp = AmbientAiAppState(),
         )
 
+        toyStore = ToyStore.forApp(app)
+        feedScreens = FeedScreens(
+            toys = { id -> toyStore.load(id)?.toy },
+            designs = { id -> designStore.load(id) },
+        )
+        // A fixed set of screens plus whatever the person has added to the feed, which changes
+        // while the session runs. The feed's screens are kept per id, so a running one stays put.
+        val builtIn = ScreenRegistry.create(playbackSystemFont = ::systemPlaybackColumns)
+        // The toy being played without being added is a screen too, but not part of the rotation.
+        fun feedAll() = feedScreens.screensFor(
+            feed.entries + listOfNotNull(feed.playing?.takeIf { p -> feed.entries.none { it.id == p.id } }),
+        )
         screenManager = ScreenManager(
-            allScreens = ScreenRegistry.create(playbackSystemFont = ::systemPlaybackColumns),
+            screens = { builtIn + feedAll().filter { s -> feed.entries.any { it.id == s.id } } },
+            extraScreens = { feedAll().filter { s -> feed.entries.none { it.id == s.id } } },
             prefs = prefs,
             ports = ports,
             scheduler = scheduler,
@@ -176,8 +203,57 @@ object Core {
         }
 
         built = true
+        refreshFeed()
         glyphLink.onUserUnlocked = { arbiter.revive() }
         arbiter.revive()
+    }
+
+    /** A fresh screen for a feed id, for in-app previews; never the one the session is running. */
+    fun createFeedScreen(id: String) = feedScreens.create(id)
+
+    /** The feed ids the person has added, in the order they were added. */
+    fun feedIds(): List<String> = FeedIds.parse(prefs.getString(PrefKeys.FEED_ITEMS, PrefKeys.FEED_ITEMS_DEF))
+
+    fun isInFeed(feedId: String): Boolean = feedId in feedIds()
+
+    fun setInFeed(feedId: String, inFeed: Boolean) {
+        if (!FeedIds.isFeed(feedId)) return
+        val now = feedIds().filter { it != feedId } + if (inFeed) listOf(feedId) else emptyList()
+        prefs.putString(PrefKeys.FEED_ITEMS, now.joinToString(","))
+        refreshFeed()
+    }
+
+    /**
+     * Re-reads the stores for what is in the feed: names, and which toys and designs still exist.
+     * Reading files is allowed on the render thread (`onActivate` already does it), so it all
+     * happens there, in order with whatever the caller does next. If the toy on the matrix is a
+     * feed entry it is restarted, so an edit shows up.
+     */
+    fun refreshFeed() {
+        scheduler.run {
+            feed.update(feedIds().mapNotNull(::feedEntry))
+            // a toy that was only being played is forgotten once something else is showing
+            feed.playing?.let { p -> if (feedEntry(p.id) == null || screenManager.currentScreen().id != p.id) feed.playing = null }
+            if (FeedIds.isFeed(screenManager.currentScreen().id)) screenManager.refreshCurrentScreen()
+        }
+    }
+
+    private fun feedEntry(id: String): FeedEntry? = when (FeedIds.kindOf(id)) {
+        FeedKind.TOY -> toyStore.load(FeedIds.rawId(id))?.let { FeedEntry(id, it.name.ifBlank { "Toy" }, FeedKind.TOY) }
+        FeedKind.DESIGN -> designStore.load(FeedIds.rawId(id))?.let { FeedEntry(id, it.name.ifBlank { "Design" }, FeedKind.DESIGN) }
+        null -> null
+    }
+
+    /**
+     * Plays a toy or design on the matrix right now without adding it to the feed. It stays until
+     * the next change of toy, and then it is gone from the rotation like it never was in it.
+     */
+    fun playNow(feedId: String) {
+        scheduler.run {
+            val entry = feedEntry(feedId) ?: return@run
+            if (feed.entries.none { it.id == feedId }) feed.playing = entry
+            screenManager.play(feedId)
+        }
     }
 
     private fun installLogcatSink() {
