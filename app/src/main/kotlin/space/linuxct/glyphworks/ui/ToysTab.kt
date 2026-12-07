@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -59,7 +58,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -167,8 +165,7 @@ internal fun ToysTab(
     var dialogId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingOrder by rememberSaveable { mutableStateOf(false) }
     var explainingDisabled by rememberSaveable { mutableStateOf(false) }
-    var managing by rememberSaveable { mutableStateOf(false) }
-    val modalOpen = dialogId != null || editingOrder || explainingDisabled || managing
+    val modalOpen = dialogId != null || editingOrder || explainingDisabled
     var revision by remember { mutableIntStateOf(0) }
     var resumed by remember { mutableStateOf(false) }
     var motion by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
@@ -348,13 +345,6 @@ internal fun ToysTab(
                     modifier = if (lucent) Modifier.padding(top = LucentDeckSectionPadding) else Modifier,
                 )
             }
-            item("manage") {
-                // add or remove toys without swiping through the whole deck to find them
-                TextButton(onClick = { managing = true }, modifier = Modifier.padding(top = 8.dp).testTag("manage-toys")) {
-                    Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp))
-                    Text(stringResource(R.string.toys_manage), Modifier.padding(start = 8.dp))
-                }
-            }
             if (!lucent && !disabledSelected) item("hint") {
                 Text(
                     stringResource(when {
@@ -378,7 +368,6 @@ internal fun ToysTab(
             }
         } else ScreenSettingsDialog(id) { dialogId = null; revision++ }
     }
-    if (managing) ToyManagerDialog(remember { CoreToyManagerBackend(context.applicationContext) }) { managing = false; revision++ }
     if (editingOrder) {
         ToyOrderDialog(deck.visibleOrder, panelSize, thumbnails, onDismiss = { editingOrder = false }) { order ->
             if (deck.applyOrder(order)) persistOrder(deck.order)
