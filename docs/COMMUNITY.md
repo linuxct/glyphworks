@@ -8,12 +8,13 @@ gallery client. Building or playing a toy locally does not require the service.
 Deploy [glyphworks-backend](https://github.com/linuxct/glyphworks-backend) behind HTTPS. In the
 Android repository's `local.properties`, set `glyphworks.galleryUrl=https://gallery.example.org`
 to your own URL, **without** `/v1`. Alternatively set `GLYPHWORKS_GALLERY_URL` when running Gradle.
-The release workflow reads the GitHub Actions repository variable of the same name. With no URL
-the Community tab stays offline. There is no shared default server, public API key or admin key.
+The release workflow reads the GitHub Actions repository secret of the same name. With no URL
+the Community tab stays offline.
 
 If you enable Turnstile on the server, allow the gallery hostname in Cloudflare and supply its public
 site key as `glyphworks.turnstileSiteKey` or `GLYPHWORKS_TURNSTILE_SITE_KEY` when building the app.
-The matching **secret is server-only**. Without Turnstile there is no Cloudflare dependency.
+For releases, set `GLYPHWORKS_TURNSTILE_SITE_KEY` as an Actions repository secret. This is the
+**public site key** shipped in the GitHub APK; the matching **verification secret is server-only**.
 
 ## What users can do
 

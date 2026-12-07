@@ -62,8 +62,8 @@ jobs:
       # another's commit.
       - name: Build release artefacts
         env:
-          GLYPHWORKS_GALLERY_URL: ${{ vars.GLYPHWORKS_GALLERY_URL }}
-          GLYPHWORKS_TURNSTILE_SITE_KEY: ${{ vars.GLYPHWORKS_TURNSTILE_SITE_KEY }}
+          GLYPHWORKS_GALLERY_URL: ${{ secrets.GLYPHWORKS_GALLERY_URL }}
+          GLYPHWORKS_TURNSTILE_SITE_KEY: ${{ secrets.GLYPHWORKS_TURNSTILE_SITE_KEY }}
         run: >
           ./gradlew assembleGithubRelease bundlePlayRelease assemblePlayRelease
           --no-daemon
