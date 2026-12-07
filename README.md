@@ -31,7 +31,7 @@
 
 ## Screenshots
 
-| Glyph Toys | Toy settings | Your designs |
+| Glyph Toys | Toy settings | Your toys and designs |
 |:---:|:---:|:---:|
 | <a href="https://i.imgur.com/TxTS87k.png"><img src="https://i.imgur.com/TxTS87k.png" alt="The toy list" width="230"></a> | <a href="https://i.imgur.com/uKybpck.png"><img src="https://i.imgur.com/uKybpck.png" alt="Settings for one toy" width="230"></a> | <a href="https://i.imgur.com/feRYL5c.png"><img src="https://i.imgur.com/feRYL5c.png" alt="The list of your designs" width="230"></a> |
 | **Pixel editor** | **Settings** | **Tutorials** |

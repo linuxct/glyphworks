@@ -303,7 +303,7 @@
     <string name="pref_creator_name_hint">Leave empty for no credit</string>
 
     <!-- Create tab -->
-    <string name="create_title">Your designs</string>
+    <string name="create_title">Your toys and designs</string>
     <string name="create_hint">Designs you draw here play on the Glyph Matrix. Use “Show on Glyph Matrix” in a design\'s ⋮ menu to put one there.</string>
 
     <string name="create_new">New design</string>
