@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -148,7 +149,7 @@ class CommunityControllerTest {
         val d = savedDesigns.single()
         assertEquals("Sunrise", d.name); assertEquals("ann", d.author); assertEquals(2, d.variantFor(space.linuxct.glyphworks.core.design.PokemonCodename.BELLSPROUT)!!.frames.size)
         assertTrue(space.linuxct.glyphworks.core.design.DesignCodec.validate(d) is space.linuxct.glyphworks.core.design.DesignCodec.Result.Ok)
-        assertEquals(R.string.community_msg_installed_animation, c.message!!.res); assertEquals(setOf(idOf(1)), c.installed)
+        assertEquals(R.string.community_msg_installed, c.message!!.res); assertEquals(setOf(idOf(1)), c.installed)
     }
 
     @Test fun installingAToyStillGoesToTheToyBuilder() {
@@ -178,7 +179,7 @@ class CommunityControllerTest {
         signup(); val store = toys()
         http.on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { HttpResponse(404, "not found") }
         val c = controller(store); var done = false
-        c.shareToy("Sunrise", animationFile(), CommunityKind.ANIMATION) { done = true }
+        c.shareToy("Sunrise", animationFile(), LOCAL_ID, CommunityKind.ANIMATION) { done = true }
         assertEquals(1, asked); assertFalse(done)
         assertEquals("not 'that toy is gone'", R.string.community_err_not_set_up, c.message!!.res)
         assertTrue(http.requests.first { it.url.endsWith("/v1/toys") && it.method == "POST" }.body!!.contains("\"kind\":\"animation\""))
@@ -258,6 +259,7 @@ class CommunityControllerTest {
         c.share(store.load(id)!!) { done = true }
         assertTrue(done); assertEquals(R.string.community_status_pending, c.message!!.res)
         assertTrue(http.requests.first { it.url.endsWith("/v1/toys") }.body!!.contains("\"title\":\"My Dino\""))
+        assertEquals(id, http.requests.first { it.url.endsWith("/v1/toys") }.jsonBody().getValue("source_id").jsonPrimitive.content)
         assertEquals(0, asked)
     }
 
@@ -297,10 +299,10 @@ class CommunityControllerTest {
     @Test fun yourNameIsLoadedWhenTheTabOpensAndSharesCarryIt() {
         listing(); signedIn(sessions)
         http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
-        http.on({ it.method == "PUT" && it.url.endsWith(fileFor(idOf(1))) }) { HttpResponse(200, rowJson(idOf(1), USER, "Rain", status = "pending")) }
+        http.on({ it.method == "PUT" && it.url.endsWith(fileFor(idOf(1))) }) { HttpResponse(200, rowJson(idOf(1), USER, "Rain", status = "pending", sourceId = LOCAL_ID)) }
         val c = controller(); c.refreshAccount()
         assertEquals("Hari_7", c.username)
-        c.updateMine(GalleryToy(idOf(1), USER, "Rain", "", ""), "Rain", SAMPLE_TOY.copy(author = "someone else"))
+        c.updateMine(GalleryToy(idOf(1), USER, "Rain", "", ""), "Rain", SAMPLE_TOY.copy(author = "someone else"), LOCAL_ID)
         val file = http.requests.single { it.method == "PUT" }.jsonBody().getValue("toy").toString()
         assertTrue("the file says who made it: $file", file.contains("Hari_7") && !file.contains("someone else"))
     }
@@ -314,7 +316,7 @@ class CommunityControllerTest {
         sessions.session = CommunitySession("old", "r1", 0, USER)               // long expired
         http.on("/v1/sessions/refresh", 429, """{"code":"limit"}""")
         signup()
-        val c = controller(); c.shareToy("Rain", SAMPLE_TOY)
+        val c = controller(); c.shareToy("Rain", SAMPLE_TOY, LOCAL_ID)
         assertEquals(R.string.community_msg_identity_later, c.message!!.res)
         assertEquals("no check was shown and no new identity made", 0, asked); assertTrue(http.requests.none { it.url.endsWith("/v1/sessions") })
         assertEquals("r1", sessions.session!!.refreshToken)

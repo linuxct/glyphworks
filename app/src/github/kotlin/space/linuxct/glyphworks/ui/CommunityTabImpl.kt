@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.ui
 
 import android.text.format.DateUtils
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -30,8 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,14 +45,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
-import space.linuxct.glyphworks.Core
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.design.Design
+import space.linuxct.glyphworks.core.design.DesignFrames
+import space.linuxct.glyphworks.core.design.PokemonCodename
 import space.linuxct.glyphworks.toyengine.ToyImport
 import space.linuxct.glyphworks.community.*
+import space.linuxct.glyphworks.toyengine.GRID
 import space.linuxct.glyphworks.toyengine.CELLS
 import space.linuxct.glyphworks.toyengine.ToyBudget
 import space.linuxct.glyphworks.toyengine.ToyStore
@@ -54,60 +66,96 @@ import space.linuxct.glyphworks.toyengine.ToyStill
 import space.linuxct.glyphworks.toyengine.ui.MatrixDisc
 import space.linuxct.glyphworks.toyengine.ui.ToyPreviewPanel
 
-/** Production entry: builds the controller from the app's single gallery client. */
-@Composable
-internal fun CommunityTabImpl(store: ToyStore, active: Boolean, onInstalled: (animation: Boolean) -> Unit, modifier: Modifier) {
-    val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
-    val gate = remember { CaptchaGate() }
-    val controller = remember {
-        CommunityController(
-            Community.client(context), Community.auth(context), store, scope,
-            configured = Community.config.isConfigured, captcha = gate, needsCaptcha = Community.config.usesTurnstile,
-            saveDesign = { Core.designStore.save(it) },
-        )
-    }
-    CommunityScreen(controller, store, onInstalled, modifier, gate, Community.config, designs = { Core.designStore.list() }, active = active)
+private sealed interface Panel {
+    data object Profile : Panel
+    data object Username : Panel
+    data object Recovery : Panel
+    data class Pick(val replace: GalleryToy? = null) : Panel
+    // A pick already checked this source against the owner's entire list; a direct upload hasn't.
+    data class Prepare(val id: String, val isToy: Boolean, val checked: Outcome.Ok<GalleryToy?>? = null) : Panel
+    data class Unavailable(val reason: Int, val back: Pick?) : Panel
+    data class Confirm(val request: ShareRequest, val checked: Outcome.Ok<GalleryToy?>?) : Panel
 }
 
-/**
- * [captchaDialog] is the Turnstile check, passed in so tests can stand in for the WebView. It is only
- * ever shown when sharing or reporting needs an identity that does not exist yet.
- */
+internal class CommunityTabState(
+    private val controller: CommunityController,
+    private val store: ToyStore,
+    private val gate: CaptchaGate,
+    private val config: CommunityConfig,
+    private val designs: () -> List<Design>,
+    private val designById: (String) -> Design?,
+    private val captchaDialog: @Composable (String, String, (String?) -> Unit) -> Unit = { k, u, r -> TurnstileDialog(k, u, r) },
+) : CommunityPage {
+    private var panel by mutableStateOf<Panel?>(null)
+    override val configured get() = controller.configured
+
+    override fun upload(id: String?, isToy: Boolean) {
+        panel = if (id == null) Panel.Pick() else Panel.Prepare(id, isToy)
+    }
+
+    @Composable
+    override fun ProfileAction() {
+        val label = stringResource(R.string.community_profile)
+        IconButton(
+            onClick = { panel = Panel.Profile }, enabled = configured,
+            modifier = Modifier.testTag("community-profile").semantics { contentDescription = label },
+        ) {
+            val initial = controller.username?.firstOrNull()
+            if (initial == null) Icon(Icons.Outlined.Person, contentDescription = null)
+            else Text(initial.uppercase(), style = MaterialTheme.typography.titleLarge)
+        }
+    }
+
+    @Composable
+    override fun Content(active: Boolean, onInstalled: () -> Unit, modifier: Modifier) {
+        CompositionLocalProvider(LocalCommunityDialogHidden provides (gate.pending != null)) {
+            CommunityBrowser(controller, active, onInstalled, modifier, controller.message.takeUnless { panel is Panel.Confirm })
+            UploadAndProfileDialogs()
+        }
+        gate.pending?.let { captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
+    }
+
+    @Composable
+    private fun UploadAndProfileDialogs() {
+        val context = LocalContext.current
+        fun open(next: Panel?) { panel = next }
+        when (val current = panel) {
+            null -> Unit
+            Panel.Profile -> ProfileDialog(controller, ::open)
+            Panel.Username -> UsernameDialog(controller) { open(Panel.Profile) }
+            Panel.Recovery -> RecoveryDialog(controller, config.baseUrl) { open(Panel.Profile) }
+            is Panel.Pick -> SharePicker(controller, store, designs, current.replace, ::open)
+            is Panel.Prepare -> {
+                LaunchedEffect(current) {
+                    when (val result = withContext(Dispatchers.IO) { prepareSource(context, current, store, designById) }) {
+                        is Prepared.Ready -> open(Panel.Confirm(result.request, current.checked))
+                        is Prepared.Error -> open(Panel.Unavailable(result.message, current.checked?.let { Panel.Pick(it.value) }))
+                    }
+                }
+                CommunityAlertDialog(
+                    onDismissRequest = { open(null) }, text = { Text(stringResource(R.string.community_loading)) },
+                    confirmButton = { TextButton(onClick = { open(null) }) { Text(stringResource(R.string.community_cancel)) } },
+                )
+            }
+            is Panel.Unavailable -> CommunityAlertDialog(
+                onDismissRequest = { open(current.back) },
+                text = { Text(stringResource(current.reason), Modifier.testTag("upload-unavailable")) },
+                confirmButton = {
+                    TextButton(onClick = { open(current.back) }) { Text(stringResource(R.string.toy_ok)) }
+                },
+            )
+            is Panel.Confirm -> ShareDialogs(current.request, controller, gate, config, onDone = { open(null) }, showCaptcha = false, checked = current.checked)
+        }
+    }
+}
+
 @Composable
-fun CommunityScreen(
-    controller: CommunityController,
-    store: ToyStore,
-    onInstalled: (animation: Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    gate: CaptchaGate = remember { CaptchaGate() },
-    config: CommunityConfig = CommunityConfig(""),
-    /** The person's animations (designs), which can be shared as well as their toys. */
-    designs: () -> List<Design> = { emptyList() },
-    captchaDialog: @Composable (siteKey: String, baseUrl: String, onResult: (String?) -> Unit) -> Unit = { k, u, r -> TurnstileDialog(k, u, r) },
-    /** False while this page is only built ahead of time beside the one being looked at. */
-    active: Boolean = true,
+private fun CommunityBrowser(
+    controller: CommunityController, active: Boolean, onInstalled: () -> Unit, modifier: Modifier, say: Say?,
 ) {
     val context = LocalContext.current
     var selectedId by remember { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf<GalleryToy?>(null) }
-    var naming by remember { mutableStateOf(false) }
-    var recovering by remember { mutableStateOf(false) }
-    var pickerContent by remember { mutableStateOf<Pair<List<ToyStore.Entry>, List<Design>>?>(null) }
-    var managing by remember { mutableStateOf(false) }
-    var replacing by remember { mutableStateOf<GalleryToy?>(null) }
-    val loadScope = rememberCoroutineScope()
-    var request by remember { mutableStateOf<ShareRequest?>(null) }
-    fun pickSource(target: GalleryToy?) {
-        managing = false
-        replacing = target
-        loadScope.launch {
-            pickerContent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                (if (target?.kind == CommunityKind.ANIMATION) emptyList() else store.list()) to
-                    (if (target?.kind == CommunityKind.TOY) emptyList() else designs())
-            }
-        }
-    }
     var typed by remember { mutableStateOf(controller.query) }
     // always the current copy of the toy, so a file that arrives while the card is open shows up
     val selected = controller.items.firstOrNull { it.id == selectedId }
@@ -119,18 +167,18 @@ fun CommunityScreen(
     LifecycleResumeEffect(active) { if (active) controller.refreshAccount(); onPauseOrDispose { } }
     LaunchedEffect(typed) { if (typed != controller.query) { delay(400); controller.search(typed) } }
     LaunchedEffect(selectedId, selected?.toy == null) { selected?.let(controller::load) }
-    val say = controller.message.takeIf { request == null } // ShareDialogs handles its own result.
     LaunchedEffect(say) {
         say?.let {
             Toast.makeText(context, context.getString(it.res, *it.args.toTypedArray()), Toast.LENGTH_SHORT).show()
-            if (it.res == R.string.community_msg_installed) onInstalled(false)
-            if (it.res == R.string.community_msg_installed_animation) onInstalled(true)
+            if (it.res == R.string.community_msg_installed) {
+                selectedId = null
+                onInstalled()
+            }
             controller.message = null
         }
     }
 
     Column(modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AccountRow(controller, onShare = { pickSource(null) }, onMine = { managing = true }, onName = { naming = true }, onRecovery = { recovering = true })
         FilterRow(controller)
         if (!controller.configured) {
             Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
@@ -158,75 +206,85 @@ fun CommunityScreen(
         }
     }
 
-    CompositionLocalProvider(LocalCommunityDialogHidden provides (gate.pending != null)) {
-        selected?.takeIf { reporting == null }?.let { t ->
-            DetailDialog(
-                t, controller,
-                installed = t.id in controller.installed,
-                mine = controller.ownerId != null && controller.ownerId.equals(t.userId, ignoreCase = true),
-                onReport = { reporting = t },
-                onClose = { selectedId = null },
-            )
-        }
-        reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
-        if (naming) UsernameDialog(controller) { naming = false }
-        if (recovering) RecoveryDialog(controller, config.baseUrl) { recovering = false }
-        if (managing && controller.ownerId != null) SubmissionsDialog(controller, onReplace = ::pickSource, onClose = { managing = false })
-        pickerContent?.let { (toys, animations) -> SharePicker(toys, animations, onPick = { r -> pickerContent = null; request = r }) { pickerContent = null } }
-        request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, replace = replacing, captchaDialog = captchaDialog) }
+    selected?.takeIf { reporting == null }?.let { t ->
+        DetailDialog(
+            t, controller,
+            installed = t.id in controller.installed,
+            mine = controller.ownerId != null && controller.ownerId.equals(t.userId, ignoreCase = true),
+            onReport = { reporting = t },
+            onClose = { selectedId = null },
+        )
     }
-    gate.pending?.let { captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
+    reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
 }
 
-@Composable
-@OptIn(ExperimentalLayoutApi::class)
-private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onMine: () -> Unit, onName: () -> Unit, onRecovery: () -> Unit) {
-    // wraps onto a second line on a narrow screen or with large text, instead of pushing things off the edge
-    FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onShare, enabled = controller.configured && !controller.busy, modifier = Modifier.testTag("community-share")) { Text(stringResource(R.string.community_share)) }
-        if (controller.configured && controller.ownerId != null) OutlinedButton(onClick = onMine, enabled = !controller.busy) {
-            Text(stringResource(R.string.community_submissions))
-        }
-        // the name you share under: tap to choose or change it
-        if (controller.configured) OutlinedButton(onClick = onName, enabled = !controller.busy, modifier = Modifier.testTag("community-username")) {
-            Text(controller.username?.let { stringResource(R.string.community_username_is, it) } ?: stringResource(R.string.community_username_choose), maxLines = 1)
-        }
-        if (controller.configured) TextButton(onClick = onRecovery, enabled = !controller.busy, modifier = Modifier.testTag("community-recovery")) {
-            Text(stringResource(R.string.community_recovery_button), maxLines = 1)
-        }
-        if (controller.account != null) Text(stringResource(R.string.community_verified), style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("community-verified"))
+private sealed interface Prepared {
+    data class Ready(val request: ShareRequest) : Prepared
+    data class Error(val message: Int) : Prepared
+}
+
+private fun prepareSource(context: Context, source: Panel.Prepare, store: ToyStore, designById: (String) -> Design?): Prepared {
+    if (source.isToy) {
+        val entry = store.load(source.id) ?: return Prepared.Error(R.string.community_source_missing)
+        return Prepared.Ready(ShareRequest(entry.name.ifBlank { context.getString(R.string.toy_builder_default_name) }, entry.toy, entry.id))
+    }
+    val design = designById(source.id) ?: return Prepared.Error(R.string.community_source_missing)
+    return when (val converted = ToyImport.fromDesign(design)) {
+        is ToyImport.Result.Ok -> Prepared.Ready(ShareRequest(
+            design.name.ifBlank { context.getString(R.string.pref_custom_unnamed) }, converted.toy, design.id,
+            note = converted.framesDropped.takeIf { it > 0 }?.let { context.getString(R.string.community_share_dropped, it) },
+            kind = CommunityKind.ANIMATION,
+        ))
+        is ToyImport.Result.Invalid -> Prepared.Error(
+            if (converted.reason == ToyImport.NO_ARTWORK) R.string.community_share_no_art else R.string.community_share_unreadable,
+        )
     }
 }
 
-/** The owner endpoint returns metadata, not files. Replacements come from the local library. */
+/** Private metadata includes pending and hidden submissions. Opening a profile never fetches toy files. */
 @Composable
-private fun SubmissionsDialog(controller: CommunityController, onReplace: (GalleryToy) -> Unit, onClose: () -> Unit) {
-    var result by remember(controller.ownerId) { mutableStateOf<Outcome<List<GalleryToy>>?>(null) }
-    LaunchedEffect(controller.ownerId) { result = controller.mySubmissions() }
+private fun ProfileDialog(controller: CommunityController, open: (Panel?) -> Unit) {
+    var attempt by remember { mutableIntStateOf(0) }
+    var result by remember(controller.ownerId, attempt) { mutableStateOf<Outcome<List<GalleryToy>>?>(null) }
+    LaunchedEffect(controller.ownerId, attempt) { result = controller.mySubmissions() }
     CommunityAlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.community_submissions)) },
+        onDismissRequest = { open(null) },
+        title = { Text(stringResource(R.string.community_profile)) },
         text = {
-            when (val r = result) {
-                null -> Text(stringResource(R.string.community_loading))
-                is Outcome.Failed -> Text(stringResource(controller.failureText(r).res))
-                is Outcome.Ok -> if (r.value.isEmpty()) Text(stringResource(R.string.community_empty))
-                else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(r.value) { item ->
+            LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.82f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    controller.username?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
+                    OutlinedButton(onClick = { open(Panel.Username) }, modifier = Modifier.testTag("community-username")) {
+                        Text(stringResource(if (controller.username == null) R.string.community_username_choose else R.string.community_username_change))
+                    }
+                }
+                item {
+                    OutlinedButton(onClick = { open(Panel.Recovery) }, modifier = Modifier.testTag("community-recovery")) {
+                        Text(stringResource(R.string.community_recovery_button))
+                    }
+                }
+                if (controller.account != null) item {
+                    Text(stringResource(R.string.community_verified), style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("community-verified"))
+                    Text(stringResource(R.string.community_verified_explanation), style = MaterialTheme.typography.bodySmall)
+                }
+                item { Text(stringResource(R.string.community_submissions), style = MaterialTheme.typography.titleMedium) }
+                when (val r = result) {
+                    null -> item { Text(stringResource(R.string.community_loading)) }
+                    is Outcome.Failed -> item { LookupFailure(controller, r) { attempt++ } }
+                    is Outcome.Ok -> if (r.value.isEmpty()) item { Text(stringResource(R.string.community_no_submissions)) }
+                    else items(r.value, key = { it.id }) { item ->
                         Column {
                             Text(stringResource(item.moderationStatus.description, item.title))
-                            Row {
-                                TextButton(onClick = { onReplace(item) }, enabled = !controller.busy) { Text(stringResource(R.string.community_update)) }
-                                TextButton(onClick = { controller.deleteMine(item) { result = Outcome.Ok(r.value.filterNot { it.id == item.id }) } }, enabled = !controller.busy) {
-                                    Text(stringResource(R.string.community_delete_mine))
-                                }
+                            TextButton(onClick = { open(Panel.Pick(item)) }, enabled = !controller.busy) { Text(stringResource(R.string.community_update)) }
+                            TextButton(onClick = { controller.deleteMine(item) { result = Outcome.Ok(r.value.filterNot { it.id == item.id }) } }, enabled = !controller.busy) {
+                                Text(stringResource(R.string.community_delete_mine))
                             }
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.community_close)) } },
+        confirmButton = { TextButton(onClick = { open(null) }) { Text(stringResource(R.string.community_close)) } },
     )
 }
 
@@ -311,42 +369,88 @@ private fun FilterRow(controller: CommunityController) {
     }
 }
 
-/** Your toys and your animations, to pick one to share. An animation is turned into a toy file on the way. */
 @Composable
-private fun SharePicker(toys: List<ToyStore.Entry>, animations: List<Design>, onPick: (ShareRequest) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
+private fun LookupFailure(controller: CommunityController, failure: Outcome.Failed, retry: () -> Unit) {
+    Text(stringResource(controller.failureText(failure).res), color = MaterialTheme.colorScheme.error)
+    TextButton(onClick = retry) { Text(stringResource(R.string.community_retry)) }
+}
+
+private data class LocalSources(val toys: List<ToyStore.Entry>, val animations: List<Design>)
+
+@Composable
+private fun SharePicker(controller: CommunityController, store: ToyStore, designs: () -> List<Design>, replace: GalleryToy?, open: (Panel?) -> Unit) {
+    var sources by remember(replace) { mutableStateOf<LocalSources?>(null) }
+    LaunchedEffect(replace) {
+        sources = withContext(Dispatchers.IO) {
+            LocalSources(
+                if (replace?.kind == CommunityKind.ANIMATION) emptyList() else store.list(),
+                if (replace?.kind == CommunityKind.TOY) emptyList() else designs(),
+            )
+        }
+    }
+    var attempt by remember { mutableIntStateOf(0) }
+    var mine by remember(controller.ownerId, attempt) { mutableStateOf<Outcome<List<GalleryToy>>?>(null) }
+    LaunchedEffect(controller.ownerId, attempt) { mine = controller.mySubmissions() }
+    val uploaded = remember(mine) { (mine as? Outcome.Ok)?.value?.associateBy { it.kind to it.sourceId } }
+    fun close() { open(if (replace == null) null else Panel.Profile) }
     CommunityAlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.community_share_pick_title)) },
+        onDismissRequest = ::close,
+        title = { Text(stringResource(R.string.library_upload)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (toys.isEmpty() && animations.isEmpty()) Text(stringResource(R.string.community_share_pick_none), modifier = Modifier.testTag("share-none"))
-                if (toys.isNotEmpty()) Text(stringResource(R.string.community_share_pick_toys), style = MaterialTheme.typography.titleSmall)
-                for (e in toys) OutlinedButton(
-                    onClick = { onPick(ShareRequest(e.name.ifBlank { "Toy" }, e.toy)) },
-                    modifier = Modifier.fillMaxWidth().testTag("share-${e.id}"),
-                ) { Text(e.name.ifBlank { stringResource(R.string.toy_builder_default_name) }, maxLines = 1) }
-                if (animations.isNotEmpty()) Text(stringResource(R.string.community_share_pick_animations), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                for (d in animations) OutlinedButton(
-                    onClick = {
-                        when (val r = ToyImport.fromDesign(d)) {
-                            is ToyImport.Result.Ok -> onPick(ShareRequest(
-                                d.name.ifBlank { "Animation" }, r.toy,
-                                note = r.framesDropped.takeIf { it > 0 }?.let { context.getString(R.string.community_share_dropped, it) },
-                                kind = CommunityKind.ANIMATION,
-                            ))
-                            is ToyImport.Result.Invalid -> Toast.makeText(
-                                context, if (r.reason == ToyImport.NO_ARTWORK) R.string.community_share_no_art else R.string.community_share_unreadable, Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("share-design-${d.id}"),
-                ) { Text(d.name.ifBlank { stringResource(R.string.pref_custom_unnamed) }, maxLines = 1) }
+            LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.82f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when (val lookup = mine) {
+                    null -> item { Text(stringResource(R.string.community_checking_submissions)) }
+                    is Outcome.Failed -> item { LookupFailure(controller, lookup) { attempt++ } }
+                    is Outcome.Ok -> Unit
+                }
+                val local = sources
+                if (local == null) item { Text(stringResource(R.string.community_loading)) }
+                else {
+                    if (local.toys.isEmpty() && local.animations.isEmpty()) item { Text(stringResource(R.string.community_share_pick_none), modifier = Modifier.testTag("share-none")) }
+                    if (local.toys.isNotEmpty()) item { Text(stringResource(R.string.community_share_pick_toys), style = MaterialTheme.typography.titleSmall) }
+                    items(local.toys, key = { "toy-${it.id}" }) { entry ->
+                        val existing = uploaded?.get(CommunityKind.TOY to entry.id)
+                        SharePickerRow(entry.name.ifBlank { stringResource(R.string.toy_builder_default_name) }, "share-${entry.id}",
+                            uploaded != null, existing != null && existing.id != replace?.id, replace != null,
+                            preview = {
+                                val still = remember(entry) { ToyStill.cells(entry.toy) ?: IntArray(CELLS) }
+                                MatrixDisc(still, Modifier.size(36.dp).testTag("toy-still-${entry.id}"))
+                            },
+                        ) { open(Panel.Prepare(entry.id, true, Outcome.Ok(replace))) }
+                    }
+                    if (local.animations.isNotEmpty()) item { Text(stringResource(R.string.community_share_pick_animations), style = MaterialTheme.typography.titleSmall) }
+                    items(local.animations, key = { "design-${it.id}" }) { d ->
+                        val existing = uploaded?.get(CommunityKind.ANIMATION to d.id)
+                        SharePickerRow(d.name.ifBlank { stringResource(R.string.pref_custom_unnamed) }, "share-design-${d.id}",
+                            uploaded != null, existing != null && existing.id != replace?.id, replace != null,
+                            preview = {
+                                val panel = remember(d) { previewCodename(d, PokemonCodename.BELLSPROUT) }
+                                val still = remember(d, panel) { panel?.let { p -> d.variantFor(p)?.frames?.firstOrNull()?.let { DesignFrames.decode(it.cells, d.levels, p.size) } } }
+                                ToyThumbnail(still, panel?.size ?: GRID, Modifier.size(36.dp))
+                            },
+                        ) { open(Panel.Prepare(d.id, false, Outcome.Ok(replace))) }
+                    }
+                }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.community_cancel)) } },
+        dismissButton = { TextButton(onClick = ::close) { Text(stringResource(R.string.community_cancel)) } },
     )
+}
+
+@Composable
+private fun SharePickerRow(name: String, tag: String, checked: Boolean, alreadyUploaded: Boolean, replacing: Boolean, preview: @Composable () -> Unit, pick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        preview()
+        Text(name, Modifier.weight(1f), maxLines = 2)
+        OutlinedButton(onClick = pick, enabled = checked && !alreadyUploaded, modifier = Modifier.testTag(tag)) {
+            Text(stringResource(when {
+                alreadyUploaded -> R.string.community_uploaded
+                replacing -> R.string.community_update
+                else -> R.string.community_upload
+            }))
+        }
+    }
 }
 
 @Composable

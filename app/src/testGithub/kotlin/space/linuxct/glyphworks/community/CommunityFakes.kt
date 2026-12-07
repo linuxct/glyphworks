@@ -31,6 +31,7 @@ const val USER = "11111111-1111-1111-1111-111111111111"
 const val OTHER = "22222222-2222-2222-2222-222222222222"
 const val SITE_KEY = "0x4AAAAAAATestSiteKey_0123456789"
 const val TOKEN = "0.AbCdEfGhIjKlMnOpQrStUvWxYz-0123456789_turnstile-token"
+const val LOCAL_ID = "0123456789abcdef0123456789abcdef"
 val CONFIG = CommunityConfig("https://gallery.example", SITE_KEY)
 
 fun sessionReply(access: String = "acc", refresh: String = "ref", expiresIn: Int = 3600, user: String = USER) =
@@ -45,11 +46,13 @@ val SAMPLE_TOY = Toy(
 fun idOf(n: Int) = "00000000-0000-0000-0000-%012d".format(n)
 fun uuid(n: Int) = idOf(n)
 
-fun rowJson(id: String = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", user: String = OTHER, title: String = "Dino", author: String = "Bluebird", kind: String? = "toy", status: String? = null) =
+fun rowJson(id: String = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", user: String = OTHER, title: String = "Dino", author: String = "Bluebird", kind: String? = "toy", status: String? = null, sourceId: String? = null, instanceId: String? = null) =
     buildJsonObject {
         put("id", id); put("user_id", user); put("title", title); put("author", author)
         put("created_at", "2026-12-03T10:00:00Z"); kind?.let { put("kind", it) }
         status?.let { put("moderation_status", it) }
+        sourceId?.let { put("source_id", it) }
+        instanceId?.let { put("instance_id", it) }
     }.toString()
 
 fun fileFor(id: String) = "/v1/toys/$id"
@@ -60,7 +63,7 @@ fun HttpRequest.jsonBody() = Json.parseToJsonElement(body!!).jsonObject
 
 fun FakeHttp.allowUpload(owner: String = USER, author: String = "") = on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { request ->
     val body = request.jsonBody()
-    HttpResponse(201, rowJson(body.getValue("id").jsonPrimitive.content, owner, body.getValue("title").jsonPrimitive.content, author, body.getValue("kind").jsonPrimitive.content, status = "pending"))
+    HttpResponse(201, rowJson(body.getValue("id").jsonPrimitive.content, owner, body.getValue("title").jsonPrimitive.content, author, body.getValue("kind").jsonPrimitive.content, status = "pending", sourceId = body.getValue("source_id").jsonPrimitive.content))
 }
 
 fun signedIn(store: MemorySessionStore, userId: String = USER) {

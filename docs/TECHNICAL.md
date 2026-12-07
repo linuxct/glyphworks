@@ -9,15 +9,17 @@ The toys have their own page — [TOYS.md](TOYS.md) — and so does the design f
 
 ## The interface
 
-A Jetpack Compose app styled to feel native to Nothing OS, with four tabs behind a floating pill:
+A Jetpack Compose app styled to feel native to Nothing OS, with its tabs behind a floating pill:
 
 - **Glyph Toys** — swipe the fan or tap a card to browse the full-size preview. **Play on Glyph**
   selects the toy on the phone; browsing does not. Press and hold a toy card to open **Edit order**,
   then drag toys by their handles and save. In Lucent, **Active** controls inclusion in the rotation.
   **Toy settings** opens that toy's options when available.
-- **Create** — one card for each of your designs, with the name, the author, the frame count, the
-  sizes and the last edit. The ⋮ menu holds show on matrix, duplicate, delete, export and share. An
-  import action sits at the top. The first visit offers the guided demo one time.
+- **Your toys and designs** — the Create tab holds interactive toys, still images and animations.
+  Tap a preview to open its editor. Use the entry’s ⋮ menu to export it or add it to Glyph Toys.
+  The import action accepts both toys and designs. The first visit offers the guided design demo.
+- **Community** (GitHub build only) — browse public submissions, upload from the local library,
+  or open your profile to manage what you’ve shared.
 - **Settings** — the **Initial setup** checklist, then the **App settings**: the key capture switch,
   Menu mode, the 12-hour clock, the Glyph brightness, your creator name and the update check. The
   checklist checks the always-on toy through the system's real toy binding. It collapses once every

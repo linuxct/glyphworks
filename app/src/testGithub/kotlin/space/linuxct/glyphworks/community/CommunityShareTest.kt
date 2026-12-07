@@ -54,6 +54,7 @@ class CommunityShareTest {
     private val sessions = MemorySessionStore()
     private val auth = CommunityAuth(CONFIG, http, sessions) { 1_000L }
     private val client = testGalleryClient(CONFIG, http, auth)
+    init { http.on("/v1/toys/mine", 200, "[]") }
     private val gate = CaptchaGate()
     private var done = 0
 
@@ -84,15 +85,15 @@ class CommunityShareTest {
     }
 
     @Test fun nothingIsSentUntilYouConfirm() {
-        show(ShareRequest("Dino", SAMPLE_TOY))
-        compose.onNodeWithText("Share “Dino”?").assertIsDisplayed()
+        show(ShareRequest("Dino", SAMPLE_TOY, idOf(7)))
+        compose.onNodeWithText("Upload “Dino”?").assertIsDisplayed()
         assertTrue(http.requests.isEmpty())
         compose.onNodeWithTag("share-cancel").performClick()
         assertEquals(1, done); assertTrue(http.requests.isEmpty())
     }
 
     @Test fun confirmingChecksYouOnceThenSubmitsForReview() {
-        uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY))
+        uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY, idOf(7)))
         compose.onNodeWithTag("share-confirm").performClick()
         until { compose.onAllNodes(hasTestTag("check-pass")).fetchSemanticsNodes().isNotEmpty() }
         assertTrue("nothing uploaded before the check", http.requests.none { it.url.endsWith("/v1/toys") })
@@ -103,13 +104,13 @@ class CommunityShareTest {
     }
 
     @Test fun anExistingIdentityMeansNoCheck() {
-        signedIn(sessions); uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY))
+        signedIn(sessions); uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY, idOf(7)))
         compose.onNodeWithTag("share-confirm").performClick(); compose.waitForIdle()
         assertTrue(http.requests.none { it.url.endsWith("/v1/sessions") }); assertEquals(1, done)
     }
 
     @Test fun backingOutOfTheCheckUploadsNothingAndEndsTheDialog() {
-        uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY))
+        uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY, idOf(7)))
         compose.onNodeWithTag("share-confirm").performClick()
         until { compose.onAllNodes(hasTestTag("check-cancel")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("check-cancel").performClick(); compose.waitForIdle()
@@ -117,17 +118,17 @@ class CommunityShareTest {
     }
 
     @Test fun aDesignThatLostFramesToFitSaysSoBeforeSharing() {
-        show(ShareRequest("Sunrise", SAMPLE_TOY, note = "12 frames didn't fit in 5 KB and were left out of the shared copy."))
+        show(ShareRequest("Sunrise", SAMPLE_TOY, idOf(7), note = "12 frames didn't fit in 5 KB and were left out of the shared copy."))
         compose.onNodeWithTag("share-note").assertIsDisplayed()
     }
 
     @Test fun theConfirmationSaysWhetherItIsAnAnimationOrAToy() {
-        show(ShareRequest("Sunrise", SAMPLE_TOY, kind = CommunityKind.ANIMATION))
+        show(ShareRequest("Sunrise", SAMPLE_TOY, idOf(7), kind = CommunityKind.ANIMATION))
         compose.onNodeWithText("Animation").assertIsDisplayed()
     }
 
     @Test fun anUnconfiguredBuildSaysSoInsteadOfPretending() {
-        show(ShareRequest("Dino", SAMPLE_TOY), configured = false)
+        show(ShareRequest("Dino", SAMPLE_TOY, idOf(7)), configured = false)
         compose.onNodeWithText("The community gallery isn’t set up in this build.").assertIsDisplayed()
         compose.onAllNodes(hasTestTag("share-confirm")).assertCountEquals(0)
         assertTrue(http.requests.isEmpty())
@@ -136,7 +137,7 @@ class CommunityShareTest {
     @Test fun theDailyLimitIsExplainedAndEndsTheDialog() {
         signedIn(sessions)
         http.on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { HttpResponse(429, """{"code":"limit"}""") }
-        show(ShareRequest("Dino", SAMPLE_TOY))
+        show(ShareRequest("Dino", SAMPLE_TOY, idOf(7)))
         compose.onNodeWithTag("share-confirm").performClick(); compose.waitForIdle()
         assertEquals(1, done); assertEquals(1, http.requests.count { it.url.endsWith("/v1/toys") && it.method == "POST" })
     }

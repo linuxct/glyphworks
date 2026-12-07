@@ -1,21 +1,28 @@
 package space.linuxct.glyphworks.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import space.linuxct.glyphworks.toyengine.ToyStore
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import space.linuxct.glyphworks.Core
+import space.linuxct.glyphworks.community.CaptchaGate
+import space.linuxct.glyphworks.community.Community
+import space.linuxct.glyphworks.community.CommunityController
 
-/**
- * The real half of the community seam. `src/play` declares the same two names empty, so the Toy
- * builder in `main` can offer the tab unconditionally and no gallery, sign-in or upload code
- * reaches the Play APK. Keep the two in step; see docs/COMMUNITY.md.
- *
- * [active] is true while the Community tab is the page being looked at. The pager builds its
- * neighbours ahead of time, so being composed is not a reason to contact the server: nothing
- * does until the tab has been opened.
- */
+/** `src/play` has no gallery. Building this page ahead of a visit must not start any network requests. */
 internal val communityAvailable: Boolean = true
 
 @Composable
-internal fun CommunityTab(store: ToyStore, active: Boolean, onInstalled: (animation: Boolean) -> Unit, modifier: Modifier) {
-    CommunityTabImpl(store, active, onInstalled, modifier)
+internal fun rememberCommunityPage(): CommunityPage {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    return remember {
+        val gate = CaptchaGate()
+        val controller = CommunityController(
+            Community.client(context), Community.auth(context), Core.toyStore, scope,
+            configured = Community.config.isConfigured, captcha = gate, needsCaptcha = Community.config.usesTurnstile,
+            saveDesign = Core.designStore::save,
+        )
+        CommunityTabState(controller, Core.toyStore, gate, Community.config, Core.designStore::list, Core.designStore::load)
+    }
 }

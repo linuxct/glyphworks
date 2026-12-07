@@ -9,6 +9,7 @@ import space.linuxct.glyphworks.toyengine.Toy
 internal data class ShareRequest(
     val title: String,
     val toy: Toy,
+    val sourceId: String,
     val note: String? = null,
     val kind: CommunityKind = CommunityKind.TOY,
 )

@@ -1,5 +1,7 @@
 # Privacy Policy — GlyphWorks for Nothing
 
+Last updated: December 7, 2026.
+
 Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`) as distributed on Google Play and
 GitHub. The Community gallery described below is available only in GitHub builds that include it.
 
@@ -169,15 +171,17 @@ The GitHub build includes three additional network features whose code is absent
   day, and can download a release you choose. GitHub receives the request and your IP address;
   see [GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
-- The **community toy gallery** (Toy builder, Community tab) is off until you open the Community tab: the app
-  does not contact the gallery's server before that. Browsing and installing need no account: the app asks the
-  self-hosted gallery for the list of shared toys and their files. Its operator receives your search text and
+- The **Community gallery** contacts its server when you open Community or choose to upload a library
+  item. Browsing your local library on its own does not contact the gallery. Browsing the gallery
+  and installing need no account. The gallery operator receives your request for listings or files, search text and
   IP address. **Sharing, deleting and reporting** use an anonymous identity (a random ID, no name or email).
   If the operator enables Cloudflare Turnstile, creating an identity opens a web view that sends Cloudflare
   your IP address and basic browser signals. The login and a random **recovery code** made when you first
   share are kept on your phone and are not backed up.
   The code is sent over HTTPS to the configured gallery to register or restore ownership. The database
   stores its hash; the code is never part of a toy or listing.
+  When you upload, the server also receives the local item’s ID to prevent duplicate submissions
+  by the same owner. This ID is not a device identifier and isn’t shown in public listings.
   When you submit a new or changed toy or animation, the gallery queues the **complete file**
   (including its artwork, code and embedded author), title, item type, listing ID and anonymous
   owner ID for review. The gallery sends them through the Telegram Bot API to the operator’s private

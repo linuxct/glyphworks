@@ -78,10 +78,10 @@ class ToyGalleryClientTest {
     }
 
     @Test fun uploadChecksLocallyBeforeAskingTheServer() {
-        assertEquals(Failure.SIGN_IN_REQUIRED, failed(client.upload("x", SAMPLE_TOY)))
+        assertEquals(Failure.SIGN_IN_REQUIRED, failed(client.upload("x", SAMPLE_TOY, LOCAL_ID)))
         signIn()
-        assertEquals(Failure.REJECTED, failed(client.upload("   ", SAMPLE_TOY)))
-        assertEquals(Failure.REJECTED, failed(client.upload("big", SAMPLE_TOY.copy(code = "def on_start():\n s=\"" + "x".repeat(6000) + "\""))))
+        assertEquals(Failure.REJECTED, failed(client.upload("   ", SAMPLE_TOY, LOCAL_ID)))
+        assertEquals(Failure.REJECTED, failed(client.upload("big", SAMPLE_TOY.copy(code = "def on_start():\n s=\"" + "x".repeat(6000) + "\""), LOCAL_ID)))
         assertTrue(http.requests.isEmpty())
     }
 
@@ -121,11 +121,12 @@ class ToyGalleryClientTest {
 
     @Test fun atomicCreationSendsTheDocumentNotAPublisherAndKeepsTheRegisteredByline() {
         signIn(); http.allowUpload(author = "Bluebird")
-        val uploaded = (client.upload("  Rain ", SAMPLE_TOY, CommunityKind.ANIMATION) as Outcome.Ok).value
+        val uploaded = (client.upload("  Rain ", SAMPLE_TOY, LOCAL_ID, CommunityKind.ANIMATION) as Outcome.Ok).value
         val r = http.requests.single()
         assertEquals("Bearer jwt", r.headers["Authorization"])
         val b = r.jsonBody()
-        assertEquals(setOf("id", "kind", "toy", "title"), b.keys)
+        assertEquals(setOf("id", "kind", "toy", "title", "source_id"), b.keys)
+        assertEquals(LOCAL_ID, uploaded.sourceId)
         assertEquals(Json.parseToJsonElement(ToyJson.encode(SAMPLE_TOY)), b["toy"])
         assertEquals(b.getValue("id").jsonPrimitive.content, uploaded.id)
         assertEquals("Rain", uploaded.title); assertEquals(CommunityKind.ANIMATION, uploaded.kind)
@@ -137,9 +138,9 @@ class ToyGalleryClientTest {
         http.on({ it.url.endsWith("/v1/toys") }) { req ->
             if (http.requests.size == 1) throw java.io.IOException("committed but response lost")
             assertSamePublication(http.requests.first(), req)
-            HttpResponse(200, rowJson(req.jsonBody().getValue("id").jsonPrimitive.content, USER, "Rain", "Bluebird", status = "approved"))
+            HttpResponse(200, rowJson(req.jsonBody().getValue("id").jsonPrimitive.content, USER, "Rain", "Bluebird", status = "approved", sourceId = LOCAL_ID))
         }
-        val shared = (client.upload("Rain", SAMPLE_TOY) as Outcome.Ok).value
+        val shared = (client.upload("Rain", SAMPLE_TOY, LOCAL_ID) as Outcome.Ok).value
         assertEquals("Bluebird", shared.author); assertEquals(2, http.requests.size)
         assertEquals(ModerationStatus.APPROVED, shared.moderationStatus)
     }
@@ -148,7 +149,7 @@ class ToyGalleryClientTest {
         signIn()
         for (reply in listOf(HttpResponse(503, ""), HttpResponse(201, rowJson(user = OTHER)), HttpResponse(200, "not json"))) {
             http.requests.clear(); http.on({ true }) { reply }
-            assertEquals(Failure.SHARE_UNCONFIRMED, failed(client.upload("Rain", SAMPLE_TOY)))
+            assertEquals(Failure.SHARE_UNCONFIRMED, failed(client.upload("Rain", SAMPLE_TOY, LOCAL_ID)))
             assertEquals(2, http.requests.size)
             assertSamePublication(http.requests.first(), http.requests.last())
         }
@@ -157,31 +158,32 @@ class ToyGalleryClientTest {
     @Test fun rejectedCreationDoesNotRetryOrAttemptCleanup() {
         signIn()
         for ((code, failure) in mapOf("limit" to Failure.LIMIT_REACHED, "forbidden" to Failure.NOT_OWNER, "unauthorized" to Failure.SIGN_IN_REQUIRED,
-            "conflict" to Failure.REJECTED, "invalid" to Failure.REJECTED)) {
+            "already_shared" to Failure.ALREADY_SHARED, "conflict" to Failure.REJECTED, "invalid" to Failure.REJECTED)) {
             http.requests.clear(); http.on("/v1/toys", 400, """{"code":"$code"}""")
-            assertEquals(code, failure, failed(client.upload("Rain", SAMPLE_TOY))); assertEquals(1, http.requests.size)
+            assertEquals(code, failure, failed(client.upload("Rain", SAMPLE_TOY, LOCAL_ID))); assertEquals(1, http.requests.size)
         }
     }
 
     @Test fun updatesAtomicallyReplaceTitleAndDocumentWithoutChangingTheListingIdentity() {
-        signIn(); http.on(fileFor(A), 200, rowJson(A, USER, "New", "Bluebird", "animation", status = "pending"))
-        val own = item(user = USER).copy(kind = CommunityKind.ANIMATION)
-        val updated = (client.update(own, " New ", SAMPLE_TOY) as Outcome.Ok).value
+        signIn(); http.on(fileFor(A), 200, rowJson(A, USER, "New", "Bluebird", "animation", status = "pending", sourceId = LOCAL_ID, instanceId = LOCAL_ID))
+        val own = item(user = USER).copy(kind = CommunityKind.ANIMATION, instanceId = LOCAL_ID)
+        val updated = (client.update(own, " New ", SAMPLE_TOY, LOCAL_ID) as Outcome.Ok).value
         val req = http.requests.single(); assertEquals("PUT", req.method)
-        val b = req.jsonBody(); assertEquals(setOf("title", "kind", "toy"), b.keys)
+        val b = req.jsonBody(); assertEquals(setOf("title", "kind", "toy", "source_id"), b.keys)
+        assertEquals(LOCAL_ID, req.headers["X-GlyphWorks-Instance"])
         assertEquals("New", b.getValue("title").jsonPrimitive.content); assertEquals("animation", b.getValue("kind").jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement(ToyJson.encode(SAMPLE_TOY)), b["toy"])
         assertEquals("Bluebird", updated.author); assertEquals(A, updated.id); assertEquals(ModerationStatus.PENDING, updated.moderationStatus)
         http.on(fileFor(A), 200, rowJson(A, OTHER, "New", kind = "animation", status = "pending"))
-        assertEquals(Failure.SERVER, failed(client.update(own, "New", SAMPLE_TOY)))
+        assertEquals(Failure.SERVER, failed(client.update(own, "New", SAMPLE_TOY, LOCAL_ID)))
     }
 
     @Test fun mutationsRejectAnotherOwnerAndInvalidIdsBeforeSending() {
         signIn()
         assertEquals(Failure.NOT_OWNER, failed(client.delete(item())))
-        assertEquals(Failure.NOT_OWNER, failed(client.update(item(), "X", SAMPLE_TOY)))
+        assertEquals(Failure.NOT_OWNER, failed(client.update(item(), "X", SAMPLE_TOY, LOCAL_ID)))
         assertEquals(Failure.NOT_FOUND, failed(client.delete(item("?", USER))))
-        assertEquals(Failure.NOT_FOUND, failed(client.update(item("../profile", USER), "X", SAMPLE_TOY)))
+        assertEquals(Failure.NOT_FOUND, failed(client.update(item("../profile", USER), "X", SAMPLE_TOY, LOCAL_ID)))
         assertTrue(http.requests.isEmpty())
     }
 
@@ -214,8 +216,8 @@ class ToyGalleryClientTest {
         assertEquals(ModerationStatus.APPROVED, public.moderationStatus)
         signIn()
         for (status in listOf(null, "unrecognized")) {
-            http.on(fileFor(A), 200, rowJson(A, USER, "New", status = status))
-            assertEquals(Failure.SERVER, failed(client.update(item(user = USER), "New", SAMPLE_TOY)))
+            http.on(fileFor(A), 200, rowJson(A, USER, "New", status = status, sourceId = LOCAL_ID))
+            assertEquals(Failure.SERVER, failed(client.update(item(user = USER), "New", SAMPLE_TOY, LOCAL_ID)))
             http.on("/v1/toys/mine", 200, "[${rowJson(user = USER, status = status)}]")
             assertEquals(Failure.SERVER, failed(client.mine()))
         }
@@ -232,7 +234,7 @@ class ToyGalleryClientTest {
     }
 
     @Test fun privateListingsCannotIncludeAnotherOwner() {
-        assertEquals(Failure.SIGN_IN_REQUIRED, failed(client.mine())); signIn()
+        assertTrue((client.mine() as Outcome.Ok).value.isEmpty()); signIn()
         http.on("/v1/toys/mine", 200, "[${rowJson(user = USER, status = "hidden")},${rowJson(user = OTHER, status = "hidden")}]")
         assertEquals(USER, (client.mine() as Outcome.Ok).value.single().userId)
         assertEquals("Bearer jwt", http.requests.single().headers["Authorization"])

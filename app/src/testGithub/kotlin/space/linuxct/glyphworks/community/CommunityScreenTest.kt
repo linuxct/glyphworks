@@ -1,12 +1,19 @@
 package space.linuxct.glyphworks.community
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
@@ -25,7 +32,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.toyengine.*
-import space.linuxct.glyphworks.ui.CommunityScreen
+import space.linuxct.glyphworks.ui.CommunityTabState
+import space.linuxct.glyphworks.ui.CREATE_TAB_INDEX
+import space.linuxct.glyphworks.ui.FloatingNavBar
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -55,8 +65,10 @@ class CommunityScreenTest {
     private val sessions = MemorySessionStore()
     private val auth = CommunityAuth(CONFIG, http, sessions) { 1_000L }
     private val client = testGalleryClient(CONFIG, http, auth)
+    init { http.on("/v1/toys/mine", 200, "[]") }
     private val store get() = ToyStore(File(tmp.root, "toys"))
     private val gate = CaptchaGate()
+    private lateinit var page: CommunityTabState
     private var checksShown = 0
 
     private val savedDesigns = ArrayList<space.linuxct.glyphworks.core.design.Design>()
@@ -68,21 +80,40 @@ class CommunityScreenTest {
         else mapOf("bellsprout" to space.linuxct.glyphworks.core.design.DesignVariant(List(frames) { space.linuxct.glyphworks.core.design.DesignFrame(120, "0".repeat(it) + "2" + "0".repeat(168 - it)) })),
     )
 
-    private fun show(configured: Boolean = true, active: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(true), onInstalled: (Boolean) -> Unit = {}, designs: List<space.linuxct.glyphworks.core.design.Design> = emptyList()): CommunityController {
-        val c = CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, configured, gate, needsCaptcha = true, saveDesign = { savedDesigns.add(it); true })
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun show(
+        configured: Boolean = true,
+        active: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(true),
+        onInstalled: () -> Unit = {},
+        designs: List<space.linuxct.glyphworks.core.design.Design> = emptyList(),
+        withFab: Boolean = false,
+        io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined,
+    ): CommunityController {
+        val c = CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, gate, needsCaptcha = true, saveDesign = { savedDesigns.add(it); true })
         val a = Robolectric.buildActivity(ComponentActivity::class.java)
         a.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
         a.setup()
+        page = CommunityTabState(c, store, gate, CONFIG, { designs }, { id -> designs.find { it.id == id } }) { _, _, onResult ->
+            checksShown++
+            AlertDialog(
+                onDismissRequest = { onResult(null) }, title = { Text("check") }, text = {},
+                confirmButton = { TextButton(onClick = { onResult(TOKEN) }, modifier = Modifier.testTag("check-pass")) { Text("pass") } },
+                dismissButton = { TextButton(onClick = { onResult(null) }, modifier = Modifier.testTag("check-cancel")) { Text("cancel") } },
+            )
+        }
         a.get().setContent {
             MaterialTheme {
-                CommunityScreen(c, store, onInstalled, gate = gate, config = CONFIG, designs = { designs }, active = active.value, captchaDialog = { _, _, onResult ->
-                    checksShown++
-                    AlertDialog(
-                        onDismissRequest = { onResult(null) }, title = { Text("check") }, text = {},
-                        confirmButton = { TextButton(onClick = { onResult(TOKEN) }, modifier = Modifier.testTag("check-pass")) { Text("pass") } },
-                        dismissButton = { TextButton(onClick = { onResult(null) }, modifier = Modifier.testTag("check-cancel")) { Text("cancel") } },
-                    )
-                })
+                PageBackdrop(Modifier.fillMaxSize()) {
+                    Column {
+                        LargeTopAppBar(title = { Text("Community") }, actions = { page.ProfileAction() })
+                        page.Content(active.value, onInstalled, Modifier.weight(1f))
+                    }
+                    if (withFab) {
+                        val community = CREATE_TAB_INDEX + 1
+                        FloatingNavBar(selected = community, position = { community.toFloat() }, fabVisible = true,
+                            onFabClick = { page.upload() }, onSelect = {}, onPillHeight = {}, modifier = Modifier.align(Alignment.BottomCenter))
+                    }
+                }
             }
         }
         activity = a
@@ -90,7 +121,10 @@ class CommunityScreenTest {
     }
 
     private fun rows(vararg ids: Int) = ids.joinToString(",", "[", "]") { rowJson(id = idOf(it), title = "Toy $it", user = if (it == 1) USER else OTHER) }
-    private fun listing(vararg ids: Int) { http.on("/v1/toys?", 200, rows(*ids)); http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(200, ToyJson.encode(SAMPLE_TOY)) } }
+    private fun listing(vararg ids: Int) {
+        http.on("/v1/toys?", 200, rows(*ids))
+        ids.forEach { http.on(fileFor(idOf(it)), 200, ToyJson.encode(SAMPLE_TOY)) }
+    }
 
     @Test fun showsGalleryToysAndInstallsInOneTap() {
         listing(2, 3)
@@ -175,7 +209,10 @@ class CommunityScreenTest {
     @Test fun withAnIdentityTheCheckIsNeverShownAgain() {
         signedIn(sessions); listing(2); http.on("/reports", 204, "")
         show(); compose.waitForIdle()
+        compose.onNodeWithTag("community-verified").assertDoesNotExist()
+        compose.onNodeWithTag("community-profile").performClick()
         compose.onNodeWithTag("community-verified").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithTag("gallery-${idOf(2)}").performClick(); compose.onNodeWithTag("detail-report").performClick()
         compose.onNodeWithTag("reason-broken").performClick(); compose.onNodeWithTag("report-submit").performClick(); compose.waitForIdle()
         assertEquals(0, checksShown); assertTrue(http.requests.any { it.url.contains("/reports") })
@@ -195,26 +232,31 @@ class CommunityScreenTest {
         store.save(local, "Replacement", SAMPLE_TOY)
         listing()
         var mine = rowJson(id, USER, "Old title", status = "hidden")
-        http.on({ "/v1/toys/mine" in it.url }) { HttpResponse(200, "[$mine]") }
+        http.on({ "/v1/toys/mine" in it.url }) { HttpResponse(200, if (mine.isEmpty()) "[]" else "[$mine]") }
         http.on({ it.url.endsWith(fileFor(id)) && it.method == "PUT" }) {
-            mine = rowJson(id, USER, it.jsonBody().getValue("title").jsonPrimitive.content, status = "pending")
+            mine = rowJson(id, USER, it.jsonBody().getValue("title").jsonPrimitive.content, status = "pending", sourceId = local)
             HttpResponse(200, mine)
         }
-        http.on({ it.url.endsWith(fileFor(id)) && it.method == "DELETE" }) { HttpResponse(204, "") }
+        http.on({ it.url.endsWith(fileFor(id)) && it.method == "DELETE" }) { mine = ""; HttpResponse(204, "") }
         show()
-        compose.onNodeWithText("My submissions").performClick()
+        compose.onNodeWithTag("community-profile").performClick()
         compose.onNodeWithText("“Old title” is hidden. It isn’t public.").assertIsDisplayed()
         compose.onNodeWithText("Install").assertDoesNotExist()
         compose.onNodeWithText("Preview").assertDoesNotExist()
         compose.onNodeWithText("Replace mine").performClick()
         until { compose.onAllNodes(hasTestTag("share-$local")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("share-$local").performClick()
+        awaitTag("share-update")
         compose.onNodeWithTag("share-confirm").assertDoesNotExist()
         compose.onNodeWithTag("share-update").performClick()
-        compose.onNodeWithText("My submissions").performClick()
+        compose.onNodeWithTag("community-profile").performClick()
         compose.onNodeWithText("“Replacement” is pending review. It isn’t public.").assertIsDisplayed()
         compose.onNodeWithText("Delete from community").performClick()
         compose.onNodeWithText("“Replacement” is pending review. It isn’t public.").assertDoesNotExist()
+        compose.onNodeWithText("Close").performClick()
+        pick()
+        awaitTag("share-$local")
+        compose.onNodeWithTag("share-$local").assertIsEnabled()
         assertEquals(listOf("PUT", "DELETE"), http.requests.filter { it.url.endsWith(fileFor(id)) }.map { it.method })
     }
 
@@ -267,9 +309,96 @@ class CommunityScreenTest {
 
     // ---- sharing: from here, for both ---------------------------------------------------------------------------
 
+    private fun awaitTag(tag: String) {
+        until { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     private fun pick() {
-        compose.onNodeWithTag("community-share").performClick()
-        until { compose.onAllNodes(hasText("Share something")).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { page.upload() }
+        until { compose.onAllNodes(hasText("Upload to community")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun capture(node: SemanticsNodeInteraction, name: String) {
+        val image = node.captureToImage().asAndroidBitmap()
+        val file = File("build/reports/community/$name.png")
+        file.parentFile!!.mkdirs()
+        file.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
+    @Test fun uploadFabOpensStillPickerAndMatchesSourcesNotTitles() {
+        signedIn(sessions)
+        listing(1)
+        val first = ToyStore.newId()
+        val second = ToyStore.newId()
+        val toy = SAMPLE_TOY.copy(framedata = mapOf("a" to ToyFrame((64..104).toList())))
+        store.save(first, "Morning", toy)
+        store.save(second, "Morning", toy)
+        val shared = rowJson(idOf(7), USER, "Before renaming", status = "pending", sourceId = first)
+        http.on("/v1/toys/mine", 200, "[$shared]")
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
+        // The real nav FAB animates continuously. Step its frames explicitly.
+        compose.mainClock.autoAdvance = false
+        show(withFab = true)
+        until { compose.onAllNodes(hasContentDescription("Upload to community")).fetchSemanticsNodes().isNotEmpty() }
+        compose.mainClock.advanceTimeBy(800)
+        capture(compose.onRoot(), "browser")
+        compose.onNodeWithContentDescription("Upload to community").performClick()
+        awaitTag("share-$first")
+        compose.onNodeWithTag("share-$first").assertTextContains("Uploaded").assertIsNotEnabled()
+        compose.onNodeWithTag("share-$second").assertTextContains("Upload").assertIsEnabled()
+        val disc = compose.onNodeWithTag("toy-still-$first").captureToImage().asAndroidBitmap()
+        val center = (disc.height / 2 - 2)..(disc.height / 2 + 2)
+        assertTrue("The stored frame should light the center of the picker thumbnail",
+            center.any { y -> center.any { x -> android.graphics.Color.red(disc.getPixel(x, y)) > 200 } })
+        capture(compose.onNode(isDialog()), "picker")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithTag("community-profile").assertTextContains("H").performClick()
+        awaitTag("community-verified")
+        compose.onNodeWithText("“Before renaming” is pending review. It isn’t public.").assertIsDisplayed()
+        capture(compose.onNode(isDialog()), "profile")
+    }
+
+    @Test fun checkingOrUnavailableOwnershipDisablesPickerUntilRetry() {
+        signedIn(sessions)
+        val id = ToyStore.newId()
+        store.save(id, "Rain", SAMPLE_TOY)
+        listing()
+        val release = java.util.concurrent.CountDownLatch(1)
+        http.on({ "/v1/toys/mine" in it.url }) {
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            HttpResponse(503, "{}")
+        }
+        show(active = androidx.compose.runtime.mutableStateOf(false), io = Dispatchers.IO)
+        try {
+            pick(); awaitTag("share-$id")
+            compose.onNodeWithTag("share-$id").assertIsNotEnabled()
+            compose.onNodeWithText("Checking your submissions…").assertIsDisplayed()
+        } finally { release.countDown() }
+        until { compose.onAllNodes(hasText("Try again")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("share-$id").assertIsNotEnabled()
+        http.on("/v1/toys/mine", 200, "[]")
+        compose.onNodeWithText("Try again").performClick()
+        until { compose.onAllNodes(hasTestTag("share-$id") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("share-$id").assertIsEnabled()
+    }
+
+    @Test fun directLibraryUploadChecksOwnershipAndOnlyOffersReplacementForTheOriginalDesign() {
+        signedIn(sessions)
+        listing()
+        val local = design("New name")
+        http.on("/v1/toys/mine", 503, "{}")
+        show(designs = listOf(local))
+        compose.runOnIdle { page.upload(local.id, false) }
+        awaitTag("share-confirm")
+        compose.onNodeWithTag("share-confirm").assertIsNotEnabled()
+        val shared = rowJson(idOf(7), USER, "Old name", kind = "animation", status = "pending", sourceId = local.id)
+        http.on("/v1/toys/mine", 200, "[$shared]")
+        compose.onNodeWithText("Try again").performClick()
+        compose.onNodeWithTag("share-update").assertIsEnabled()
+        compose.onNodeWithTag("share-confirm").assertDoesNotExist()
+        compose.onNodeWithText("Upload to community").assertDoesNotExist()
+        assertTrue(http.requests.none { it.method == "POST" || it.method == "PUT" })
     }
 
     @Test fun theSharePickerListsYourToysAndYourAnimations() {
@@ -308,16 +437,23 @@ class CommunityScreenTest {
     @Test fun theTabShowsTheNameYouChoseOrInvitesYouToChooseOne() {
         listing(); http.on("/v1/profile", 200, """{"username":null}""")
         show(); compose.waitForIdle()
+        compose.onNodeWithTag("community-username").assertDoesNotExist()
+        compose.onNodeWithTag("community-profile").performClick()
         compose.onNodeWithTag("community-username").assertIsDisplayed()
         compose.onNodeWithText("Choose a username").assertIsDisplayed()          // no identity yet: nothing to look up
         assertTrue(http.requests.none { it.url.contains("/v1/profile") })
     }
 
-    @Test fun onceYouHaveAnIdentityYourNameIsLookedUpAndShownOnTheButton() {
+    @Test fun profileShowsInitialAndOpensTheUsernameAndRecoveryActions() {
         signedIn(sessions); listing(); http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
         val c = show(); until { c.username == "Hari_7" }
-        until { compose.onAllNodes(hasText("Hari_7")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("community-username").assertIsDisplayed()
+        compose.onNodeWithTag("community-profile").assertTextContains("H").performClick()
+        compose.onNodeWithText("Hari_7").assertIsDisplayed()
+        compose.onNodeWithText("Change username").performClick()
+        compose.onNodeWithTag("username-field").assertTextContains("Hari_7")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithTag("community-recovery").performClick()
+        compose.onNodeWithTag("recovery-code").assertIsDisplayed()
     }
 
     @Test fun sharingAToyUploadsItAsAToyAfterOneCheck() {
@@ -327,7 +463,8 @@ class CommunityScreenTest {
         show(designs = listOf(design("Sunrise"))); compose.waitForIdle(); pick()
         until { compose.onAllNodes(hasTestTag("share-$id")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("share-$id").performClick()
-        compose.onNodeWithText("Share \u201cRain\u201d?").assertIsDisplayed()
+        awaitTag("share-confirm")
+        compose.onNodeWithText("Upload “Rain”?").assertIsDisplayed()
         assertTrue("nothing is sent until you confirm", http.requests.none { it.method == "POST" })
         compose.onNodeWithTag("share-confirm").performClick()
         until { compose.onAllNodes(hasTestTag("check-pass")).fetchSemanticsNodes().isNotEmpty() }
@@ -344,7 +481,8 @@ class CommunityScreenTest {
         show(designs = listOf(sun)); compose.waitForIdle(); pick()
         until { compose.onAllNodes(hasTestTag("share-design-${sun.id}")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("share-design-${sun.id}").performClick()
-        compose.onNodeWithText("Share \u201cSunrise\u201d?").assertIsDisplayed()
+        awaitTag("share-confirm")
+        compose.onNodeWithText("Upload “Sunrise”?").assertIsDisplayed()
         compose.onNodeWithText("Animation").assertIsDisplayed()
         compose.onNodeWithTag("share-confirm").performClick(); compose.waitForIdle()
         val rowBody = http.requests.last { it.url.endsWith("/v1/toys") && it.method == "POST" }.body!!
@@ -359,6 +497,8 @@ class CommunityScreenTest {
         show(designs = listOf(phone3Only)); compose.waitForIdle(); pick()
         until { compose.onAllNodes(hasTestTag("share-design-${phone3Only.id}")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("share-design-${phone3Only.id}").performClick(); compose.waitForIdle()
+        awaitTag("upload-unavailable")
+        compose.onNodeWithText("That animation has no 13×13 artwork to share.").assertIsDisplayed()
         compose.onAllNodes(hasTestTag("share-confirm")).assertCountEquals(0)
     }
 
@@ -372,6 +512,7 @@ class CommunityScreenTest {
         show(designs = listOf(long)); compose.waitForIdle(); pick()
         until { compose.onAllNodes(hasTestTag("share-design-${long.id}")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("share-design-${long.id}").performClick()
+        awaitTag("share-note")
         compose.onNodeWithTag("share-note").assertIsDisplayed()
     }
 

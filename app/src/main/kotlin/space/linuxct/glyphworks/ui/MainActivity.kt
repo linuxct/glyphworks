@@ -69,6 +69,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.Brush
@@ -307,6 +308,14 @@ private val TABS: List<Tab> = Tab.entries.filter { it != Tab.COMMUNITY || commun
 
 internal val CREATE_TAB_INDEX: Int = TABS.indexOf(Tab.CREATE)
 
+/** Navigation owns the entry points; only the GitHub flavor supplies their implementation. */
+internal interface CommunityPage {
+    val configured: Boolean
+    fun upload(id: String? = null, isToy: Boolean = true)
+    @Composable fun ProfileAction()
+    @Composable fun Content(active: Boolean, onInstalled: () -> Unit, modifier: Modifier)
+}
+
 /**
  * A page change has to end, not merely stop looking like it is moving.
  *
@@ -357,6 +366,7 @@ private fun MainScreen(startTab: Int = 0) {
     val tutorialScrollState = rememberScrollState()
 
     val createState = remember { CreateState() }
+    val community: CommunityPage? = rememberCommunityPage()
 
     val setupContext = LocalContext.current
     var setupTick by remember { mutableIntStateOf(0) }
@@ -482,6 +492,7 @@ private fun MainScreen(startTab: Int = 0) {
                             label = "appBarTitle",
                         ) { title -> Text(stringResource(title)) }
                     },
+                    actions = { if (TABS[pagerState.currentPage] == Tab.COMMUNITY) community?.ProfileAction() },
                     scrollBehavior = scrollBehavior,
                     colors = fullContrastTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -507,15 +518,20 @@ private fun MainScreen(startTab: Int = 0) {
                         visible = pagerState.settledPage == TABS.indexOf(Tab.TOYS) && !pagerState.isScrollInProgress,
                         onDeckGesture = { toyDeckGesture = it },
                     )
-                    Tab.CREATE -> CreateTab(pagePadding, createListState, createState)
-                    Tab.COMMUNITY -> CommunityTab(
-                        Core.toyStore,
+                    Tab.CREATE -> CreateTab(pagePadding, createListState, createState, onUpload =
+                        community?.takeIf { it.configured }?.let { gallery ->
+                            { id, isToy ->
+                                scope.launch {
+                                    pagerState.scrollToPage(TABS.indexOf(Tab.COMMUNITY))
+                                    gallery.upload(id, isToy)
+                                }
+                            }
+                        },
+                    )
+                    Tab.COMMUNITY -> community?.Content(
                         // pages beside this one are built ahead of time; only the settled one is "open"
                         active = pagerState.settledPage == TABS.indexOf(Tab.COMMUNITY),
-                        // an installed animation is a design: take the person to where it now is
-                        onInstalled = { animation ->
-                            if (animation) scope.launch { pagerState.animateScrollToPage(TABS.indexOf(Tab.CREATE)) }
-                        },
+                        onInstalled = { scope.launch { pagerState.animateScrollToPage(TABS.indexOf(Tab.CREATE)) } },
                         modifier = Modifier.padding(pagePadding),
                     )
                     Tab.SETTINGS -> SettingsTab(
@@ -531,12 +547,22 @@ private fun MainScreen(startTab: Int = 0) {
         FloatingNavBar(
             selected = pagerState.targetPage,
             position = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-            fabVisible = pagerState.targetPage == TABS.indexOf(Tab.CREATE),
+            fabVisible = when (TABS[pagerState.targetPage]) {
+                Tab.CREATE -> true
+                Tab.COMMUNITY -> community?.configured == true
+                else -> false
+            },
             setupNeedsAttention = setup.needsAttention,
             backdrop = backdrop,
             backdropVersion = { backdropTick },
             expanded = navExpanded,
-            onFabClick = { createState.newDesignRequested = true },
+            onFabClick = {
+                when (TABS[pagerState.targetPage]) {
+                    Tab.CREATE -> createState.newDesignRequested = true
+                    Tab.COMMUNITY -> community?.upload()
+                    else -> Unit
+                }
+            },
             onSelect = { i ->
                 scope.launch { pagerState.animateScrollToPage(i, animationSpec = pageSpec) }
             },
@@ -673,7 +699,7 @@ internal fun FloatingNavBar(
             }
 
             // The FAB keeps Nothing's red and blue, so it keeps the content-derived ripple too.
-            DefaultRipple { NavFab(visible = fabVisible, open = open, onClick = onFabClick) }
+            DefaultRipple { NavFab(visible = fabVisible, open = open, upload = TABS[selected] == Tab.COMMUNITY, onClick = onFabClick) }
         }
     }
 }
@@ -695,7 +721,7 @@ private val NAV_FAB_SIZE_TIGHT = 48.dp
 private const val NAV_SCROLL_SLOP = 1.5f
 
 @Composable
-private fun NavFab(visible: Boolean, open: Float, onClick: () -> Unit) {
+private fun NavFab(visible: Boolean, open: Float, upload: Boolean, onClick: () -> Unit) {
     val pill = MaterialTheme.navPill
     val revealSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -742,7 +768,10 @@ private fun NavFab(visible: Boolean, open: Float, onClick: () -> Unit) {
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LiquidFabFill(Modifier.fillMaxSize())
-                Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.create_new))
+                Icon(
+                    if (upload) Icons.Outlined.ArrowUpward else Icons.Outlined.Add,
+                    contentDescription = stringResource(if (upload) R.string.library_upload else R.string.create_new),
+                )
             }
         }
     }

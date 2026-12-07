@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import space.linuxct.glyphworks.core.design.DesignCodec
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyBudget
 import space.linuxct.glyphworks.toyengine.ToyJson
@@ -34,9 +35,13 @@ data class GalleryToy(
     val toy: Toy? = null,
     val kind: CommunityKind = CommunityKind.TOY,
     val moderationStatus: ModerationStatus = ModerationStatus.APPROVED,
+    /** Only returned to the owner; scoped by publisher and [kind]. */
+    val sourceId: String? = null,
+    /** Distinguishes two lifetimes of the same publication UUID. */
+    val instanceId: String? = null,
 )
 
-enum class Failure { NOT_CONFIGURED, NOT_SET_UP, NETWORK, SIGN_IN_REQUIRED, LIMIT_REACHED, ALREADY_REPORTED, NOT_FOUND, REJECTED, SERVER, NAME_TAKEN, BAD_CODE, TOO_SOON, NOT_OWNER, SHARE_UNCONFIRMED }
+enum class Failure { NOT_CONFIGURED, NOT_SET_UP, NETWORK, SIGN_IN_REQUIRED, LIMIT_REACHED, ALREADY_SHARED, ALREADY_REPORTED, NOT_FOUND, REJECTED, SERVER, NAME_TAKEN, BAD_CODE, TOO_SOON, NOT_OWNER, RESTORE_REQUIRED, SHARE_UNCONFIRMED }
 
 sealed interface Outcome<out T> {
     data class Ok<T>(val value: T) : Outcome<T>
@@ -58,6 +63,7 @@ class ToyGalleryClient(
         const val MAX_REASON = 280
         val REASONS = listOf("inappropriate", "broken", "spam", "other")
         private val UUID_RE = CommunityAuth.UUID
+        private val INSTANCE_ID = Regex("[0-9a-f]{32}")
         val USERNAME_RE = Regex("^[A-Za-z0-9_.-]{3,20}$")
         private val OFFICIAL = Regex("^(glyphworks|glyph[-_. ]?works|admin|administrator|moderator|official|staff|support|nothing)", RegexOption.IGNORE_CASE)
 
@@ -96,7 +102,7 @@ class ToyGalleryClient(
 
     fun fetchToy(item: GalleryToy): Outcome<Toy> {
         if (item.moderationStatus != ModerationStatus.APPROVED || !UUID_RE.matches(item.id)) return Outcome.Failed(Failure.NOT_FOUND)
-        return when (val r = call("GET", "/v1/toys/${item.id}")) {
+        return when (val r = call("GET", "/v1/toys/${item.id}", instanceId = item.instanceId)) {
             is Outcome.Failed -> r
             is Outcome.Ok -> when (val d = ToyJson.decode(r.value)) {
                 is ToyJson.Result.Ok -> Outcome.Ok(d.toy)
@@ -107,12 +113,20 @@ class ToyGalleryClient(
 
     fun ownerId(): String? = owners.load()?.ownerId
 
-    fun mine(title: String? = null, kind: CommunityKind? = null): Outcome<List<GalleryToy>> {
-        val owner = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
+    fun mine(sourceId: String? = null, kind: CommunityKind? = null): Outcome<List<GalleryToy>> {
+        val record = owners.load()
+        if (record?.requiresRestore == true) return Outcome.Failed(Failure.RESTORE_REQUIRED)
+        if (record == null && !auth.isSignedIn()) return Outcome.Ok(emptyList())
+        // A signed-in reporter may not have a publisher yet. A registration reply
+        // may also have been lost. Only the server can distinguish those states.
+        val owner = record?.ownerId ?: when (val lookup = myOwner()) {
+            is Outcome.Ok -> lookup.value ?: return Outcome.Ok(emptyList())
+            is Outcome.Failed -> return lookup
+        }
         val pageSize = 100
         val path = buildString {
             append("/v1/toys/mine?limit=$pageSize")
-            title?.let { append("&q=" + URLEncoder.encode(it, "UTF-8")) }
+            sourceId?.let { append("&source_id=" + URLEncoder.encode(it, "UTF-8")) }
             kind?.let { append("&kind=${it.id}") }
         }
         val items = ArrayList<GalleryToy>()
@@ -169,26 +183,31 @@ class ToyGalleryClient(
         }
     }
 
-    fun upload(title: String, toy: Toy, kind: CommunityKind = CommunityKind.TOY) =
-        publish(null, title, toy, kind)
+    fun upload(title: String, toy: Toy, sourceId: String, kind: CommunityKind = CommunityKind.TOY) =
+        publish(null, title, toy, kind, sourceId)
 
-    fun update(item: GalleryToy, title: String, toy: Toy) = publish(item, title, toy, item.kind)
+    fun update(item: GalleryToy, title: String, toy: Toy, sourceId: String) = publish(item, title, toy, item.kind, sourceId)
 
-    private fun publish(item: GalleryToy?, title: String, toy: Toy, kind: CommunityKind): Outcome<GalleryToy> {
+    private fun publish(item: GalleryToy?, title: String, toy: Toy, kind: CommunityKind, sourceId: String): Outcome<GalleryToy> {
         val owner = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         if (item != null && !UUID_RE.matches(item.id)) return Outcome.Failed(Failure.NOT_FOUND)
         if (item != null && owner != item.userId) return Outcome.Failed(Failure.NOT_OWNER)
         val clean = shareTitle(title)
         if (clean.isEmpty()) return Outcome.Failed(Failure.REJECTED, "title")
+        if (!DesignCodec.isSafeId(sourceId)) return Outcome.Failed(Failure.REJECTED, "source")
         val payload = ToyJson.encode(toy)
         if (payload.toByteArray(Charsets.UTF_8).size > ToyBudget.MAX_BYTES) return Outcome.Failed(Failure.REJECTED, "size")
         val id = item?.id ?: UUID.randomUUID().toString()
         val body = buildJsonObject {
             if (item == null) put("id", id)
+            put("source_id", sourceId)
             put("title", clean); put("kind", kind.id); put("toy", Json.parseToJsonElement(payload))
         }.toString()
-        fun send() = call(if (item == null) "POST" else "PUT", if (item == null) "/v1/toys" else "/v1/toys/$id", body, signedIn = true).mapReply {
-            parseRow(json(it) as? JsonObject)?.takeIf { row -> row.id == id && row.userId == owner && row.title == clean && row.kind == kind }
+        fun send() = call(if (item == null) "POST" else "PUT", if (item == null) "/v1/toys" else "/v1/toys/$id", body, signedIn = true, instanceId = item?.instanceId).mapReply {
+            parseRow(json(it) as? JsonObject)?.takeIf { row ->
+                row.id == id && row.userId == owner && row.title == clean && row.kind == kind && row.sourceId == sourceId &&
+                    (item?.instanceId == null || row.instanceId == item.instanceId)
+            }
         }
         val result = send()
         if (item != null || result !is Outcome.Failed || (result.kind != Failure.NETWORK && result.kind != Failure.SERVER)) return result
@@ -201,24 +220,25 @@ class ToyGalleryClient(
         if (!UUID_RE.matches(item.id)) return Outcome.Failed(Failure.NOT_FOUND)
         val owner = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         if (owner != item.userId) return Outcome.Failed(Failure.NOT_OWNER)
-        return call("DELETE", "/v1/toys/${item.id}", signedIn = true, noContent = true).mapReply { Unit }
+        return call("DELETE", "/v1/toys/${item.id}", signedIn = true, noContent = true, instanceId = item.instanceId).mapReply { Unit }
     }
 
-    fun report(toyId: String, reason: String): Outcome<Unit> {
+    fun report(toyId: String, reason: String, instanceId: String? = null): Outcome<Unit> {
         if (!UUID_RE.matches(toyId)) return Outcome.Failed(Failure.NOT_FOUND)
         val clean = reason.trim().take(MAX_REASON)
         if (clean.isEmpty()) return Outcome.Failed(Failure.REJECTED, "reason")
         val body = buildJsonObject { put("reason", clean) }
-        return call("POST", "/v1/toys/$toyId/reports", body.toString(), signedIn = true, noContent = true).mapReply { Unit }
+        return call("POST", "/v1/toys/$toyId/reports", body.toString(), signedIn = true, noContent = true, instanceId = instanceId).mapReply { Unit }
     }
 
-    private fun call(method: String, path: String, body: String? = null, signedIn: Boolean = false, noContent: Boolean = false): Outcome<String> {
+    private fun call(method: String, path: String, body: String? = null, signedIn: Boolean = false, noContent: Boolean = false, instanceId: String? = null): Outcome<String> {
         if (!config.isConfigured) return Outcome.Failed(Failure.NOT_CONFIGURED)
         val session = if (signedIn) auth.session() ?: return Outcome.Failed(if (auth.isSignedIn()) Failure.NETWORK else Failure.SIGN_IN_REQUIRED) else null
         val headers = buildMap {
             put("Accept", "application/json")
             if (session != null) put("Authorization", "Bearer ${session.accessToken}")
             if (body != null) put("Content-Type", "application/json")
+            if (instanceId != null) put("X-GlyphWorks-Instance", instanceId)
         }
         val r = try { http.execute(HttpRequest(method, config.baseUrl + path, headers, body)) } catch (e: IOException) { return Outcome.Failed(Failure.NETWORK, e.message.orEmpty()) }
         if (r.code in 200..299) return if (!noContent || r.code == 204) Outcome.Ok(r.body) else Outcome.Failed(Failure.SERVER)
@@ -227,6 +247,7 @@ class ToyGalleryClient(
             "unauthorized" -> Failure.SIGN_IN_REQUIRED
             "forbidden" -> Failure.NOT_OWNER
             "limit" -> Failure.LIMIT_REACHED
+            "already_shared" -> Failure.ALREADY_SHARED
             "already_reported" -> Failure.ALREADY_REPORTED
             "not_found" -> Failure.NOT_FOUND
             "name_taken" -> Failure.NAME_TAKEN
@@ -259,6 +280,8 @@ class ToyGalleryClient(
             ModerationStatus.entries.firstOrNull { it.wire == wire } ?: return null
         }
         if (public && status != ModerationStatus.APPROVED) return null
-        return GalleryToy(id, owner, title, author, o.string("created_at") ?: return null, kind = kind, moderationStatus = status)
+        val instance = if ("instance_id" !in o) null else o.string("instance_id")?.takeIf(INSTANCE_ID::matches) ?: return null
+        val source = if (public || "source_id" !in o) null else o.string("source_id")?.takeIf(DesignCodec::isSafeId) ?: return null
+        return GalleryToy(id, owner, title, author, o.string("created_at") ?: return null, kind = kind, moderationStatus = status, sourceId = source, instanceId = instance)
     }
 }

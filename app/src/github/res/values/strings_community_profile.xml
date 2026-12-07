@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_profile">User profile</string>
+    <string name="community_username_change">Change username</string>
+    <string name="community_verified_explanation">This phone has a verified community session for sharing and reporting. It does not mean your submissions have been approved.</string>
+    <string name="community_no_submissions">You haven’t uploaded anything yet.</string>
+    <string name="community_upload">Upload</string>
+    <string name="community_uploaded">Uploaded</string>
+    <string name="community_checking_submissions">Checking your submissions…</string>
+    <string name="community_source_missing">This item is no longer available in your library.</string>
+</resources>

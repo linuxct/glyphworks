@@ -1,0 +1,3 @@
+<resources>
+    <string name="community_err_already_shared">You already submitted this item. Update the existing submission or delete it before sharing again.</string>
+</resources>

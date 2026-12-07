@@ -20,21 +20,26 @@ supported for self-hosted galleries without Turnstile; a nonempty malformed key 
 
 ## What users can do
 
-- Open Community to browse or search without an account. Install toys into Toy builder or animations
-  into Create. Opening the gallery does not run other people's toys.
-- Share creates an anonymous login. Each toy is at most 5,120 bytes; one owner can submit five new
-  entries and five changed replacements per rolling 24 hours. Every new or changed submission
+- Open Community to browse or search without an account. Installed toys and animations appear in
+  **Your toys and designs**. Opening the gallery does not run other people's toys.
+- Tap the **up arrow** in Community to pick something to upload, or upload it directly from its
+  **⋮** menu in **Your toys and designs**. Sharing creates an anonymous login. Each toy is at most
+  5,120 bytes; one owner can submit five new entries and five changed replacements per rolling 24 hours.
+  Every new or changed submission
   starts **pending**, including changes to a previously approved item: its old listing and file
   are no longer public. The server queues the full file and listing for a private moderator chat
   on Telegram. If review is offline, they stay pending.
   When an existing gallery upgrades to moderated sharing, older listings also go offline for review.
 - **Accept** makes that version public. **Hide** keeps it on the server without a public listing or
-  download. In **Community → My submissions**, owners can see each title and its status, replace it
-  using a local toy or animation, or delete it. Deletion does not refund the quota or recall copies
-  already installed or sent for review.
+  download. Open your **profile** at the top right of Community to see your submissions and their
+  status, replace one, or delete it. While a submission exists, use **Replace** rather than uploading
+  the same local item again. After deletion you can upload it again. Deleting doesn’t refund quota
+  or recall copies already installed or sent for review.
+  Earlier versions didn’t send a local item ID. If you edited or renamed an item shared with one
+  of those versions, choose **Replace** on the old submission to link it to your local copy.
 - A publisher can choose a unique username. Without one, the gallery shows Anonymous. An author
   credit embedded in the toy file is not proof of who published it.
-- Keep your recovery code private. After reinstalling, use **Community → Recovery code → Restore**
+- Keep your recovery code private. After reinstalling, open **Community → profile → Recovery code → Restore**
   on the **same server** to reclaim your shares. A transfer removes the old login's control and is
   allowed once per seven days. The app does not send credentials to a different gallery.
 - Report inappropriate or broken shares from their detail view. Reports go to that server's

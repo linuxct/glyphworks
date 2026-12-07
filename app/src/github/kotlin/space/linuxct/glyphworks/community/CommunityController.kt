@@ -110,6 +110,7 @@ class CommunityController(
             Failure.NETWORK -> R.string.community_err_network
             Failure.SIGN_IN_REQUIRED -> R.string.community_err_sign_in
             Failure.LIMIT_REACHED -> R.string.community_err_limit
+            Failure.ALREADY_SHARED -> R.string.community_err_already_shared
             Failure.ALREADY_REPORTED -> R.string.community_err_already_reported
             Failure.NOT_FOUND -> R.string.community_err_not_found
             Failure.REJECTED -> R.string.community_err_rejected
@@ -118,6 +119,7 @@ class CommunityController(
             Failure.BAD_CODE -> R.string.community_err_bad_code
             Failure.TOO_SOON -> R.string.community_err_too_soon
             Failure.NOT_OWNER -> R.string.community_err_not_owner
+            Failure.RESTORE_REQUIRED -> R.string.community_owner_restore_required
             Failure.SHARE_UNCONFIRMED -> R.string.community_err_share_unconfirmed
         },
     )
@@ -187,10 +189,10 @@ class CommunityController(
 
     /** Makes sure [item]'s toy is here, fetching it if it has not arrived. Null (with a message) if it cannot. */
     private suspend fun fileOf(item: GalleryToy): Toy? {
-        items.firstOrNull { it.id == item.id }?.toy?.let { return it }
+        items.firstOrNull { it.id == item.id && it.instanceId == item.instanceId }?.toy?.let { return it }
         item.toy?.let { return it }
         return when (val r = withContext(io) { client.fetchToy(item) }) {
-            is Outcome.Ok -> { items = items.map { if (it.id == item.id) it.copy(toy = r.value) else it }; r.value }
+            is Outcome.Ok -> { items = items.map { if (it.id == item.id && it.instanceId == item.instanceId) it.copy(toy = r.value) else it }; r.value }
             is Outcome.Failed -> { message = failureText(r); null }
         }
     }
@@ -323,7 +325,7 @@ class CommunityController(
             }
             if (ok) {
                 installed = installed + item.id
-                message = Say(if (animation) R.string.community_msg_installed_animation else R.string.community_msg_installed, listOf(item.title))
+                message = Say(R.string.community_msg_installed, listOf(item.title))
             } else message = Say(R.string.community_msg_install_failed)
         }
     }
@@ -333,22 +335,23 @@ class CommunityController(
             busy = true
             try {
                 if (!ensureAccount()) return@launch
-                val r = withContext(io) { client.report(item.id, reason) }
+                val r = withContext(io) { client.report(item.id, reason, item.instanceId) }
                 message = if (r is Outcome.Failed) failureText(r) else Say(R.string.community_msg_reported)
                 if (r is Outcome.Ok || (r is Outcome.Failed && r.kind == Failure.ALREADY_REPORTED)) onDone()
             } finally { busy = false }
         }
     }
 
-    fun share(entry: ToyStore.Entry, onDone: () -> Unit = {}) = shareToy(entry.name, entry.toy, CommunityKind.TOY, onDone)
+    fun share(entry: ToyStore.Entry, onDone: () -> Unit = {}) = shareToy(entry.name, entry.toy, entry.id, CommunityKind.TOY, onDone)
 
     /** Shares [toy] under [title]. An animation is a design turned into a toy file; [kind] says which it is. */
-    fun shareToy(title: String, toy: Toy, kind: CommunityKind = CommunityKind.TOY, onDone: () -> Unit = {}) {
+    fun shareToy(title: String, toy: Toy, sourceId: String, kind: CommunityKind = CommunityKind.TOY, onDone: () -> Unit = {}) {
+        if (busy) return
+        busy = true
         scope.launch {
-            busy = true
             try {
                 if (!ensureIdentity()) return@launch
-                when (val r = withContext(io) { client.upload(title.ifBlank { if (kind == CommunityKind.ANIMATION) "Animation" else "Toy" }, toy.withAuthor(username), kind) }) {
+                when (val r = withContext(io) { client.upload(title.ifBlank { if (kind == CommunityKind.ANIMATION) "Animation" else "Toy" }, toy.withAuthor(username), sourceId, kind) }) {
                     is Outcome.Ok -> submitted(r.value, onDone)
                     is Outcome.Failed -> message = failureText(r)
                 }
@@ -358,21 +361,21 @@ class CommunityController(
 
     suspend fun mySubmissions(): Outcome<List<GalleryToy>> = withContext(io) { client.mine() }
 
-    /** What this identity already shared under [title] as [kind], if anything: the one to offer to replace. */
-    suspend fun sharedByMe(title: String, kind: CommunityKind): GalleryToy? {
-        if (account == null) return null
-        val clean = ToyGalleryClient.shareTitle(title)
-        val r = withContext(io) { client.mine(title = clean, kind = kind) }
-        return (r as? Outcome.Ok)?.value?.firstOrNull { it.kind == kind && it.title.equals(clean, ignoreCase = true) }
+    /** Looks up a local source, including pending and hidden submissions. */
+    suspend fun sharedByMe(sourceId: String, kind: CommunityKind): Outcome<GalleryToy?> = withContext(io) {
+        when (val r = client.mine(sourceId, kind)) {
+            is Outcome.Ok -> Outcome.Ok(r.value.firstOrNull { it.kind == kind && it.sourceId == sourceId })
+            is Outcome.Failed -> r
+        }
     }
 
     /** Replaces the community copy [item] (yours) with [toy], instead of adding another. */
-    fun updateMine(item: GalleryToy, title: String, toy: Toy, onDone: () -> Unit = {}) {
+    fun updateMine(item: GalleryToy, title: String, toy: Toy, sourceId: String, onDone: () -> Unit = {}) {
         scope.launch {
             busy = true
             try {
                 if (!ensureIdentity()) return@launch
-                when (val r = withContext(io) { client.update(item, title, toy.withAuthor(username)) }) {
+                when (val r = withContext(io) { client.update(item, title, toy.withAuthor(username), sourceId) }) {
                     is Outcome.Ok -> submitted(r.value, onDone)
                     is Outcome.Failed -> message = failureText(r)
                 }
@@ -392,7 +395,7 @@ class CommunityController(
             busy = true
             try {
                 when (val r = withContext(io) { client.delete(item) }) {
-                    is Outcome.Ok -> { items = items.filter { it.id != item.id }; message = Say(R.string.community_msg_deleted); onDone() }
+                    is Outcome.Ok -> { items = items.filterNot { it.id == item.id && it.instanceId == item.instanceId }; message = Say(R.string.community_msg_deleted); onDone() }
                     is Outcome.Failed -> message = failureText(r)
                 }
             } finally { busy = false }

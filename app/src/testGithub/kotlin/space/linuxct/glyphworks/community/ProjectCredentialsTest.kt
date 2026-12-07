@@ -93,7 +93,7 @@ class ProjectCredentialsTest {
         val c = controller(CONFIG)
         c.refreshAccount()
         assertNull(c.account); assertNull(c.ownerId); assertEquals(originalCode, c.recoveryCode)
-        c.shareToy("Rain", SAMPLE_TOY)
+        c.shareToy("Rain", SAMPLE_TOY, LOCAL_ID)
         assertEquals(OTHER, c.account?.userId)
         assertEquals(R.string.community_owner_restore_required, c.message?.res)
         val reopened = controller(CONFIG)

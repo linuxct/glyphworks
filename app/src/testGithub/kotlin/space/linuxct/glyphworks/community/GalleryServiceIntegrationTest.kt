@@ -87,7 +87,7 @@ class GalleryServiceIntegrationTest {
         fun upload(d: Design): Outcome<GalleryToy> {
             val saved = (DesignCodec.decode(DesignCodec.encode(d)) as DesignCodec.Result.Ok).design
             val toy = (ToyImport.fromDesign(saved) as ToyImport.Result.Ok).toy
-            return phone.gallery.upload(saved.name, toy, CommunityKind.ANIMATION)
+            return phone.gallery.upload(saved.name, toy, saved.id, CommunityKind.ANIMATION)
         }
         val ordinary = upload(animation).success()
         assertEquals(username, ordinary.author)
@@ -95,7 +95,8 @@ class GalleryServiceIntegrationTest {
         val shipped = (DesignCodec.decode(File("../docs/designs/dark-knight.json").readText()) as DesignCodec.Result.Ok).design
         val still = upload(shipped.copy(modifiedAt = "1969-12-31T23:59:59Z")).success()
         val title = "a".repeat(47) + "\uD83C\uDF27"
-        val named = upload(animation.copy(name = title + "rain")).success()
+        assertEquals(Failure.ALREADY_SHARED, (upload(animation.copy(name = title + "rain")) as Outcome.Failed).kind)
+        val named = upload(animation.copy(id = "another-design", name = title + "rain")).success()
         assertEquals(title, named.title)
         assertEquals(setOf(ordinary, still, named), phone.gallery.mine().success().toSet())
     }
@@ -123,7 +124,7 @@ class GalleryServiceIntegrationTest {
         val username = "artist_$unique"
         assertEquals(username, first.gallery.setUsername(username).success())
         val title = "Rain $unique"
-        val submitted = first.gallery.upload(title, SAMPLE_TOY).success()
+        val submitted = first.gallery.upload(title, SAMPLE_TOY, LOCAL_ID).success()
         assertEquals(ModerationStatus.PENDING, submitted.moderationStatus)
         val listing = first.gallery.mine().success().single()
         assertEquals(submitted, listing)
@@ -160,7 +161,8 @@ class GalleryServiceIntegrationTest {
 
         val replacement = SAMPLE_TOY.copy(author = "A different artist", modified = SAMPLE_TOY.modified + 1)
         val newTitle = "Sun $unique"
-        val updated = second.gallery.update(listing, newTitle, replacement).success()
+        assertEquals(Failure.ALREADY_SHARED, (second.gallery.upload(newTitle, replacement, LOCAL_ID) as Outcome.Failed).kind)
+        val updated = second.gallery.update(listing, newTitle, replacement, LOCAL_ID).success()
         assertEquals(listing.id, updated.id)
         assertEquals(newTitle, updated.title)
         assertEquals(ModerationStatus.PENDING, updated.moderationStatus)
@@ -168,11 +170,15 @@ class GalleryServiceIntegrationTest {
 
         // The first phone still has its original credentials and cached ownership. The service
         // must reject its attempted write, without altering the replacement or the listing.
-        val denied = first.gallery.update(updated, title, SAMPLE_TOY) as Outcome.Failed
+        val denied = first.gallery.update(updated, title, SAMPLE_TOY, LOCAL_ID) as Outcome.Failed
         assertTrue("Unexpected refusal: ${denied.kind}", denied.kind in setOf(Failure.NOT_OWNER, Failure.SIGN_IN_REQUIRED))
         assertEquals(updated, second.gallery.mine().success().single())
         second.gallery.delete(updated).success()
         assertTrue(second.gallery.mine().success().isEmpty())
         assertNotPublic()
+        val resubmitted = second.gallery.upload(newTitle, replacement, LOCAL_ID).success()
+        assertNotEquals(listing.id, resubmitted.id)
+        assertEquals(ModerationStatus.PENDING, resubmitted.moderationStatus)
+        assertEquals(listOf(resubmitted), second.gallery.mine(LOCAL_ID, CommunityKind.TOY).success())
     }
 }
