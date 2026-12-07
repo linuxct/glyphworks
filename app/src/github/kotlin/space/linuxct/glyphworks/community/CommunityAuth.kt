@@ -71,7 +71,9 @@ class CommunityAuth(
             http.execute(request("POST", "/v1/sessions", body))
         } catch (e: IOException) { return SignIn.Failed("No connection.") }
         if (r.code !in 200..299) return SignIn.Failed(when (errorCode(r.body)) {
-            "captcha" -> "The verification check was refused."
+            "captcha" -> if (captchaToken.isNullOrEmpty()) {
+                "This gallery requires verification, but this build didn't send a challenge answer. Use a build configured with the gallery's Turnstile site key."
+            } else "The verification check was refused."
             "limit" -> "Too many sign-in requests. Try again later."
             else -> "The gallery refused sign-in (${r.code})."
         })

@@ -41,7 +41,7 @@ object ToyImport {
             frames["f${i + 1}"] = toFrame(cells)
             durations.add(f.durationMs)
         }
-        val modified = runCatching { Instant.parse(d.modifiedAt).epochSecond }.getOrDefault(0L)
+        val modified = runCatching { Instant.parse(d.modifiedAt).epochSecond.coerceAtLeast(0L) }.getOrDefault(0L)
         val author = d.author.take(ToyJson.MAX_AUTHOR)
         var keep = frames.size
         while (true) {

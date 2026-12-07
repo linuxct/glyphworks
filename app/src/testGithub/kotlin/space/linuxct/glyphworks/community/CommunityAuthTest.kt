@@ -32,6 +32,14 @@ class CommunityAuthTest {
         assertEquals(SignIn.Failed("The verification check was refused."), r); assertNull(store.session)
     }
 
+    @Test fun aGalleryRequiringVerificationDoesNotBlameTheUserForAnUnconfiguredBuild() {
+        http.on("/v1/sessions", 403, """{"code":"captcha"}""")
+        val noWidget = CommunityAuth(CommunityConfig(CONFIG.baseUrl), http, store)
+        val result = noWidget.signInAnonymously(null) as SignIn.Failed
+        assertTrue(result.message.contains("this build didn't send a challenge answer"))
+        assertNull(store.session)
+    }
+
     @Test fun garbageRepliesAndOutagesDoNotMakeAnIdentity() {
         for ((code, body) in listOf(500 to "oops", 200 to "not json", 200 to """{"access_token":"a"}""", 200 to sessionReply(user = "not-a-uuid"), 200 to """{"access_token":"","refresh_token":"r","user":{"id":"$USER"}}""")) {
             val h = FakeHttp().also { it.on("/v1/sessions", code, body) }

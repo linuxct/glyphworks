@@ -77,7 +77,9 @@
     <string name="community_loading">Loading\u2026</string>
     <string name="community_verify_title">Quick check</string>
     <string name="community_verify_body">To share or report, we check you\u2019re a person and not a script. You only do this once.</string>
-    <string name="community_verify_failed">The check couldn\u2019t load. Check your connection and try again.</string>
+    <string name="community_verify_failed">The check couldn\u2019t finish. Check your connection and try again.</string>
+    <string name="community_verify_failed_code">The check couldn\u2019t finish (Cloudflare code %1$s). Try again.</string>
+    <string name="community_verify_expired">The check expired. Try again for a new challenge.</string>
     <string name="community_msg_verify_cancelled">Cancelled. Nothing was sent.</string>
     <string name="community_share_confirm_title">Share \u201c%1$s\u201d?</string>
     

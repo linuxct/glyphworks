@@ -7,6 +7,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import space.linuxct.glyphworks.core.design.Design
+import space.linuxct.glyphworks.core.design.DesignCodec
+import space.linuxct.glyphworks.core.design.DesignFrame
+import space.linuxct.glyphworks.core.design.DesignKind
+import space.linuxct.glyphworks.core.design.DesignVariant
+import space.linuxct.glyphworks.toyengine.ToyImport
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URI
@@ -59,6 +66,38 @@ class GalleryServiceIntegrationTest {
     private fun <T> Outcome<T>.success(): T = when (this) {
         is Outcome.Ok -> value
         is Outcome.Failed -> throw AssertionError("Expected success: $kind $detail")
+    }
+
+    @Test fun shareConvertedDesignsAgainstRunningService() {
+        val endpoint = System.getenv("GLYPHWORKS_TEST_GALLERY_URL")
+        assumeTrue("Set GLYPHWORKS_TEST_GALLERY_URL to run the service integration", !endpoint.isNullOrBlank())
+        val phone = Phone(config, loopbackTransport(requireNotNull(endpoint)))
+        phone.signIn()
+        val code = RecoveryCode.generate()
+        val owner = phone.gallery.registerOwner(code).success()
+        phone.owners.save(OwnerRecord(code, owner))
+        val username = phone.gallery.setUsername("artist_${owner.take(8)}").success()
+        val timestamp = "2026-03-01T10:00:00Z"
+        val frames = listOf(DesignFrame(120, "112".padEnd(169, '0')), DesignFrame(240, "0".repeat(168) + "2"))
+        val animation = Design(
+            id = "rain", name = "Rain", author = username, kind = DesignKind.DYNAMIC,
+            createdAt = timestamp, modifiedAt = timestamp,
+            variants = mapOf("bellsprout" to DesignVariant(frames)),
+        )
+        fun upload(d: Design): Outcome<GalleryToy> {
+            val saved = (DesignCodec.decode(DesignCodec.encode(d)) as DesignCodec.Result.Ok).design
+            val toy = (ToyImport.fromDesign(saved) as ToyImport.Result.Ok).toy
+            return phone.gallery.upload(saved.name, toy, CommunityKind.ANIMATION)
+        }
+        val ordinary = upload(animation).success()
+        assertEquals(username, ordinary.author)
+        assertEquals(ModerationStatus.PENDING, ordinary.moderationStatus)
+        val shipped = (DesignCodec.decode(File("../docs/designs/dark-knight.json").readText()) as DesignCodec.Result.Ok).design
+        val still = upload(shipped.copy(modifiedAt = "1969-12-31T23:59:59Z")).success()
+        val title = "a".repeat(47) + "\uD83C\uDF27"
+        val named = upload(animation.copy(name = title + "rain")).success()
+        assertEquals(title, named.title)
+        assertEquals(setOf(ordinary, still, named), phone.gallery.mine().success().toSet())
     }
 
     @Test fun shareAndRecoverAgainstRunningService() {

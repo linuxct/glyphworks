@@ -36,8 +36,8 @@ android {
         applicationId = "space.linuxct.glyphworks"
         minSdk = 33
         targetSdk = 37
-        versionCode = 34
-        versionName = "3.8.1"
+        versionCode = 35
+        versionName = "3.8.2"
     }
 
     signingConfigs {
@@ -92,7 +92,11 @@ android {
             isDefault = true
             buildConfigField("String", "GALLERY_URL", "\"${communityValue("glyphworks.galleryUrl", "GLYPHWORKS_GALLERY_URL")}\"")
             // Optional public site key. The matching secret belongs only on the backend.
-            buildConfigField("String", "TURNSTILE_SITE_KEY", "\"${communityValue("glyphworks.turnstileSiteKey", "GLYPHWORKS_TURNSTILE_SITE_KEY")}\"")
+            val siteKey = communityValue("glyphworks.turnstileSiteKey", "GLYPHWORKS_TURNSTILE_SITE_KEY")
+            require(siteKey.isEmpty() || siteKey.matches(Regex("[0-9A-Za-z_-]{8,64}"))) {
+                "Invalid GLYPHWORKS_TURNSTILE_SITE_KEY. Use the public Sitekey from the Cloudflare widget, or leave it empty for a gallery without Turnstile."
+            }
+            buildConfigField("String", "TURNSTILE_SITE_KEY", "\"$siteKey\"")
         }
         create("play") {
             dimension = "distribution"

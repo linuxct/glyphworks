@@ -15,6 +15,8 @@ If you enable Turnstile on the server, allow the gallery hostname in Cloudflare 
 site key as `glyphworks.turnstileSiteKey` or `GLYPHWORKS_TURNSTILE_SITE_KEY` when building the app.
 For releases, set `GLYPHWORKS_TURNSTILE_SITE_KEY` as an Actions repository secret. This is the
 **public site key** shipped in the GitHub APK; the matching **verification secret is server-only**.
+Official releases target `https://glyphworks.fosc.cloud` and require this key. An absent key is
+supported for self-hosted galleries without Turnstile; a nonempty malformed key fails the build.
 
 ## What users can do
 

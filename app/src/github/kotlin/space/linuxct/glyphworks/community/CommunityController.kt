@@ -361,7 +361,7 @@ class CommunityController(
     /** What this identity already shared under [title] as [kind], if anything: the one to offer to replace. */
     suspend fun sharedByMe(title: String, kind: CommunityKind): GalleryToy? {
         if (account == null) return null
-        val clean = title.trim().take(ToyGalleryClient.MAX_TITLE)
+        val clean = ToyGalleryClient.shareTitle(title)
         val r = withContext(io) { client.mine(title = clean, kind = kind) }
         return (r as? Outcome.Ok)?.value?.firstOrNull { it.kind == kind && it.title.equals(clean, ignoreCase = true) }
     }

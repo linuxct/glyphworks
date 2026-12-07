@@ -61,6 +61,14 @@ class ToyGalleryClient(
         val USERNAME_RE = Regex("^[A-Za-z0-9_.-]{3,20}$")
         private val OFFICIAL = Regex("^(glyphworks|glyph[-_. ]?works|admin|administrator|moderator|official|staff|support|nothing)", RegexOption.IGNORE_CASE)
 
+        // The v1 service limits titles by Unicode code points, not UTF-16 code units.
+        private fun titleFits(s: String) = s.length <= MAX_TITLE || s.codePointCount(0, s.length) <= MAX_TITLE
+
+        internal fun shareTitle(title: String): String {
+            val clean = title.trim()
+            return if (titleFits(clean)) clean else clean.substring(0, clean.offsetByCodePoints(0, MAX_TITLE)).trimEnd()
+        }
+
         /** Null if [name] can be a username, otherwise what is wrong with it. The server checks the same rules. */
         fun usernameProblem(name: String): String? = when {
             !USERNAME_RE.matches(name) -> "shape"
@@ -170,7 +178,7 @@ class ToyGalleryClient(
         val owner = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
         if (item != null && !UUID_RE.matches(item.id)) return Outcome.Failed(Failure.NOT_FOUND)
         if (item != null && owner != item.userId) return Outcome.Failed(Failure.NOT_OWNER)
-        val clean = title.trim().take(MAX_TITLE)
+        val clean = shareTitle(title)
         if (clean.isEmpty()) return Outcome.Failed(Failure.REJECTED, "title")
         val payload = ToyJson.encode(toy)
         if (payload.toByteArray(Charsets.UTF_8).size > ToyBudget.MAX_BYTES) return Outcome.Failed(Failure.REJECTED, "size")
@@ -242,7 +250,7 @@ class ToyGalleryClient(
         o ?: return null
         val id = o.string("id")?.takeIf(UUID_RE::matches)?.lowercase() ?: return null
         val owner = o.string("user_id")?.takeIf(UUID_RE::matches)?.lowercase() ?: return null
-        val title = o.string("title")?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_TITLE } ?: return null
+        val title = o.string("title")?.trim()?.takeIf { it.isNotEmpty() && titleFits(it) } ?: return null
         val kind = CommunityKind.of(o.string("kind")) ?: return null
         val author = o.string("author")?.takeIf { it.isEmpty() || usernameProblem(it) == null } ?: return null
         // Only the public listing endpoint vouches for visibility when no status is supplied.
