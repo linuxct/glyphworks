@@ -13,6 +13,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
@@ -182,6 +183,36 @@ class CommunityScreenTest {
         show(); compose.waitForIdle()
         compose.onNodeWithTag("gallery-${idOf(1)}").performClick()
         compose.onNodeWithTag("detail-delete").assertIsDisplayed(); compose.onNodeWithTag("detail-report").assertDoesNotExist()
+    }
+
+    @Test fun hiddenSubmissionCanBeReplacedAndDeletedWithoutDownloadingIt() {
+        signedIn(sessions)
+        val id = idOf(3)
+        val local = ToyStore.newId()
+        store.save(local, "Replacement", SAMPLE_TOY)
+        listing()
+        var mine = rowJson(id, USER, "Old title", status = "hidden")
+        http.on({ "/v1/toys/mine" in it.url }) { HttpResponse(200, "[$mine]") }
+        http.on({ it.url.endsWith(fileFor(id)) && it.method == "PUT" }) {
+            mine = rowJson(id, USER, it.jsonBody().getValue("title").jsonPrimitive.content, status = "pending")
+            HttpResponse(200, mine)
+        }
+        http.on({ it.url.endsWith(fileFor(id)) && it.method == "DELETE" }) { HttpResponse(204, "") }
+        show()
+        compose.onNodeWithText("My submissions").performClick()
+        compose.onNodeWithText("“Old title” is hidden. It isn’t public.").assertIsDisplayed()
+        compose.onNodeWithText("Install").assertDoesNotExist()
+        compose.onNodeWithText("Preview").assertDoesNotExist()
+        compose.onNodeWithText("Replace mine").performClick()
+        until { compose.onAllNodes(hasTestTag("share-$local")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("share-$local").performClick()
+        compose.onNodeWithTag("share-confirm").assertDoesNotExist()
+        compose.onNodeWithTag("share-update").performClick()
+        compose.onNodeWithText("My submissions").performClick()
+        compose.onNodeWithText("“Replacement” is pending review. It isn’t public.").assertIsDisplayed()
+        compose.onNodeWithText("Delete from community").performClick()
+        compose.onNodeWithText("“Replacement” is pending review. It isn’t public.").assertDoesNotExist()
+        assertEquals(listOf("PUT", "DELETE"), http.requests.filter { it.url.endsWith(fileFor(id)) }.map { it.method })
     }
 
     // ---- the community holds both interactive toys and plain animations ------------------------------------

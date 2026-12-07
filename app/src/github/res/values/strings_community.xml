@@ -42,12 +42,16 @@
     <string name="community_update">Replace mine</string>
     <string name="community_share_new">Share as new</string>
     <string name="community_update_hint">You already shared one with this name. Replace it, or share this as a separate one.</string>
-    <string name="community_msg_updated">Updated \u201c%1$s\u201d.</string>
+    <string name="community_replace_review">Replacing “%1$s” with a changed submission keeps it off the public gallery until the replacement is approved.</string>
+    <string name="community_submissions">My submissions</string>
+    <string name="community_status_pending">“%1$s” is pending review. It isn’t public.</string>
+    <string name="community_status_approved">“%1$s” is approved and public.</string>
+    <string name="community_status_hidden">“%1$s” is hidden. It isn’t public.</string>
     <string name="community_delete_mine">Delete from community</string>
     <string name="community_close">Close</string>
     <string name="community_cancel">Cancel</string>
     <string name="community_share">Share</string>
-    <string name="community_share_hint">Anyone can see, install and report what you share, and you can delete it later from this phone. Five a day. There\u2019s no account: sharing uses an anonymous identity kept on this phone.</string>
+    <string name="community_share_hint">The gallery sends the full file and listing to a private Telegram chat for review. Only approved submissions are public for anyone to install. You can submit five new items a day and delete your submissions later.</string>
     <string name="community_report_title">Report this toy</string>
     <string name="community_reason_inappropriate">Inappropriate</string>
     <string name="community_reason_broken">Broken</string>
@@ -56,7 +60,6 @@
 
     <string name="community_msg_installed">Installed “%1$s”. Find it in My toys.</string>
     <string name="community_msg_install_failed">Couldn’t save that toy.</string>
-    <string name="community_msg_shared">Shared “%1$s”.</string>
     <string name="community_msg_reported">Thanks, we’ll take a look.</string>
     <string name="community_msg_deleted">Removed from the community.</string>
     <string name="community_err_not_owner">This item does not belong to your current community identity.</string>
@@ -64,7 +67,7 @@
     <string name="community_msg_sign_in_failed">Sign-in failed: %1$s</string>
     <string name="community_err_network">Couldn’t reach the community. Check your connection.</string>
     <string name="community_err_sign_in">Your identity expired. Try again and we\u2019ll check you once more.</string>
-    <string name="community_err_limit">You’ve shared 5 toys in the last 24 hours. Try again later.</string>
+    <string name="community_err_limit">Daily limit reached. You can submit five new items and five changed replacements per 24 hours.</string>
     <string name="community_err_already_reported">You already reported this toy.</string>
     <string name="community_err_not_found">That toy is no longer there.</string>
     <string name="community_err_rejected">The community refused that. Check the toy’s size and title.</string>

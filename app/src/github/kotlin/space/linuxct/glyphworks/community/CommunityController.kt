@@ -20,6 +20,13 @@ import space.linuxct.glyphworks.toyengine.ToyStore
 /** Something to tell the person, as a string resource so it can be translated. */
 data class Say(@StringRes val res: Int, val args: List<Any> = emptyList())
 
+@get:StringRes
+val ModerationStatus.description: Int get() = when (this) {
+    ModerationStatus.PENDING -> R.string.community_status_pending
+    ModerationStatus.APPROVED -> R.string.community_status_approved
+    ModerationStatus.HIDDEN -> R.string.community_status_hidden
+}
+
 /** Gets a Cloudflare Turnstile answer from the person, or null if they backed out. */
 fun interface CaptchaProvider { suspend fun token(): String? }
 
@@ -342,18 +349,21 @@ class CommunityController(
             try {
                 if (!ensureIdentity()) return@launch
                 when (val r = withContext(io) { client.upload(title.ifBlank { if (kind == CommunityKind.ANIMATION) "Animation" else "Toy" }, toy.withAuthor(username), kind) }) {
-                    is Outcome.Ok -> { message = Say(R.string.community_msg_shared, listOf(r.value.title)); onDone(); reload() }
+                    is Outcome.Ok -> submitted(r.value, onDone)
                     is Outcome.Failed -> message = failureText(r)
                 }
             } finally { busy = false }
         }
     }
 
+    suspend fun mySubmissions(): Outcome<List<GalleryToy>> = withContext(io) { client.mine() }
+
     /** What this identity already shared under [title] as [kind], if anything: the one to offer to replace. */
     suspend fun sharedByMe(title: String, kind: CommunityKind): GalleryToy? {
         if (account == null) return null
-        val r = withContext(io) { client.mine() }
-        return (r as? Outcome.Ok)?.value?.firstOrNull { it.kind == kind && it.title.trim().equals(title.trim(), ignoreCase = true) }
+        val clean = title.trim().take(ToyGalleryClient.MAX_TITLE)
+        val r = withContext(io) { client.mine(title = clean, kind = kind) }
+        return (r as? Outcome.Ok)?.value?.firstOrNull { it.kind == kind && it.title.equals(clean, ignoreCase = true) }
     }
 
     /** Replaces the community copy [item] (yours) with [toy], instead of adding another. */
@@ -363,11 +373,18 @@ class CommunityController(
             try {
                 if (!ensureIdentity()) return@launch
                 when (val r = withContext(io) { client.update(item, title, toy.withAuthor(username)) }) {
-                    is Outcome.Ok -> { message = Say(R.string.community_msg_updated, listOf(r.value.title)); onDone(); reload() }
+                    is Outcome.Ok -> submitted(r.value, onDone)
                     is Outcome.Failed -> message = failureText(r)
                 }
             } finally { busy = false }
         }
+    }
+
+    private fun submitted(item: GalleryToy, onDone: () -> Unit) {
+        if (item.moderationStatus != ModerationStatus.APPROVED) items = items.filterNot { it.id == item.id }
+        message = Say(item.moderationStatus.description, listOf(item.title))
+        onDone()
+        reload()
     }
 
     fun deleteMine(item: GalleryToy, onDone: () -> Unit = {}) {

@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,19 +43,19 @@ internal fun ShareDialogs(
     onDone: () -> Unit,
     /** False when the screen showing this already shows the check for every action. */
     showCaptcha: Boolean = true,
+    replace: GalleryToy? = null,
     captchaDialog: @Composable (siteKey: String, baseUrl: String, onResult: (String?) -> Unit) -> Unit = { k, u, r -> TurnstileDialog(k, u, r) },
 ) {
     val context = LocalContext.current
     val say = controller.message
     // already shared once under this name? then replacing it is the better offer than a second copy
-    var existing by remember(request) { mutableStateOf<GalleryToy?>(null) }
-    LaunchedEffect(request) { existing = controller.sharedByMe(request.title, request.kind) }
+    var existing by remember(request, replace) { mutableStateOf(replace) }
+    LaunchedEffect(request, replace) { if (replace == null) existing = controller.sharedByMe(request.title, request.kind) }
     LaunchedEffect(say) {
         say?.let {
             Toast.makeText(context, context.getString(it.res, *it.args.toTypedArray()), Toast.LENGTH_LONG).show()
             controller.message = null
-            // anything but a success ends here too: the message says what happened, and trying again is one tap
-            if (it.res != R.string.community_msg_shared && it.res != R.string.community_msg_updated) onDone()
+            onDone()
         }
     }
     if (!controller.configured) {
@@ -68,10 +70,13 @@ internal fun ShareDialogs(
         onDismissRequest = { if (!controller.busy) onDone() },
         title = { Text(stringResource(R.string.community_share_confirm_title, request.title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(if (request.kind == CommunityKind.ANIMATION) R.string.community_kind_animation else R.string.community_kind_toy), style = MaterialTheme.typography.labelLarge)
                 Text(stringResource(R.string.community_share_hint), style = MaterialTheme.typography.bodyMedium)
-                if (existing != null) Text(stringResource(R.string.community_update_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("share-update-hint"))
+                existing?.let { old ->
+                    if (replace == null) Text(stringResource(R.string.community_update_hint), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("share-update-hint"))
+                    Text(stringResource(R.string.community_replace_review, old.title), style = MaterialTheme.typography.bodyMedium)
+                }
                 Text(ToyBudget.measure(request.toy).label, style = MaterialTheme.typography.labelMedium)
                 request.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("share-note")) }
             }
@@ -79,11 +84,11 @@ internal fun ShareDialogs(
         confirmButton = {
           Row {
             existing?.let { old ->
-                TextButton(onClick = { controller.updateMine(old, request.title, request.toy, onDone) }, enabled = !controller.busy, modifier = Modifier.testTag("share-update")) {
+                TextButton(onClick = { controller.updateMine(old, request.title, request.toy) }, enabled = !controller.busy, modifier = Modifier.testTag("share-update")) {
                     Text(stringResource(R.string.community_update))
                 }
             }
-            TextButton(onClick = { controller.shareToy(request.title, request.toy, request.kind, onDone) }, enabled = !controller.busy, modifier = Modifier.testTag("share-confirm")) {
+            if (replace == null) TextButton(onClick = { controller.shareToy(request.title, request.toy, request.kind) }, enabled = !controller.busy, modifier = Modifier.testTag("share-confirm")) {
                 Text(stringResource(if (existing != null) R.string.community_share_new else R.string.community_share))
             }
           }

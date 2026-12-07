@@ -126,7 +126,7 @@ class OwnerTest {
     @Test fun theFirstShareMakesACodeKeepsItAndRegistersIt() {
         signedIn(sessions); shareRules()
         val c = controller(); c.shareToy("Rain", SAMPLE_TOY)
-        assertEquals(R.string.community_msg_shared, c.message!!.res)
+        assertEquals(R.string.community_status_pending, c.message!!.res)
         assertEquals(OwnerRecord(CODE, OWNER), owners.record); assertEquals(CODE, c.recoveryCode); assertEquals(OWNER, c.ownerId)
         val order = http.requests.map { it.url.removePrefix(CONFIG.baseUrl) }
         assertTrue("registered before publishing: $order", order.indexOfFirst { it.contains("/owner/register") } < order.indexOfFirst { it.endsWith("/v1/toys") })

@@ -91,7 +91,7 @@ class CommunityShareTest {
         assertEquals(1, done); assertTrue(http.requests.isEmpty())
     }
 
-    @Test fun confirmingChecksYouOnceThenPublishes() {
+    @Test fun confirmingChecksYouOnceThenSubmitsForReview() {
         uploadRules(); show(ShareRequest("Dino", SAMPLE_TOY))
         compose.onNodeWithTag("share-confirm").performClick()
         until { compose.onAllNodes(hasTestTag("check-pass")).fetchSemanticsNodes().isNotEmpty() }
@@ -99,6 +99,7 @@ class CommunityShareTest {
         compose.onNodeWithTag("check-pass").performClick(); compose.waitForIdle()
         assertTrue(http.requests.any { it.url.endsWith("/v1/toys") && it.method == "POST" })
         assertEquals("finished", 1, done)
+        assertEquals("“Dino” is pending review. It isn’t public.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
     }
 
     @Test fun anExistingIdentityMeansNoCheck() {

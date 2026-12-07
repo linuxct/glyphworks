@@ -256,7 +256,7 @@ class CommunityControllerTest {
         http.on({ it.url.contains("/v1/toys?") && it.method == "GET" }) { HttpResponse(200, "[]") }
         val c = controller(store); var done = false
         c.share(store.load(id)!!) { done = true }
-        assertTrue(done); assertEquals(R.string.community_msg_shared, c.message!!.res)
+        assertTrue(done); assertEquals(R.string.community_status_pending, c.message!!.res)
         assertTrue(http.requests.first { it.url.endsWith("/v1/toys") }.body!!.contains("\"title\":\"My Dino\""))
         assertEquals(0, asked)
     }
@@ -297,7 +297,7 @@ class CommunityControllerTest {
     @Test fun yourNameIsLoadedWhenTheTabOpensAndSharesCarryIt() {
         listing(); signedIn(sessions)
         http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
-        http.on({ it.method == "PUT" && it.url.endsWith(fileFor(idOf(1))) }) { HttpResponse(200, rowJson(idOf(1), USER, "Rain")) }
+        http.on({ it.method == "PUT" && it.url.endsWith(fileFor(idOf(1))) }) { HttpResponse(200, rowJson(idOf(1), USER, "Rain", status = "pending")) }
         val c = controller(); c.refreshAccount()
         assertEquals("Hari_7", c.username)
         c.updateMine(GalleryToy(idOf(1), USER, "Rain", "", ""), "Rain", SAMPLE_TOY.copy(author = "someone else"))

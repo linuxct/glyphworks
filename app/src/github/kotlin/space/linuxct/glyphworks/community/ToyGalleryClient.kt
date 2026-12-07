@@ -21,6 +21,10 @@ enum class CommunityKind(val id: String) {
     companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } }
 }
 
+enum class ModerationStatus(val wire: String) {
+    PENDING("pending"), APPROVED("approved"), HIDDEN("hidden"),
+}
+
 data class GalleryToy(
     val id: String,
     val userId: String,
@@ -29,6 +33,7 @@ data class GalleryToy(
     val createdAt: String,
     val toy: Toy? = null,
     val kind: CommunityKind = CommunityKind.TOY,
+    val moderationStatus: ModerationStatus = ModerationStatus.APPROVED,
 )
 
 enum class Failure { NOT_CONFIGURED, NOT_SET_UP, NETWORK, SIGN_IN_REQUIRED, LIMIT_REACHED, ALREADY_REPORTED, NOT_FOUND, REJECTED, SERVER, NAME_TAKEN, BAD_CODE, TOO_SOON, NOT_OWNER, SHARE_UNCONFIRMED }
@@ -75,14 +80,14 @@ class ToyGalleryClient(
             val rows = json(text) as? JsonArray ?: return@mapReply null
             val count = minOf(size, rows.size)
             val toys = buildList(count) {
-                for (i in 0 until count) parseRow(rows[i] as? JsonObject)?.let { add(it) }
+                for (i in 0 until count) parseRow(rows[i] as? JsonObject, public = true)?.let { add(it) }
             }
             GalleryPage(toys, count - toys.size, rows.size > size)
         }
     }
 
     fun fetchToy(item: GalleryToy): Outcome<Toy> {
-        if (!UUID_RE.matches(item.id)) return Outcome.Failed(Failure.NOT_FOUND)
+        if (item.moderationStatus != ModerationStatus.APPROVED || !UUID_RE.matches(item.id)) return Outcome.Failed(Failure.NOT_FOUND)
         return when (val r = call("GET", "/v1/toys/${item.id}")) {
             is Outcome.Failed -> r
             is Outcome.Ok -> when (val d = ToyJson.decode(r.value)) {
@@ -94,10 +99,28 @@ class ToyGalleryClient(
 
     fun ownerId(): String? = owners.load()?.ownerId
 
-    fun mine(): Outcome<List<GalleryToy>> {
+    fun mine(title: String? = null, kind: CommunityKind? = null): Outcome<List<GalleryToy>> {
         val owner = ownerId() ?: return Outcome.Failed(Failure.SIGN_IN_REQUIRED)
-        return call("GET", "/v1/toys/mine", signedIn = true).mapReply { text ->
-            (json(text) as? JsonArray)?.mapNotNull { parseRow(it as? JsonObject)?.takeIf { row -> row.userId == owner } }
+        val pageSize = 100
+        val path = buildString {
+            append("/v1/toys/mine?limit=$pageSize")
+            title?.let { append("&q=" + URLEncoder.encode(it, "UTF-8")) }
+            kind?.let { append("&kind=${it.id}") }
+        }
+        val items = ArrayList<GalleryToy>()
+        var offset = 0
+        while (true) {
+            val response = call("GET", "$path&offset=$offset", signedIn = true)
+            val rows = when (response) {
+                is Outcome.Failed -> return response
+                is Outcome.Ok -> json(response.value) as? JsonArray ?: return Outcome.Failed(Failure.SERVER)
+            }
+            for (row in rows) {
+                val item = parseRow(row as? JsonObject) ?: return Outcome.Failed(Failure.SERVER)
+                if (item.userId == owner) items.add(item)
+            }
+            if (rows.size < pageSize) return Outcome.Ok(items)
+            offset += rows.size
         }
     }
 
@@ -157,7 +180,7 @@ class ToyGalleryClient(
             put("title", clean); put("kind", kind.id); put("toy", Json.parseToJsonElement(payload))
         }.toString()
         fun send() = call(if (item == null) "POST" else "PUT", if (item == null) "/v1/toys" else "/v1/toys/$id", body, signedIn = true).mapReply {
-            parseRow(json(it) as? JsonObject)?.takeIf { row -> row.id == id && row.userId == owner && row.title == clean && row.kind == kind }?.copy(toy = toy)
+            parseRow(json(it) as? JsonObject)?.takeIf { row -> row.id == id && row.userId == owner && row.title == clean && row.kind == kind }
         }
         val result = send()
         if (item != null || result !is Outcome.Failed || (result.kind != Failure.NETWORK && result.kind != Failure.SERVER)) return result
@@ -215,13 +238,19 @@ class ToyGalleryClient(
     private fun json(text: String) = try { Json.parseToJsonElement(text) } catch (_: IllegalArgumentException) { null }
     private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun parseRow(o: JsonObject?): GalleryToy? {
+    private fun parseRow(o: JsonObject?, public: Boolean = false): GalleryToy? {
         o ?: return null
         val id = o.string("id")?.takeIf(UUID_RE::matches)?.lowercase() ?: return null
         val owner = o.string("user_id")?.takeIf(UUID_RE::matches)?.lowercase() ?: return null
         val title = o.string("title")?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_TITLE } ?: return null
         val kind = CommunityKind.of(o.string("kind")) ?: return null
         val author = o.string("author")?.takeIf { it.isEmpty() || usernameProblem(it) == null } ?: return null
-        return GalleryToy(id, owner, title, author, o.string("created_at") ?: return null, kind = kind)
+        // Only the public listing endpoint vouches for visibility when no status is supplied.
+        val status = if (public && "moderation_status" !in o) ModerationStatus.APPROVED else {
+            val wire = o.string("moderation_status") ?: return null
+            ModerationStatus.entries.firstOrNull { it.wire == wire } ?: return null
+        }
+        if (public && status != ModerationStatus.APPROVED) return null
+        return GalleryToy(id, owner, title, author, o.string("created_at") ?: return null, kind = kind, moderationStatus = status)
     }
 }

@@ -26,7 +26,7 @@ jobs:
 
       - name: Start the gallery API used by the GitHub client tests
         env:
-          BACKEND_REV: f17fc85cc6a27fb81afc41877ce56f0f8ba03b98
+          BACKEND_REV: 467aeb8a1157d4833521e99c9ac9d364b055cfea
         run: |
           docker build -t glyphworks-gallery-ci "https://github.com/linuxct/glyphworks-backend.git#$BACKEND_REV"
           docker run -d --name gallery -p 127.0.0.1:18080:8080 glyphworks-gallery-ci

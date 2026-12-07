@@ -19,9 +19,16 @@ The matching **secret is server-only**. Without Turnstile there is no Cloudflare
 
 - Open Community to browse or search without an account. Install toys into Toy builder or animations
   into Create. Opening the gallery does not run other people's toys.
-- Share creates an anonymous login. Each toy is at most 5,120 bytes; one owner can publish five new
-  entries per rolling 24 hours. Replace and Delete affect the listing and its toy together. Deleting
-  does not refund the quota or recall copies that others have installed.
+- Share creates an anonymous login. Each toy is at most 5,120 bytes; one owner can submit five new
+  entries and five changed replacements per rolling 24 hours. Every new or changed submission
+  starts **pending**, including changes to a previously approved item: its old listing and file
+  are no longer public. The server queues the full file and listing for a private moderator chat
+  on Telegram. If review is offline, they stay pending.
+  When an existing gallery upgrades to moderated sharing, older listings also go offline for review.
+- **Accept** makes that version public. **Hide** keeps it on the server without a public listing or
+  download. In **Community → My submissions**, owners can see each title and its status, replace it
+  using a local toy or animation, or delete it. Deletion does not refund the quota or recall copies
+  already installed or sent for review.
 - A publisher can choose a unique username. Without one, the gallery shows Anonymous. An author
   credit embedded in the toy file is not proof of who published it.
 - Keep your recovery code private. After reinstalling, use **Community → Recovery code → Restore**

@@ -45,10 +45,11 @@ val SAMPLE_TOY = Toy(
 fun idOf(n: Int) = "00000000-0000-0000-0000-%012d".format(n)
 fun uuid(n: Int) = idOf(n)
 
-fun rowJson(id: String = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", user: String = OTHER, title: String = "Dino", author: String = "Bluebird", kind: String? = "toy") =
+fun rowJson(id: String = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", user: String = OTHER, title: String = "Dino", author: String = "Bluebird", kind: String? = "toy", status: String? = null) =
     buildJsonObject {
         put("id", id); put("user_id", user); put("title", title); put("author", author)
         put("created_at", "2026-12-03T10:00:00Z"); kind?.let { put("kind", it) }
+        status?.let { put("moderation_status", it) }
     }.toString()
 
 fun fileFor(id: String) = "/v1/toys/$id"
@@ -59,7 +60,7 @@ fun HttpRequest.jsonBody() = Json.parseToJsonElement(body!!).jsonObject
 
 fun FakeHttp.allowUpload(owner: String = USER, author: String = "") = on({ it.url.endsWith("/v1/toys") && it.method == "POST" }) { request ->
     val body = request.jsonBody()
-    HttpResponse(201, rowJson(body.getValue("id").jsonPrimitive.content, owner, body.getValue("title").jsonPrimitive.content, author, body.getValue("kind").jsonPrimitive.content))
+    HttpResponse(201, rowJson(body.getValue("id").jsonPrimitive.content, owner, body.getValue("title").jsonPrimitive.content, author, body.getValue("kind").jsonPrimitive.content, status = "pending"))
 }
 
 fun signedIn(store: MemorySessionStore, userId: String = USER) {

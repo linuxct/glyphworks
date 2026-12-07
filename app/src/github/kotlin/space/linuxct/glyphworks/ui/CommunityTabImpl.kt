@@ -94,8 +94,20 @@ fun CommunityScreen(
     var naming by remember { mutableStateOf(false) }
     var recovering by remember { mutableStateOf(false) }
     var pickerContent by remember { mutableStateOf<Pair<List<ToyStore.Entry>, List<Design>>?>(null) }
+    var managing by remember { mutableStateOf(false) }
+    var replacing by remember { mutableStateOf<GalleryToy?>(null) }
     val loadScope = rememberCoroutineScope()
     var request by remember { mutableStateOf<ShareRequest?>(null) }
+    fun pickSource(target: GalleryToy?) {
+        managing = false
+        replacing = target
+        loadScope.launch {
+            pickerContent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                (if (target?.kind == CommunityKind.ANIMATION) emptyList() else store.list()) to
+                    (if (target?.kind == CommunityKind.TOY) emptyList() else designs())
+            }
+        }
+    }
     var typed by remember { mutableStateOf(controller.query) }
     // always the current copy of the toy, so a file that arrives while the card is open shows up
     val selected = controller.items.firstOrNull { it.id == selectedId }
@@ -107,7 +119,7 @@ fun CommunityScreen(
     LifecycleResumeEffect(active) { if (active) controller.refreshAccount(); onPauseOrDispose { } }
     LaunchedEffect(typed) { if (typed != controller.query) { delay(400); controller.search(typed) } }
     LaunchedEffect(selectedId, selected?.toy == null) { selected?.let(controller::load) }
-    val say = controller.message
+    val say = controller.message.takeIf { request == null } // ShareDialogs handles its own result.
     LaunchedEffect(say) {
         say?.let {
             Toast.makeText(context, context.getString(it.res, *it.args.toTypedArray()), Toast.LENGTH_SHORT).show()
@@ -118,10 +130,7 @@ fun CommunityScreen(
     }
 
     Column(modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AccountRow(controller, onShare = {
-            // the dialog opens with its contents, not empty and filling in
-            loadScope.launch { pickerContent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.list() to designs() } }
-        }, onName = { naming = true }, onRecovery = { recovering = true })
+        AccountRow(controller, onShare = { pickSource(null) }, onMine = { managing = true }, onName = { naming = true }, onRecovery = { recovering = true })
         FilterRow(controller)
         if (!controller.configured) {
             Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
@@ -161,17 +170,21 @@ fun CommunityScreen(
     reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
     if (naming) UsernameDialog(controller) { naming = false }
     if (recovering) RecoveryDialog(controller, config.baseUrl) { recovering = false }
+    if (managing && controller.ownerId != null) SubmissionsDialog(controller, onReplace = ::pickSource, onClose = { managing = false })
     pickerContent?.let { (toys, animations) -> SharePicker(toys, animations, onPick = { r -> pickerContent = null; request = r }) { pickerContent = null } }
-    request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, captchaDialog = captchaDialog) }
+    request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, replace = replacing, captchaDialog = captchaDialog) }
     gate.pending?.let { ask -> captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
 }
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onName: () -> Unit, onRecovery: () -> Unit) {
+private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onMine: () -> Unit, onName: () -> Unit, onRecovery: () -> Unit) {
     // wraps onto a second line on a narrow screen or with large text, instead of pushing things off the edge
     FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onShare, enabled = controller.configured && !controller.busy, modifier = Modifier.testTag("community-share")) { Text(stringResource(R.string.community_share)) }
+        if (controller.configured && controller.ownerId != null) OutlinedButton(onClick = onMine, enabled = !controller.busy) {
+            Text(stringResource(R.string.community_submissions))
+        }
         // the name you share under: tap to choose or change it
         if (controller.configured) OutlinedButton(onClick = onName, enabled = !controller.busy, modifier = Modifier.testTag("community-username")) {
             Text(controller.username?.let { stringResource(R.string.community_username_is, it) } ?: stringResource(R.string.community_username_choose), maxLines = 1)
@@ -181,6 +194,38 @@ private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onN
         }
         if (controller.account != null) Text(stringResource(R.string.community_verified), style = MaterialTheme.typography.labelMedium, modifier = Modifier.testTag("community-verified"))
     }
+}
+
+/** The owner endpoint returns metadata, not files. Replacements come from the local library. */
+@Composable
+private fun SubmissionsDialog(controller: CommunityController, onReplace: (GalleryToy) -> Unit, onClose: () -> Unit) {
+    var result by remember(controller.ownerId) { mutableStateOf<Outcome<List<GalleryToy>>?>(null) }
+    LaunchedEffect(controller.ownerId) { result = controller.mySubmissions() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.community_submissions)) },
+        text = {
+            when (val r = result) {
+                null -> Text(stringResource(R.string.community_loading))
+                is Outcome.Failed -> Text(stringResource(controller.failureText(r).res))
+                is Outcome.Ok -> if (r.value.isEmpty()) Text(stringResource(R.string.community_empty))
+                else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(r.value) { item ->
+                        Column {
+                            Text(stringResource(item.moderationStatus.description, item.title))
+                            Row {
+                                TextButton(onClick = { onReplace(item) }, enabled = !controller.busy) { Text(stringResource(R.string.community_update)) }
+                                TextButton(onClick = { controller.deleteMine(item) { result = Outcome.Ok(r.value.filterNot { it.id == item.id }) } }, enabled = !controller.busy) {
+                                    Text(stringResource(R.string.community_delete_mine))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.community_close)) } },
+    )
 }
 
 @Composable

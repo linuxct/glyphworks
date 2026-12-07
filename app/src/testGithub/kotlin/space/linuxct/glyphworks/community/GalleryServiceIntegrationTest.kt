@@ -1,5 +1,9 @@
 package space.linuxct.glyphworks.community
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -63,7 +67,9 @@ class GalleryServiceIntegrationTest {
         val transport = loopbackTransport(requireNotNull(endpoint))
         val first = Phone(config, transport)
         val second = Phone(config, transport)
-        val browser = Phone(config, transport).gallery
+        fun get(path: String, token: String? = null): HttpResponse = transport.execute(HttpRequest(
+            "GET", config.baseUrl + "/v1/$path", if (token == null) emptyMap() else mapOf("Authorization" to "Bearer $token"),
+        ))
 
         val session = first.signIn()
         first.sessions.save(session.copy(expiresAtMs = 0))
@@ -78,37 +84,56 @@ class GalleryServiceIntegrationTest {
         val username = "artist_$unique"
         assertEquals(username, first.gallery.setUsername(username).success())
         val title = "Rain $unique"
-        val published = first.gallery.upload(title, SAMPLE_TOY).success()
-        fun browse(client: ToyGalleryClient) = client.list(unique, 0).success().toys
-        val listing = browse(browser).single { it.id == published.id }
+        val submitted = first.gallery.upload(title, SAMPLE_TOY).success()
+        assertEquals(ModerationStatus.PENDING, submitted.moderationStatus)
+        val listing = first.gallery.mine().success().single()
+        assertEquals(submitted, listing)
         assertEquals(title, listing.title)
         assertEquals(username, listing.author)
         assertEquals(ownerId, listing.userId)
-        assertEquals(SAMPLE_TOY, browser.fetchToy(listing).success())
+        val privateRow = Json.parseToJsonElement(get("toys/mine", renewed.accessToken).body).jsonArray.single().jsonObject
+        assertFalse("mine is metadata only", "toy" in privateRow || "code" in privateRow || "framedata" in privateRow)
 
-        val replacement = SAMPLE_TOY.copy(author = "A different artist", modified = SAMPLE_TOY.modified + 1)
-        val newTitle = "Sun $unique"
-        val updated = first.gallery.update(listing, newTitle, replacement).success()
-        assertEquals(listing.id, updated.id)
-        assertEquals(newTitle, browse(browser).single { it.id == updated.id }.title)
-        assertEquals(replacement, browser.fetchToy(updated).success())
+        fun assertNotPublic() {
+            // Use raw responses: client-side status filtering must not mask a backend disclosure.
+            val search = get("toys?q=$unique")
+            assertEquals(200, search.code)
+            assertFalse(Json.parseToJsonElement(search.body).jsonArray.any { it.jsonObject.getValue("id").jsonPrimitive.content == listing.id })
+            for (token in listOf(null, renewed.accessToken)) {
+                val file = get("toys/${listing.id}", token)
+                assertEquals(404, file.code)
+                assertEquals("not_found", Json.parseToJsonElement(file.body).jsonObject.getValue("code").jsonPrimitive.content)
+            }
+        }
+        assertNotPublic()
+        val otherSession = second.signIn()
+        assertNotEquals(session.userId, otherSession.userId)
+        val others = get("toys/mine", otherSession.accessToken)
+        assertEquals(200, others.code)
+        assertTrue(Json.parseToJsonElement(others.body).jsonArray.isEmpty())
+        assertEquals(Failure.NOT_FOUND, (second.gallery.report(listing.id, "broken") as Outcome.Failed).kind)
 
-        assertNotEquals(session.userId, second.signIn().userId)
-        second.gallery.report(updated.id, "broken").success()
-        assertEquals(Failure.ALREADY_REPORTED, (second.gallery.report(updated.id, "broken") as Outcome.Failed).kind)
         assertEquals(ownerId, second.gallery.claimOwner(code).success())
         second.owners.save(OwnerRecord(code, ownerId))
         assertEquals(username, second.gallery.myUsername().success())
-        assertEquals(updated.id, second.gallery.mine().success().single().id)
+        assertEquals(listing, second.gallery.mine().success().single())
+        assertTrue(first.gallery.mine().success().isEmpty())
+
+        val replacement = SAMPLE_TOY.copy(author = "A different artist", modified = SAMPLE_TOY.modified + 1)
+        val newTitle = "Sun $unique"
+        val updated = second.gallery.update(listing, newTitle, replacement).success()
+        assertEquals(listing.id, updated.id)
+        assertEquals(newTitle, updated.title)
+        assertEquals(ModerationStatus.PENDING, updated.moderationStatus)
+        assertNotPublic()
 
         // The first phone still has its original credentials and cached ownership. The service
         // must reject its attempted write, without altering the replacement or the listing.
         val denied = first.gallery.update(updated, title, SAMPLE_TOY) as Outcome.Failed
         assertTrue("Unexpected refusal: ${denied.kind}", denied.kind in setOf(Failure.NOT_OWNER, Failure.SIGN_IN_REQUIRED))
-        assertEquals(replacement, browser.fetchToy(updated).success())
+        assertEquals(updated, second.gallery.mine().success().single())
         second.gallery.delete(updated).success()
-        val reopened = Phone(config, transport).gallery
-        assertFalse(browse(reopened).any { it.id == updated.id })
-        assertEquals(Failure.NOT_FOUND, (reopened.fetchToy(updated) as Outcome.Failed).kind)
+        assertTrue(second.gallery.mine().success().isEmpty())
+        assertNotPublic()
     }
 }

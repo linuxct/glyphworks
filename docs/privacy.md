@@ -177,12 +177,21 @@ The GitHub build includes three additional network features whose code is absent
   your IP address and basic browser signals. The login and a random **recovery code** made when you first
   share are kept on your phone and are not backed up.
   The code is sent over HTTPS to the configured gallery to register or restore ownership. The database
-  stores its hash; the code is never part of a public toy or listing. A toy you share,
-  its title, your username if you choose one, the author name in the file and the time are **public**: anyone can
-  see, install and report it, and you can replace or delete it from the app while you hold the identity or the
-  recovery code. A deletion is complete only when both the listing and its stored file are gone. It cannot
-  recall copies other people already installed. Reports (the toy, your anonymous ID and the reason you
-  chose) are visible to the gallery's operator, not to other users.
+  stores its hash; the code is never part of a toy or listing.
+  When you submit a new or changed toy or animation, the gallery queues the **complete file**
+  (including its artwork, code and embedded author), title, item type, listing ID and anonymous
+  owner ID for review. The gallery sends them through the Telegram Bot API to the operator’s private
+  moderator chat; both Telegram and the moderator receive them, even if the submission is never
+  published. See
+  [Telegram’s privacy policy](https://telegram.org/privacy). An existing gallery that upgrades to
+  moderation also takes its earlier listings offline and queues those submissions for the same review.
+  Until a moderator accepts that version, the gallery does not publicly list it or serve its file.
+  An accepted submission’s file, title, optional username and listing time are public. Editing it
+  removes it from public view pending a new decision. A hidden submission stays on the server;
+  its owner can view its status, replace it or delete it. Deleting removes the listing but does not
+  cancel a queued notification: its file stays in the delivery queue until Telegram acknowledges it.
+  Deleting cannot recall installed copies or the moderator’s Telegram copy. Reports (the toy, your
+  anonymous ID and the reason you chose) are visible to the gallery’s operator, not to other users.
 
 These requests are separate from local notification counting and optional Weather.
 

@@ -129,7 +129,7 @@ class ToyGalleryClientTest {
         assertEquals(Json.parseToJsonElement(ToyJson.encode(SAMPLE_TOY)), b["toy"])
         assertEquals(b.getValue("id").jsonPrimitive.content, uploaded.id)
         assertEquals("Rain", uploaded.title); assertEquals(CommunityKind.ANIMATION, uploaded.kind)
-        assertEquals("Bluebird", uploaded.author); assertEquals(SAMPLE_TOY, uploaded.toy)
+        assertEquals("Bluebird", uploaded.author); assertEquals(ModerationStatus.PENDING, uploaded.moderationStatus); assertNull(uploaded.toy)
     }
 
     @Test fun lostCreationReplyIsReconciledByReplayingOnlyTheSameOwnerAndDocument() {
@@ -137,10 +137,11 @@ class ToyGalleryClientTest {
         http.on({ it.url.endsWith("/v1/toys") }) { req ->
             if (http.requests.size == 1) throw java.io.IOException("committed but response lost")
             assertSamePublication(http.requests.first(), req)
-            HttpResponse(200, rowJson(req.jsonBody().getValue("id").jsonPrimitive.content, USER, "Rain", "Bluebird"))
+            HttpResponse(200, rowJson(req.jsonBody().getValue("id").jsonPrimitive.content, USER, "Rain", "Bluebird", status = "approved"))
         }
         val shared = (client.upload("Rain", SAMPLE_TOY) as Outcome.Ok).value
         assertEquals("Bluebird", shared.author); assertEquals(2, http.requests.size)
+        assertEquals(ModerationStatus.APPROVED, shared.moderationStatus)
     }
 
     @Test fun uncertainOrMismatchedRepliesNeverReportPublicationOrDeleteAnything() {
@@ -163,15 +164,15 @@ class ToyGalleryClientTest {
     }
 
     @Test fun updatesAtomicallyReplaceTitleAndDocumentWithoutChangingTheListingIdentity() {
-        signIn(); http.on(fileFor(A), 200, rowJson(A, USER, "New", "Bluebird", "animation"))
+        signIn(); http.on(fileFor(A), 200, rowJson(A, USER, "New", "Bluebird", "animation", status = "pending"))
         val own = item(user = USER).copy(kind = CommunityKind.ANIMATION)
         val updated = (client.update(own, " New ", SAMPLE_TOY) as Outcome.Ok).value
         val req = http.requests.single(); assertEquals("PUT", req.method)
         val b = req.jsonBody(); assertEquals(setOf("title", "kind", "toy"), b.keys)
         assertEquals("New", b.getValue("title").jsonPrimitive.content); assertEquals("animation", b.getValue("kind").jsonPrimitive.content)
         assertEquals(Json.parseToJsonElement(ToyJson.encode(SAMPLE_TOY)), b["toy"])
-        assertEquals("Bluebird", updated.author); assertEquals(A, updated.id); assertEquals(SAMPLE_TOY, updated.toy)
-        http.on(fileFor(A), 200, rowJson(A, OTHER, "New"))
+        assertEquals("Bluebird", updated.author); assertEquals(A, updated.id); assertEquals(ModerationStatus.PENDING, updated.moderationStatus)
+        http.on(fileFor(A), 200, rowJson(A, OTHER, "New", kind = "animation", status = "pending"))
         assertEquals(Failure.SERVER, failed(client.update(own, "New", SAMPLE_TOY)))
     }
 
@@ -206,9 +207,33 @@ class ToyGalleryClientTest {
         http.on(path, 404, """{"code":"not_found"}"""); assertEquals(Failure.NOT_FOUND, failed(client.report(A, "spam")))
     }
 
+    @Test fun onlyAPublicListingCanOmitItsReviewStatus() {
+        http.on("/v1/toys?", 200, "[${rowJson(title = "Visible")},${rowJson(status = "hidden")},${rowJson(status = "pending")}]")
+        val public = page(client.list(null, 0)).toys.single()
+        assertEquals("Visible", public.title)
+        assertEquals(ModerationStatus.APPROVED, public.moderationStatus)
+        signIn()
+        for (status in listOf(null, "unrecognized")) {
+            http.on(fileFor(A), 200, rowJson(A, USER, "New", status = status))
+            assertEquals(Failure.SERVER, failed(client.update(item(user = USER), "New", SAMPLE_TOY)))
+            http.on("/v1/toys/mine", 200, "[${rowJson(user = USER, status = status)}]")
+            assertEquals(Failure.SERVER, failed(client.mine()))
+        }
+    }
+
+    @Test fun ownersCanReachSubmissionsBeyondTheFirstPage() {
+        signIn()
+        val first = (0 until 100).joinToString(",", "[", "]") { rowJson(idOf(it), USER, status = "approved") }
+        http.on("offset=0", 200, first)
+        http.on("offset=100", 200, "[${rowJson(idOf(100), USER, status = "hidden")}]")
+        val rows = (client.mine() as Outcome.Ok).value
+        assertEquals(idOf(100), rows.last().id)
+        assertEquals(ModerationStatus.HIDDEN, rows.last().moderationStatus)
+    }
+
     @Test fun privateListingsCannotIncludeAnotherOwner() {
         assertEquals(Failure.SIGN_IN_REQUIRED, failed(client.mine())); signIn()
-        http.on("/v1/toys/mine", 200, "[${rowJson(user = USER)},${rowJson(user = OTHER)}]")
+        http.on("/v1/toys/mine", 200, "[${rowJson(user = USER, status = "hidden")},${rowJson(user = OTHER, status = "hidden")}]")
         assertEquals(USER, (client.mine() as Outcome.Ok).value.single().userId)
         assertEquals("Bearer jwt", http.requests.single().headers["Authorization"])
     }
