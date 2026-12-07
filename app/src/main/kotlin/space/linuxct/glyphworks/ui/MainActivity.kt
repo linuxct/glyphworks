@@ -163,6 +163,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import space.linuxct.glyphworks.ui.theme.dialogSurface
 import space.linuxct.glyphworks.ui.theme.fullContrastListItemColors
 import space.linuxct.glyphworks.ui.theme.fullContrastToggleColors
@@ -461,7 +462,7 @@ private fun MainScreen(startTab: Int = 0) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    PageBackdrop(Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,14 +58,14 @@ internal fun ShareDialogs(
         }
     }
     if (!controller.configured) {
-        AlertDialog(
+        CommunityAlertDialog(
             onDismissRequest = onDone,
             text = { Text(stringResource(R.string.community_not_configured)) },
             confirmButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.toy_ok)) } },
         )
         return
     }
-    AlertDialog(
+    if (!showCaptcha || gate.pending == null) CommunityAlertDialog(
         onDismissRequest = { if (!controller.busy) onDone() },
         title = { Text(stringResource(R.string.community_share_confirm_title, request.title)) },
         text = {

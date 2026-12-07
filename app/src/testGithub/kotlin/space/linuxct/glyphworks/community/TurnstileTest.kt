@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35])
 class TurnstileTest {
     @Test fun thePageCarriesTheSiteKeyAndReportsBackThroughTheBridge() {
-        val html = TurnstilePage.html(SITE_KEY)!!
+        val html = TurnstilePage.html(SITE_KEY, compact = false)!!
         assertTrue(html.contains("sitekey:'$SITE_KEY'"))
         for (hook in listOf("Android.onToken", "Android.onError", "Android.onExpired")) assertTrue(hook, html.contains(hook))
         assertTrue(html.contains("https://challenges.cloudflare.com/turnstile/v0/api.js"))
@@ -23,7 +23,7 @@ class TurnstileTest {
 
     @Test fun aSiteKeyThatCouldBreakOutOfThePageIsRefused() {
         for (bad in listOf("", "short", "0x4AAA'});alert(1);//", "key with spaces 123456", "<script>alert(1)</script>", "a".repeat(65), SITE_KEY + "\n"))
-            assertNull(bad, TurnstilePage.html(bad))
+            assertNull(bad, TurnstilePage.html(bad, compact = true))
     }
 
     @Test fun challengeFramesCanNavigateButCannotReplaceTheTopLevelPage() {

@@ -13,13 +13,15 @@ import android.webkit.JavascriptInterface
  */
 object TurnstilePage {
     /** The page, or null if [siteKey] does not look like a site key (it is written into the page). */
-    fun html(siteKey: String): String? {
+    fun html(siteKey: String, compact: Boolean): String? {
         if (!CommunityConfig.SITE_KEY.matches(siteKey)) return null
+        val size = if (compact) "compact" else "normal"
+        val width = if (compact) 150 else 300
         return """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;height:100%;background:transparent}body{display:flex;align-items:center;justify-content:center}</style>
+<style>html,body{margin:0;background:transparent}#w{width:${width}px;margin:0 auto}iframe{display:block}</style>
 </head><body><div id="w"></div><script>
-function ready(){turnstile.render('#w',{sitekey:'$siteKey',theme:'auto',retry:'never',
+function ready(){turnstile.render('#w',{sitekey:'$siteKey',size:'$size',theme:'auto',retry:'never',
 callback:function(t){Android.onToken(t)},
 'error-callback':function(c){Android.onError(String(c));return true},
 'expired-callback':function(){Android.onExpired()},

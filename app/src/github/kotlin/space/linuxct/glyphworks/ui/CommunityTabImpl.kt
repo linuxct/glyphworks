@@ -16,7 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -158,22 +158,24 @@ fun CommunityScreen(
         }
     }
 
-    selected?.let { t ->
-        DetailDialog(
-            t, controller,
-            installed = t.id in controller.installed,
-            mine = controller.ownerId != null && controller.ownerId.equals(t.userId, ignoreCase = true),
-            onReport = { reporting = t },
-            onClose = { selectedId = null },
-        )
+    CompositionLocalProvider(LocalCommunityDialogHidden provides (gate.pending != null)) {
+        selected?.takeIf { reporting == null }?.let { t ->
+            DetailDialog(
+                t, controller,
+                installed = t.id in controller.installed,
+                mine = controller.ownerId != null && controller.ownerId.equals(t.userId, ignoreCase = true),
+                onReport = { reporting = t },
+                onClose = { selectedId = null },
+            )
+        }
+        reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
+        if (naming) UsernameDialog(controller) { naming = false }
+        if (recovering) RecoveryDialog(controller, config.baseUrl) { recovering = false }
+        if (managing && controller.ownerId != null) SubmissionsDialog(controller, onReplace = ::pickSource, onClose = { managing = false })
+        pickerContent?.let { (toys, animations) -> SharePicker(toys, animations, onPick = { r -> pickerContent = null; request = r }) { pickerContent = null } }
+        request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, replace = replacing, captchaDialog = captchaDialog) }
     }
-    reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
-    if (naming) UsernameDialog(controller) { naming = false }
-    if (recovering) RecoveryDialog(controller, config.baseUrl) { recovering = false }
-    if (managing && controller.ownerId != null) SubmissionsDialog(controller, onReplace = ::pickSource, onClose = { managing = false })
-    pickerContent?.let { (toys, animations) -> SharePicker(toys, animations, onPick = { r -> pickerContent = null; request = r }) { pickerContent = null } }
-    request?.let { r -> ShareDialogs(r, controller, gate, config, onDone = { request = null }, showCaptcha = false, replace = replacing, captchaDialog = captchaDialog) }
-    gate.pending?.let { ask -> captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
+    gate.pending?.let { captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
 }
 
 @Composable
@@ -201,7 +203,7 @@ private fun AccountRow(controller: CommunityController, onShare: () -> Unit, onM
 private fun SubmissionsDialog(controller: CommunityController, onReplace: (GalleryToy) -> Unit, onClose: () -> Unit) {
     var result by remember(controller.ownerId) { mutableStateOf<Outcome<List<GalleryToy>>?>(null) }
     LaunchedEffect(controller.ownerId) { result = controller.mySubmissions() }
-    AlertDialog(
+    CommunityAlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.community_submissions)) },
         text = {
@@ -232,7 +234,7 @@ private fun SubmissionsDialog(controller: CommunityController, onReplace: (Galle
 private fun RecoveryDialog(controller: CommunityController, destination: String, onClose: () -> Unit) {
     var typed by remember { mutableStateOf("") }
     val code = controller.recoveryCode
-    AlertDialog(
+    CommunityAlertDialog(
         onDismissRequest = { if (!controller.busy) onClose() },
         title = { Text(stringResource(R.string.community_recovery_title)) },
         text = {
@@ -276,7 +278,7 @@ private fun DisplayRecoveryCode(code: String) {
 private fun UsernameDialog(controller: CommunityController, onClose: () -> Unit) {
     var text by remember { mutableStateOf(controller.username.orEmpty()) }
     val problem = text.isNotEmpty() && ToyGalleryClient.usernameProblem(text.trim()) != null
-    AlertDialog(
+    CommunityAlertDialog(
         onDismissRequest = { if (!controller.busy) onClose() },
         title = { Text(stringResource(R.string.community_username_title)) },
         text = {
@@ -313,7 +315,7 @@ private fun FilterRow(controller: CommunityController) {
 @Composable
 private fun SharePicker(toys: List<ToyStore.Entry>, animations: List<Design>, onPick: (ShareRequest) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
-    AlertDialog(
+    CommunityAlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.community_share_pick_title)) },
         text = {
@@ -378,7 +380,7 @@ private fun dateSuffix(iso: String): String = runCatching {
 
 @Composable
 private fun DetailDialog(t: GalleryToy, controller: CommunityController, installed: Boolean, mine: Boolean, onReport: () -> Unit, onClose: () -> Unit) {
-    AlertDialog(
+    CommunityAlertDialog(
         onDismissRequest = onClose,
         title = { Text(t.title, maxLines = 1) },
         text = {
@@ -415,7 +417,7 @@ private fun DetailDialog(t: GalleryToy, controller: CommunityController, install
 @Composable
 private fun ReportDialog(t: GalleryToy, controller: CommunityController, onDone: () -> Unit) {
     var reason by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    CommunityAlertDialog(
         onDismissRequest = onDone,
         title = { Text(stringResource(R.string.community_report_title)) },
         text = {

@@ -165,7 +165,10 @@ class CommunityScreenTest {
         compose.onNodeWithTag("gallery-${idOf(2)}").performClick(); compose.onNodeWithTag("detail-report").performClick()
         compose.onNodeWithTag("reason-spam").performClick(); compose.onNodeWithTag("report-submit").performClick()
         until { compose.onAllNodes(hasTestTag("check-cancel")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("report-submit").assertDoesNotExist()
+        compose.onNodeWithTag("detail-report").assertDoesNotExist()
         compose.onNodeWithTag("check-cancel").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("report-submit").assertIsEnabled()
         assertTrue(http.requests.none { it.url.endsWith("/v1/sessions") || it.url.contains("/reports") })
     }
 
