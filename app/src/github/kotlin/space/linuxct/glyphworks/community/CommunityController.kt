@@ -75,6 +75,8 @@ class CommunityController(
         private set
     var loading by mutableStateOf(false)
         private set
+    var refreshing by mutableStateOf(false)
+        private set
     var hasMore by mutableStateOf(false)
         private set
     var skipped by mutableStateOf(0)
@@ -129,15 +131,22 @@ class CommunityController(
     /** A new search, from the top. */
     fun search(text: String) { query = text; reload() }
 
-    fun reload() {
+    fun refresh() { if (!loading) loadFirstPage(pulled = true) }
+
+    fun reload() = loadFirstPage(pulled = false)
+
+    private fun loadFirstPage(pulled: Boolean) {
         if (!configured) return
         val mine = ++generation
         offset = 0
+        refreshing = pulled
+        loading = true
         scope.launch {
-            loading = true; error = null
+            error = null
             val r = withContext(io) { client.list(query, 0, kind = filter) }
             if (mine != generation) return@launch           // a newer search superseded this one
             loading = false
+            refreshing = false
             when (r) {
                 is Outcome.Ok -> {
                     items = r.value.toys; hasMore = r.value.hasMore; skipped = r.value.skipped; offset = ToyGalleryClient.PAGE

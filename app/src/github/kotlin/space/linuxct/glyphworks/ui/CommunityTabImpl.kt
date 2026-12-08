@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,10 +26,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -96,11 +103,16 @@ internal class CommunityTabState(
     @Composable
     override fun ProfileAction() {
         val label = stringResource(R.string.community_profile)
-        IconButton(
+        FilledIconButton(
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
             onClick = { panel = Panel.Profile }, enabled = configured,
             modifier = Modifier.testTag("community-profile").semantics { contentDescription = label },
         ) {
-            val initial = controller.username?.firstOrNull()
+            val initial = controller.username?.takeIf { controller.account != null }?.firstOrNull()
             if (initial == null) Icon(Icons.Outlined.Person, contentDescription = null)
             else Text(initial.uppercase(), style = MaterialTheme.typography.titleLarge)
         }
@@ -149,6 +161,7 @@ internal class CommunityTabState(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CommunityBrowser(
     controller: CommunityController, active: Boolean, onInstalled: () -> Unit, modifier: Modifier, say: Say?,
@@ -188,20 +201,28 @@ private fun CommunityBrowser(
             typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("community-search"),
             label = { Text(stringResource(R.string.community_search)) },
         )
-        controller.error?.let { e ->
-            Text(stringResource(e.res), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("community-error"))
-            OutlinedButton(onClick = controller::reload) { Text(stringResource(R.string.community_retry)) }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f).testTag("community-list")) {
-            if (controller.items.isEmpty() && !controller.loading && controller.error == null) {
-                item { Text(stringResource(R.string.community_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            items(controller.items, key = { it.id }) { t ->
-                GalleryCard(t, installed = t.id in controller.installed, onOpen = { selectedId = t.id }, onInstall = { controller.install(t) })
-            }
-            if (controller.skipped > 0) item { Text(stringResource(R.string.community_skipped, controller.skipped), style = MaterialTheme.typography.bodySmall) }
-            if (controller.hasMore) item {
-                OutlinedButton(onClick = controller::loadMore, enabled = !controller.loading, modifier = Modifier.testTag("community-more")) { Text(stringResource(R.string.community_load_more)) }
+        PullToRefreshBox(
+            isRefreshing = controller.refreshing,
+            onRefresh = controller::refresh,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) {
+            LazyColumn(Modifier.fillMaxSize().testTag("community-list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                controller.error?.let { e ->
+                    item {
+                        Text(stringResource(e.res), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("community-error"))
+                        OutlinedButton(onClick = controller::reload) { Text(stringResource(R.string.community_retry)) }
+                    }
+                }
+                if (controller.items.isEmpty() && !controller.loading && controller.error == null) {
+                    item { Text(stringResource(R.string.community_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                items(controller.items, key = { it.id }) { t ->
+                    GalleryCard(t, installed = t.id in controller.installed, onOpen = { selectedId = t.id }, onInstall = { controller.install(t) })
+                }
+                if (controller.skipped > 0) item { Text(stringResource(R.string.community_skipped, controller.skipped), style = MaterialTheme.typography.bodySmall) }
+                if (controller.hasMore) item {
+                    OutlinedButton(onClick = controller::loadMore, enabled = !controller.loading, modifier = Modifier.testTag("community-more")) { Text(stringResource(R.string.community_load_more)) }
+                }
             }
         }
     }
@@ -251,33 +272,36 @@ private fun ProfileDialog(controller: CommunityController, open: (Panel?) -> Uni
         onDismissRequest = { open(null) },
         title = { Text(stringResource(R.string.community_profile)) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.82f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    controller.username?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
-                    OutlinedButton(onClick = { open(Panel.Username) }, modifier = Modifier.testTag("community-username")) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                controller.username?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = { open(Panel.Username) }, modifier = Modifier.weight(1f).testTag("community-username"),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
                         Text(stringResource(if (controller.username == null) R.string.community_username_choose else R.string.community_username_change))
                     }
+                    OutlinedButton(
+                        onClick = { open(Panel.Recovery) }, modifier = Modifier.weight(1f).testTag("community-recovery"),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) { Text(stringResource(R.string.community_recovery_button)) }
                 }
-                item {
-                    OutlinedButton(onClick = { open(Panel.Recovery) }, modifier = Modifier.testTag("community-recovery")) {
-                        Text(stringResource(R.string.community_recovery_button))
-                    }
-                }
-                if (controller.account != null) item {
-                    Text(stringResource(R.string.community_verified), style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("community-verified"))
-                    Text(stringResource(R.string.community_verified_explanation), style = MaterialTheme.typography.bodySmall)
-                }
-                item { Text(stringResource(R.string.community_submissions), style = MaterialTheme.typography.titleMedium) }
+                HorizontalDivider()
+                Text(stringResource(R.string.community_submissions), style = MaterialTheme.typography.titleMedium)
                 when (val r = result) {
-                    null -> item { Text(stringResource(R.string.community_loading)) }
-                    is Outcome.Failed -> item { LookupFailure(controller, r) { attempt++ } }
-                    is Outcome.Ok -> if (r.value.isEmpty()) item { Text(stringResource(R.string.community_no_submissions)) }
-                    else items(r.value, key = { it.id }) { item ->
-                        Column {
-                            Text(stringResource(item.moderationStatus.description, item.title))
-                            TextButton(onClick = { open(Panel.Pick(item)) }, enabled = !controller.busy) { Text(stringResource(R.string.community_update)) }
-                            TextButton(onClick = { controller.deleteMine(item) { result = Outcome.Ok(r.value.filterNot { it.id == item.id }) } }, enabled = !controller.busy) {
-                                Text(stringResource(R.string.community_delete_mine))
+                    null -> Text(stringResource(R.string.community_loading))
+                    is Outcome.Failed -> LookupFailure(controller, r) { attempt++ }
+                    is Outcome.Ok -> if (r.value.isEmpty()) Text(stringResource(R.string.community_no_submissions))
+                    else LazyColumn(Modifier.weight(1f, fill = false).testTag("community-submissions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(r.value, key = { it.id }) { item ->
+                            Column {
+                                Text(stringResource(item.moderationStatus.description, item.title))
+                                Row {
+                                    TextButton(onClick = { open(Panel.Pick(item)) }, enabled = !controller.busy) { Text(stringResource(R.string.community_update)) }
+                                    TextButton(onClick = { controller.deleteMine(item) { result = Outcome.Ok(r.value.filterNot { it.id == item.id }) } }, enabled = !controller.busy) {
+                                        Text(stringResource(R.string.community_delete_mine))
+                                    }
+                                }
                             }
                         }
                     }

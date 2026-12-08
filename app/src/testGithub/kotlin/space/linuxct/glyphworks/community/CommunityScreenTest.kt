@@ -4,10 +4,11 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +33,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.toyengine.*
+import space.linuxct.glyphworks.ui.CommunityTopBar
+import space.linuxct.glyphworks.ui.theme.lucentColorScheme
 import space.linuxct.glyphworks.ui.CommunityTabState
 import space.linuxct.glyphworks.ui.CREATE_TAB_INDEX
 import space.linuxct.glyphworks.ui.FloatingNavBar
@@ -80,13 +83,14 @@ class CommunityScreenTest {
         else mapOf("bellsprout" to space.linuxct.glyphworks.core.design.DesignVariant(List(frames) { space.linuxct.glyphworks.core.design.DesignFrame(120, "0".repeat(it) + "2" + "0".repeat(168 - it)) })),
     )
 
-    @OptIn(ExperimentalMaterial3Api::class)
     private fun show(
         configured: Boolean = true,
         active: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(true),
         onInstalled: () -> Unit = {},
         designs: List<space.linuxct.glyphworks.core.design.Design> = emptyList(),
         withFab: Boolean = false,
+        withPager: Boolean = false,
+        dark: Boolean = false,
         io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined,
     ): CommunityController {
         val c = CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, gate, needsCaptcha = true, saveDesign = { savedDesigns.add(it); true })
@@ -102,11 +106,16 @@ class CommunityScreenTest {
             )
         }
         a.get().setContent {
-            MaterialTheme {
-                PageBackdrop(Modifier.fillMaxSize()) {
+            MaterialTheme(colorScheme = lucentColorScheme(dark)) {
+                PageBackdrop(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     Column {
-                        LargeTopAppBar(title = { Text("Community") }, actions = { page.ProfileAction() })
-                        page.Content(active.value, onInstalled, Modifier.weight(1f))
+                        CommunityTopBar { page.ProfileAction() }
+                        if (withPager) {
+                            HorizontalPager(rememberPagerState(initialPage = 1) { 3 }, Modifier.weight(1f).fillMaxSize(), beyondViewportPageCount = 2) { index ->
+                                if (index == 1) page.Content(active.value, onInstalled, Modifier.fillMaxSize())
+                                else Text(if (index == 0) "Previous page" else "Next page", Modifier.fillMaxSize())
+                            }
+                        } else page.Content(active.value, onInstalled, Modifier.weight(1f))
                     }
                     if (withFab) {
                         val community = CREATE_TAB_INDEX + 1
@@ -209,10 +218,6 @@ class CommunityScreenTest {
     @Test fun withAnIdentityTheCheckIsNeverShownAgain() {
         signedIn(sessions); listing(2); http.on("/reports", 204, "")
         show(); compose.waitForIdle()
-        compose.onNodeWithTag("community-verified").assertDoesNotExist()
-        compose.onNodeWithTag("community-profile").performClick()
-        compose.onNodeWithTag("community-verified").assertIsDisplayed()
-        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithTag("gallery-${idOf(2)}").performClick(); compose.onNodeWithTag("detail-report").performClick()
         compose.onNodeWithTag("reason-broken").performClick(); compose.onNodeWithTag("report-submit").performClick(); compose.waitForIdle()
         assertEquals(0, checksShown); assertTrue(http.requests.any { it.url.contains("/reports") })
@@ -354,7 +359,7 @@ class CommunityScreenTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.mainClock.advanceTimeBy(200)
         compose.onNodeWithTag("community-profile").assertTextContains("H").performClick()
-        awaitTag("community-verified")
+        awaitTag("community-submissions")
         compose.onNodeWithText("“Before renaming” is pending review. It isn’t public.").assertIsDisplayed()
         capture(compose.onNode(isDialog()), "profile")
     }
@@ -454,6 +459,53 @@ class CommunityScreenTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithTag("community-recovery").performClick()
         compose.onNodeWithTag("recovery-code").assertIsDisplayed()
+    }
+
+    @Test fun pullsOnlyBelowSearchRefreshEmptyAndPopulatedListsAndLeaveHorizontalPagingAlone() {
+        listing()
+        show(withPager = true)
+        val list = compose.onNodeWithTag("community-list")
+        val search = compose.onNodeWithTag("community-search")
+        capture(compose.onRoot(), "guest-light")
+        val initialRequests = http.requests.count { "/v1/toys?" in it.url }
+        search.performTouchInput { swipeDown() }
+        assertEquals(initialRequests, http.requests.count { "/v1/toys?" in it.url })
+        list.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Next page").assertIsDisplayed().performTouchInput { swipeRight() }
+        assertEquals(initialRequests, http.requests.count { "/v1/toys?" in it.url })
+
+        listing(6)
+        list.performTouchInput { swipeDown() }
+        compose.onNodeWithTag("gallery-${idOf(6)}").assertIsDisplayed()
+        list.performTouchInput { swipeRight() }
+        compose.onNodeWithText("Previous page").assertIsDisplayed().performTouchInput { swipeLeft() }
+        listing(7)
+        list.performTouchInput { swipeDown() }
+        compose.onNodeWithTag("gallery-${idOf(7)}").assertIsDisplayed()
+        compose.onNodeWithTag("gallery-${idOf(6)}").assertDoesNotExist()
+        assertEquals(initialRequests + 2, http.requests.count { "/v1/toys?" in it.url })
+    }
+
+    @Test fun scrollingSubmissionsKeepsProfileActionsAndCloseVisible() {
+        signedIn(sessions); listing()
+        http.on("/v1/profile", 200, """{"username":"Lucent"}""")
+        http.on("/v1/toys/mine", 200, (1..30).joinToString(",", "[", "]") { rowJson(idOf(it), USER, "Submission $it", status = "pending") })
+        val c = show(dark = true)
+        until { c.username == "Lucent" }
+        val avatar = compose.onNodeWithTag("community-profile").assertTextContains("L")
+        val title = compose.onNodeWithText("Community").getUnclippedBoundsInRoot()
+        val avatarBounds = avatar.getUnclippedBoundsInRoot()
+        assertTrue((avatarBounds.top + avatarBounds.bottom) / 2 in title.top..title.bottom)
+        capture(compose.onRoot(), "avatar-dark")
+        avatar.performClick()
+        val username = compose.onNodeWithTag("community-username")
+        val recovery = compose.onNodeWithTag("community-recovery")
+        assertEquals(username.getUnclippedBoundsInRoot().top, recovery.getUnclippedBoundsInRoot().top)
+        compose.onNodeWithTag("community-submissions").performScrollToIndex(29)
+        compose.onNodeWithText("Submission 30", substring = true).assertIsDisplayed()
+        username.assertIsDisplayed(); recovery.assertIsDisplayed()
+        compose.onNodeWithText("Close").assertIsDisplayed()
+        capture(compose.onNode(isDialog()), "scrollable-profile")
     }
 
     @Test fun sharingAToyUploadsItAsAToyAfterOneCheck() {

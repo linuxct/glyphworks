@@ -109,6 +109,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -479,12 +480,14 @@ private fun MainScreen(startTab: Int = 0) {
                 // Order is the point: the leftmost connection is the outermost, and gets each
                 // drag before the app bar has taken it.
                 .nestedScroll(yieldHeader)
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .then(if (TABS[pagerState.currentPage] == Tab.COMMUNITY) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
                 .nestedScroll(navScroll)
                 .then(if (lucent) Modifier.recordBackdrop(backdrop) else Modifier),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                LargeTopAppBar(
+                if (TABS[pagerState.currentPage] == Tab.COMMUNITY && community != null) {
+                    CommunityTopBar { community.ProfileAction() }
+                } else LargeTopAppBar(
                     title = {
                         Crossfade(
                             targetState = TABS[pagerState.currentPage].title,
@@ -492,7 +495,6 @@ private fun MainScreen(startTab: Int = 0) {
                             label = "appBarTitle",
                         ) { title -> Text(stringResource(title)) }
                     },
-                    actions = { if (TABS[pagerState.currentPage] == Tab.COMMUNITY) community?.ProfileAction() },
                     scrollBehavior = scrollBehavior,
                     colors = fullContrastTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -570,6 +572,17 @@ private fun MainScreen(startTab: Int = 0) {
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CommunityTopBar(profile: @Composable () -> Unit) {
+    TopAppBar(
+        title = { Text(stringResource(Tab.COMMUNITY.title), style = MaterialTheme.typography.headlineMedium) },
+        actions = { Box(Modifier.padding(end = 8.dp)) { profile() } },
+        expandedHeight = 88.dp,
+        colors = fullContrastTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

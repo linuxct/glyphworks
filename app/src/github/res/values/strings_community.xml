@@ -69,7 +69,6 @@
     <string name="community_err_rejected">The community refused that. Check the toy’s size and title.</string>
     <string name="community_err_server">The community had a problem. Try again in a bit.</string>
     <string name="community_err_not_configured">The community gallery isn’t set up in this build.</string>
-    <string name="community_verified">Verified \u2713</string>
     <string name="community_loading">Loading\u2026</string>
     <string name="community_verify_title">Quick check</string>
     <string name="community_verify_body">To share or report, we check you\u2019re a person and not a script. You only do this once.</string>
