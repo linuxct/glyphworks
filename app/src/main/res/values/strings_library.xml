@@ -7,5 +7,7 @@
     <string name="library_delete_failed">That item could not be deleted.</string>
     <string name="library_add_feed">Add to Glyph Toys</string>
     <string name="library_remove_feed">Remove from Glyph Toys</string>
+    <string name="toys_remove_action">Remove</string>
+    <string name="toys_remove_named">Remove %1$s from Glyph Toys</string>
     <string name="library_upload">Upload to community</string>
 </resources>

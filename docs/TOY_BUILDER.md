@@ -5,6 +5,7 @@ logic ("when the button is pressed, move the cactus"). Toys are files on the pho
 Glyph Matrix as entries in the toy feed.
 
 - **Build:** Open **Your toys and designs**, tap **+**, choose **Toy** in **New design**, enter a name and tap **Create**. To edit an existing toy, tap its preview.
+- **Play:** In the library menu, **Add to Glyph Toys** puts the toy at the end of the rotation. On its Glyph Toys card, tap **Play on Glyph** to select it. Switching it off skips it in the rotation; **Remove** takes it out of Glyph Toys but keeps the original in your library.
 - **Where the code is:** `toyengine/` (engine, format, editor state, UI). It uses no network and is the
   same in both builds.
 

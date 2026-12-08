@@ -37,8 +37,9 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 Swipe through the card stack in Glyph Toys to preview each toy with sample data. Use **Active** (Lucent) or the check on the centered card (Classic) to include it in your rotation; keep at least one toy enabled. To reorder, press and hold a toy card, choose **Edit order**, then drag the handles beside the previews and tap **Save order**. The first card is your home toy. **Play on Glyph** and **Toy settings** sit above the cards. Browsing previews does not change the active toy.
 
 To give a local toy or design its own card in that stack, open **Your toys and designs** and use
-the entry’s **⋮** menu to add it to Glyph Toys. Removing its card from the same menu keeps your
-original in the library.
+the entry’s **⋮** menu to add it to Glyph Toys. A new or re-added entry is the last playable card
+and the last toy in the Essential Key rotation. Use **Edit order** to move it. Removing its card,
+either from Glyph Toys or from the library entry’s **⋮** menu, keeps the original in your library.
 
 Switching a toy off removes it from the rotation immediately. Its card stays in place until you reopen the app. To bring it back, swipe past **Request a toy** to **Disabled toys**, open **Toy settings**, then tap **Enable** beside its preview. The card returns to its saved place without changing which toy plays on the Glyph. **Disabled toys** disappears when all toys are enabled.
 The app explains this once: when you first disable a toy, or when you open the Toys tab after updating if you already had toys disabled.

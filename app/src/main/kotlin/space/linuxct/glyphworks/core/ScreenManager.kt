@@ -69,15 +69,21 @@ class ScreenManager(
     /** True while the screen on the matrix wants every press (see [GlyphScreen.capturesKey]). Any thread. */
     fun keyCaptured(): Boolean = sessionLive && !inMenu && !livePreviewActive && activeScreen?.capturesKey == true
 
-    fun enabledScreens(): List<GlyphScreen> {
+    private fun orderedScreens(): List<GlyphScreen> {
         val all = rotation
         val byId = all.associateBy { it.id }
-        val known = FeedOrdering.arrange(
+        return FeedOrdering.arrange(
             saved = prefs.getString(PrefKeys.SCREEN_ORDER, PrefKeys.SCREEN_ORDER_DEF).split(','),
             builtIn = all.filter { !FeedIds.isFeed(it.id) }.map { it.id },
             feed = all.filter { FeedIds.isFeed(it.id) }.map { it.id },
         ).mapNotNull { byId[it] }
-        val enabled = known.filter { prefs.getBoolean(PrefKeys.screenEnabled(it.id), true) }
+    }
+
+    private fun enabled(screen: GlyphScreen) = prefs.getBoolean(PrefKeys.screenEnabled(screen.id), true)
+
+    fun enabledScreens(): List<GlyphScreen> {
+        val known = orderedScreens()
+        val enabled = known.filter(::enabled)
         return enabled.ifEmpty { known }
     }
 
@@ -162,6 +168,30 @@ class ScreenManager(
         if (!sessionLive || livePreviewActive) return
         DebugLog.i(C, "refresh '${currentScreen().id}'")
         forceActivate(currentScreen())
+    }
+
+    /** Reconcile the saved and temporary choices separately; play-once need not be the saved toy. */
+    internal fun onRotationChanged(disabledId: String? = null, refreshContent: Boolean = false) {
+        val ordered = orderedScreens()
+        val first = ordered.firstOrNull(::enabled) ?: ordered.first().also {
+            // Removing the only enabled custom card must leave a real, enabled choice in both UIs.
+            prefs.putBoolean(PrefKeys.screenEnabled(it.id), true)
+        }
+        val savedId = prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)
+        val saved = ordered.firstOrNull { it.id == savedId && enabled(it) } ?: first.also {
+            prefs.putString(PrefKeys.CURRENT_SCREEN, it.id)
+        }
+        val temporary = transientId?.let { id ->
+            if (id == disabledId) null
+            else ordered.firstOrNull { it.id == id } ?: extraScreens().firstOrNull { it.id == id }
+        }
+        if (transientId != null && temporary == null) {
+            exitMenuState()
+            transientId = null
+        }
+        if (!sessionLive || livePreviewActive) return
+        val screen = temporary ?: saved
+        if (refreshContent && FeedIds.isFeed(screen.id)) forceActivate(screen) else switchTo(screen)
     }
 
     private var lastSelectedDesignId =

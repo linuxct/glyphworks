@@ -88,6 +88,66 @@ class ScreenManagerTest {
     }
 
     @Test
+    fun `removing the only enabled member enables one fallback and persists its selection`() {
+        val design = ProbeScreen("design:night", 4000)
+        var rotation = listOf(b, a, design)
+        prefs.putString(PrefKeys.SCREEN_ORDER, "clock,ambient,design:night")
+        prefs.putBoolean(PrefKeys.screenEnabled(a.id), false)
+        prefs.putBoolean(PrefKeys.screenEnabled(b.id), false)
+        prefs.putString(PrefKeys.CURRENT_SCREEN, design.id)
+        val m = ScreenManager({ rotation }, prefs, ports, scheduler, 13) { output += it }
+        m.startSession()
+
+        rotation = listOf(a, b)
+        m.onRotationChanged()
+
+        assertEquals(1, design.deactivations)
+        assertEquals(2000, output.last()[0])
+        assertEquals("clock", persistedScreen())
+        assertTrue(prefs.getBoolean(PrefKeys.screenEnabled(b.id), false))
+        assertEquals(listOf(b.id), m.enabledScreens().map { it.id })
+    }
+
+    @Test
+    fun `removing a promoted play-once member restores the saved toy even after re-adding`() {
+        val toy = ProbeScreen("toy:jump", 4000)
+        var rotation = listOf(a, b)
+        var extra = listOf(toy)
+        val m = ScreenManager({ rotation }, prefs, ports, scheduler, 13, { extra }) { output += it }
+        m.selectScreen(b.id)
+        m.startSession()
+        m.play(toy.id)
+        rotation = rotation + toy
+        extra = emptyList()
+        m.onRotationChanged()
+        assertEquals(4000, output.last()[0])
+
+        rotation = listOf(a, b)
+        m.onRotationChanged()
+        rotation = rotation + toy
+        m.onRotationChanged()
+
+        assertEquals(b.id, persistedScreen())
+        assertEquals(b.id, m.currentScreen().id)
+        assertEquals(2000, output.last()[0])
+    }
+
+    @Test
+    fun `disabling a temporarily playing member hands the matrix back without losing the saved toy`() {
+        val toy = ProbeScreen("toy:jump", 4000)
+        val m = manager(a, b, toy)
+        m.selectScreen(b.id)
+        m.startSession()
+        m.play(toy.id)
+        prefs.putBoolean(PrefKeys.screenEnabled(toy.id), false)
+        m.onRotationChanged(disabledId = toy.id)
+
+        assertEquals(1, toy.deactivations)
+        assertEquals(2000, output.last()[0])
+        assertEquals(b.id, persistedScreen())
+    }
+
+    @Test
     fun `session starts on persisted screen and cycles with wraparound`() {
         val m = manager(a, b, c)
         m.startSession()

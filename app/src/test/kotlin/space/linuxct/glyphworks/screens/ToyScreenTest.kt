@@ -9,6 +9,7 @@ import space.linuxct.glyphworks.core.preview.ToyPreview
 import space.linuxct.glyphworks.FakePrefs
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.PanelMask
+import space.linuxct.glyphworks.screens.ambient.AmbientScreen
 import space.linuxct.glyphworks.toyengine.*
 
 class ToyScreenTest {
@@ -120,17 +121,39 @@ class FeedTest {
         assertNull(FeedIds.kindOf("clock")); assertFalse(FeedIds.isFeed("custom"))
     }
 
-    @Test fun readdingADisabledLibraryItemPutsItBackInRotationWithoutChangingItsNamesake() {
-        val prefs = TestHarness(13).prefs
+    @Test fun readdingADisabledToyMovesItToTheEndWithoutChangingItsNamesakeDesign() {
+        val prefs = FakePrefs()
         val toy = FeedIds.toy("a")
         val design = FeedIds.design("a")
-        FeedIds.setIncluded(prefs, design, true)
         FeedIds.setIncluded(prefs, toy, true)
+        FeedIds.setIncluded(prefs, design, true)
+        prefs.putString(PrefKeys.SCREEN_ORDER, "clock, $toy ,$design,ambient")
         for (id in listOf(toy, design)) prefs.putBoolean(PrefKeys.screenEnabled(id), false)
         FeedIds.setIncluded(prefs, toy, false)
         FeedIds.setIncluded(prefs, toy, true)
-        assertEquals(listOf(design, toy), FeedIds.parse(prefs.getString(PrefKeys.FEED_ITEMS, "")))
+        val feed = FeedIds.parse(prefs.getString(PrefKeys.FEED_ITEMS, ""))
+        assertEquals(listOf(design, toy), feed)
+        val order = prefs.getString(PrefKeys.SCREEN_ORDER, "").split(',')
+        assertEquals(listOf("clock", design, "ambient", toy), FeedOrdering.arrange(order, listOf("ambient", "clock"), feed))
         assertTrue(prefs.getBoolean(PrefKeys.screenEnabled(toy), false))
+        assertFalse(prefs.getBoolean(PrefKeys.screenEnabled(design), true))
+    }
+
+    @Test fun addingAnExistingDesignDoesNotUndoItsManualPositionOrEnableIt() {
+        val prefs = FakePrefs()
+        val design = FeedIds.design("a")
+        val toy = FeedIds.toy("a")
+        FeedIds.setIncluded(prefs, design, true)
+        FeedIds.setIncluded(prefs, toy, true)
+        val manual = listOf(design, "clock", toy, "ambient")
+        prefs.putString(PrefKeys.SCREEN_ORDER, manual.joinToString(","))
+        prefs.putBoolean(PrefKeys.screenEnabled(design), false)
+
+        FeedIds.setIncluded(prefs, design, true)
+        val feed = FeedIds.parse(prefs.getString(PrefKeys.FEED_ITEMS, ""))
+        assertEquals(listOf(design, toy), feed)
+        val order = prefs.getString(PrefKeys.SCREEN_ORDER, "").split(',')
+        assertEquals(manual, FeedOrdering.arrange(order, listOf("ambient", "clock"), feed))
         assertFalse(prefs.getBoolean(PrefKeys.screenEnabled(design), true))
     }
 
@@ -261,7 +284,7 @@ class PlayWithoutAddingTest {
         val (_, m, catalog) = setup(); m.startSession()
         catalog.playing = entry("toy:a"); m.play("toy:a")
         catalog.update(listOf(entry("toy:a")))
-        assertEquals("a toy you add lands right after the first", listOf("clock", "toy:a", "dice"), m.enabledScreens().map { it.id })
+        assertEquals(listOf("clock", "dice", "toy:a"), m.enabledScreens().map { it.id })
         assertEquals("toy:a", m.currentScreen().id)
     }
 
@@ -354,19 +377,20 @@ class FeedPreviewAnimationTest {
 class FeedOrderingTest {
     private val built = listOf("ambient", "clock", "dice", "coin", "dino")
 
-    @Test fun withNoSavedOrderYourToysComeRightAfterTheFirst() {
-        assertEquals(listOf("ambient", "toy:a", "design:b", "clock", "dice", "coin", "dino"), FeedOrdering.arrange(emptyList(), built, listOf("toy:a", "design:b")))
+    @Test fun withNoSavedOrderToysAndDesignsFollowTheBuiltInsInAdditionOrder() {
+        val feed = listOf("toy:a", "design:b")
+        assertEquals(built + feed, FeedOrdering.arrange(emptyList(), built, feed))
         assertEquals(built, FeedOrdering.arrange(listOf(""), built, emptyList()))
     }
 
-    @Test fun aSavedOrderIsKeptAndANewToyStillComesEarly() {
+    @Test fun aPartialSavedOrderIsKeptAndNewFeedEntriesComeLast() {
         val saved = listOf("dice", "ambient", "clock")
-        assertEquals(listOf("dice", "toy:a", "ambient", "clock", "coin", "dino"), FeedOrdering.arrange(saved, built, listOf("toy:a")))
+        assertEquals(listOf("dice", "ambient", "clock", "coin", "dino", "toy:a"), FeedOrdering.arrange(saved, built, listOf("toy:a")))
     }
 
     @Test fun aToyThatHasASavedPlaceKeepsIt() {
         val saved = listOf("ambient", "clock", "toy:a", "dice")
-        assertEquals(listOf("ambient", "toy:new", "clock", "toy:a", "dice", "coin", "dino"), FeedOrdering.arrange(saved, built, listOf("toy:a", "toy:new")))
+        assertEquals(listOf("ambient", "clock", "toy:a", "dice", "coin", "dino", "toy:new"), FeedOrdering.arrange(saved, built, listOf("toy:a", "toy:new")))
     }
 
     @Test fun deletedAndUnknownIdsDropOutAndNothingRepeats() {
@@ -386,20 +410,20 @@ class FeedOrderingTest {
         }
     }
 
-    @Test fun theKeysRotationReachesYourToyWithOneDoublePress() {
+    @Test fun theKeyPlaysFreshToysAndDesignsLastBeforeWrappingHome() {
         val h = TestHarness(13)
-        val catalog = FeedCatalog().also { it.update(listOf(FeedEntry("toy:a", "A", FeedKind.TOY))) }
-        val fs = FeedScreens({ Toy(code = "def on_start():\n poly((1,6))") }, { null })
-        val builtIn = ScreenRegistry.create()
-        val m = ScreenManager({ builtIn + fs.screensFor(catalog.entries) }, h.prefs, h.ports, h.scheduler, 13) { h.output += it.copyOf() }
+        val catalog = FeedCatalog()
+        val fs = FeedScreens({ null }, { null })
+        val builtIn = listOf(AmbientScreen(), ClockScreen(), DiceScreen())
+        h.prefs.putBoolean(PrefKeys.screenEnabled("clock"), false)
+        val m = ScreenManager({ builtIn + fs.screensFor(catalog.entries) }, h.prefs, h.ports, h.scheduler, 13) { }
         m.startSession()
-        assertEquals(builtIn.first().id, m.currentScreen().id)
-        m.next()
-        assertEquals("toy:a", m.currentScreen().id)
-        m.next(); assertEquals(builtIn[1].id, m.currentScreen().id)
-        // and all the way round, it comes back to where it started without skipping anyone
-        val seen = ArrayList<String>(); repeat(builtIn.size + 1) { m.next(); seen.add(m.currentScreen().id) }
-        assertEquals((builtIn.map { it.id } + "toy:a").toSet(), seen.toSet())
+        assertEquals("ambient", m.currentScreen().id)
+        catalog.update(listOf(FeedEntry("toy:a", "A", FeedKind.TOY), FeedEntry("design:d", "D", FeedKind.DESIGN)))
+        for (nextId in listOf("dice", "toy:a", "design:d", "ambient")) {
+            m.next()
+            assertEquals(nextId, m.currentScreen().id)
+        }
         m.stopSession()
     }
 }

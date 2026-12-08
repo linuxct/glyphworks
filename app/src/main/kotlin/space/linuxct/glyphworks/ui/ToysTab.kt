@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -216,12 +217,9 @@ internal fun ToysTab(
             return
         }
         Core.prefs.putBoolean(PrefKeys.screenEnabled(id), checked)
-        // Keep the active indicator and the hardware selection in agreement when its toy
-        // leaves the rotation. Browsing and enabling never select a toy implicitly.
-        if (!checked && currentToy == id) {
-            val next = deck.order.first { Core.prefs.getBoolean(PrefKeys.screenEnabled(it), true) }
-            Core.scheduler.run { Core.screenManager.selectScreen(next) }
-        }
+    }
+    fun secondaryAction(id: String) {
+        if (FeedIds.isFeed(id)) Core.setInFeed(id, false) else dialogId = id
     }
     val reviewIdle = Modifier.reviewPromptWhenIdle(
         available = visible && resumed && !modalOpen && !listState.isScrollInProgress,
@@ -267,7 +265,7 @@ internal fun ToysTab(
                         onPlay = {
                             if (requestSelected) openToyRequest(context) else selectToy(deck.selectedId)
                         },
-                        onSettings = { dialogId = deck.selectedId },
+                        onSecondary = ::secondaryAction,
                         onToggle = { toggle(deck.selectedId, it) },
                     )
                 }
@@ -304,7 +302,7 @@ internal fun ToysTab(
             }
             if (!lucent) item("actions") {
                 ToyActions(
-                    hasSettings = disabledSelected || deck.selectedId in CONFIGURABLE,
+                    hasSecondary = hasToyAction(deck.selectedId),
                     settingsOnly = disabledSelected,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 ) {
@@ -330,13 +328,7 @@ internal fun ToysTab(
                             },
                         ), Modifier.padding(start = 8.dp).widthIn(min = playLabelWidth), textAlign = TextAlign.Center)
                     }
-                    TextButton(
-                        onClick = { dialogId = deck.selectedId },
-                        enabled = disabledSelected || deck.selectedId in CONFIGURABLE,
-                    ) {
-                        Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.toys_settings), Modifier.padding(start = 8.dp))
-                    }
+                    ToySecondaryAction(deck.selectedId, ::secondaryAction)
                 }
             }
             item("deck") {
@@ -364,7 +356,8 @@ internal fun ToysTab(
             if (deck.disabledOrder.isEmpty()) {
                 LaunchedEffect(Unit) { dialogId = null }
             } else {
-                DisabledToysDialog(deck.disabledOrder, feedEntries, panelSize, thumbnails, { toggle(it, true) }, { dialogId = null })
+                DisabledToysDialog(deck.disabledOrder, feedEntries, panelSize, thumbnails,
+                    onEnable = { toggle(it, true) }, onRemove = { Core.setInFeed(it, false) }, onDismiss = { dialogId = null })
             }
         } else ScreenSettingsDialog(id) { dialogId = null; revision++ }
     }
@@ -383,19 +376,19 @@ private fun LucentToyControls(
     inRotation: Boolean,
     playLabelWidth: Dp,
     onPlay: () -> Unit,
-    onSettings: () -> Unit,
+    onSecondary: (String) -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
     val request = id == ToyRequest.ID
-    val regular = id in SCREEN_DISPLAY_NAMES
-    val hasSettings = id == DisabledToys.ID || id in CONFIGURABLE
+    val regular = !request && id != DisabledToys.ID
+    val hasSecondary = hasToyAction(id)
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val feedNow = rememberFeedEntries()
     val identities = remember(resources, configuration, feedNow) {
         (ToyRoster.ids(feedNow) + ToyRequest.ID + DisabledToys.ID).map { toy ->
             Triple(deckTitle(resources, toy, feedNow), resources.getString(toyDescription(toy)),
-                toy == DisabledToys.ID || toy in CONFIGURABLE)
+                hasToyAction(toy))
         }
     }
     val textMeasurer = rememberTextMeasurer()
@@ -412,8 +405,8 @@ private fun LucentToyControls(
             if (width != lastWidth || narrowWidth != lastNarrowWidth) {
                 lastWidth = width
                 lastNarrowWidth = narrowWidth
-                height = identities.maxOf { (name, description, hasSettings) ->
-                    val limits = Constraints(maxWidth = if (hasSettings) narrowWidth else width)
+                height = identities.maxOf { (name, description, hasAction) ->
+                    val limits = Constraints(maxWidth = if (hasAction) narrowWidth else width)
                     textMeasurer.measure(name, titleStyle, constraints = limits).size.height +
                         textMeasurer.measure(description, descriptionStyle, constraints = limits).size.height
                 } + with(density) { 2.dp.roundToPx() }
@@ -431,7 +424,7 @@ private fun LucentToyControls(
             content = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        deckTitle(id, rememberFeedEntries()),
+                        deckTitle(id, feedNow),
                         style = titleStyle,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -441,12 +434,7 @@ private fun LucentToyControls(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                ActionSlot(hasSettings) {
-                    TextButton(onClick = onSettings, enabled = hasSettings) {
-                        Icon(Icons.Outlined.Settings, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.toys_settings), Modifier.padding(start = 6.dp))
-                    }
-                }
+                ActionSlot(hasSecondary) { ToySecondaryAction(id, onSecondary) }
             },
             modifier = Modifier.fillMaxWidth(),
         ) { measurables, constraints ->
@@ -456,12 +444,12 @@ private fun LucentToyControls(
             val gap = 8.dp.roundToPx()
             val beside = width - settings.width - gap >= width * 0.56f
             val narrowWidth = if (beside) width - settings.width - gap else width
-            val identity = measurables[0].measure(loose.copy(maxWidth = if (hasSettings) narrowWidth else width))
+            val identity = measurables[0].measure(loose.copy(maxWidth = if (hasSecondary) narrowWidth else width))
             val identityHeight = maxOf(measureIdentityHeight(width, narrowWidth), identity.height)
             val height = if (beside) maxOf(identityHeight, settings.height) else identityHeight + settings.height
             layout(width, height) {
                 identity.placeRelative(0, 0)
-                if (hasSettings) settings.placeRelative(width - settings.width, if (beside) 0 else identityHeight)
+                if (hasSecondary) settings.placeRelative(width - settings.width, if (beside) 0 else identityHeight)
             }
         }
         val playWidth = playLabelWidth + 74.dp
@@ -573,9 +561,20 @@ private fun openToyRequest(context: Context) {
     }
 }
 
-/** Measure both actions even when Settings is absent. Unplaced actions have no hit target or semantics. */
+private fun hasToyAction(id: String) = FeedIds.isFeed(id) || id == DisabledToys.ID || id in CONFIGURABLE
+
 @Composable
-private fun ToyActions(hasSettings: Boolean, settingsOnly: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+private fun ToySecondaryAction(id: String, onClick: (String) -> Unit) {
+    val remove = FeedIds.isFeed(id)
+    TextButton(onClick = { onClick(id) }, enabled = hasToyAction(id)) {
+        Icon(if (remove) Icons.Outlined.RemoveCircleOutline else Icons.Outlined.Settings, null, Modifier.size(18.dp))
+        Text(stringResource(if (remove) R.string.toys_remove_action else R.string.toys_settings), Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Measure both actions even when the secondary one is absent. Unplaced actions have no hit target or semantics. */
+@Composable
+private fun ToyActions(hasSecondary: Boolean, settingsOnly: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         if (settingsOnly) {
@@ -592,13 +591,13 @@ private fun ToyActions(hasSettings: Boolean, settingsOnly: Boolean, modifier: Mo
         val height = if (horizontal) maxOf(play.height, settings.height)
             else play.height + 6.dp.roundToPx() + settings.height
         layout(constraints.maxWidth, height) {
-            if (horizontal && hasSettings) {
+            if (horizontal && hasSecondary) {
                 val left = (constraints.maxWidth - rowWidth) / 2
                 play.placeRelative(left, (height - play.height) / 2)
                 settings.placeRelative(left + play.width + gap, (height - settings.height) / 2)
             } else {
                 play.placeRelative((constraints.maxWidth - play.width) / 2, if (horizontal) (height - play.height) / 2 else 0)
-                if (hasSettings) settings.placeRelative((constraints.maxWidth - settings.width) / 2, play.height + 6.dp.roundToPx())
+                if (hasSecondary) settings.placeRelative((constraints.maxWidth - settings.width) / 2, play.height + 6.dp.roundToPx())
             }
         }
     }

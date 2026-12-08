@@ -199,6 +199,11 @@ object Core {
                 PrefKeys.CUSTOM_DESIGN_ID -> scheduler.run {
                     screenManager.onSelectedDesignChanged(CustomScreen.ID)
                 }
+                else -> if (key.startsWith(PrefKeys.SCREEN_ENABLED_PREFIX)) scheduler.run {
+                    if (!prefs.getBoolean(key, true)) {
+                        screenManager.onRotationChanged(disabledId = key.removePrefix(PrefKeys.SCREEN_ENABLED_PREFIX))
+                    }
+                }
             }
         }
 
@@ -217,8 +222,10 @@ object Core {
     fun isInFeed(feedId: String): Boolean = feedId in feedIds()
 
     fun setInFeed(feedId: String, inFeed: Boolean) {
-        FeedIds.setIncluded(prefs, feedId, inFeed)
-        refreshFeed()
+        scheduler.run {
+            FeedIds.setIncluded(prefs, feedId, inFeed)
+            reloadFeed(refreshContent = false)
+        }
     }
 
     /**
@@ -227,16 +234,15 @@ object Core {
      * happens there, in order with whatever the caller does next. If the toy on the matrix is a
      * feed entry it is restarted, so an edit shows up.
      */
-    fun refreshFeed() {
-        scheduler.run {
-            val wasShowingFeed = FeedIds.isFeed(screenManager.currentScreen().id)
-            feed.update(feedIds().mapNotNull(::feedEntry))
-            // a toy that was only being played is forgotten once something else is showing
-            feed.playing?.let { p ->
-                if (feed.entries.any { it.id == p.id } || screenManager.currentScreen().id != p.id || feedEntry(p.id) == null) feed.playing = null
-            }
-            if (wasShowingFeed || FeedIds.isFeed(screenManager.currentScreen().id)) screenManager.refreshCurrentScreen()
+    fun refreshFeed() = scheduler.run { reloadFeed(refreshContent = true) }
+
+    private fun reloadFeed(refreshContent: Boolean) {
+        feed.update(feedIds().mapNotNull(::feedEntry))
+        // A promoted play-once card now belongs only to the rotation.
+        feed.playing?.let { p ->
+            if (feed.entries.any { it.id == p.id } || screenManager.currentScreen().id != p.id || feedEntry(p.id) == null) feed.playing = null
         }
+        screenManager.onRotationChanged(refreshContent = refreshContent)
     }
 
     private fun feedEntry(id: String): FeedEntry? = when (FeedIds.kindOf(id)) {

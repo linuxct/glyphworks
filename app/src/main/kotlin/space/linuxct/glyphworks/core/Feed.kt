@@ -34,7 +34,15 @@ object FeedIds {
         if (!isFeed(id)) return
         val ids = parse(prefs.getString(PrefKeys.FEED_ITEMS, PrefKeys.FEED_ITEMS_DEF))
         if ((id in ids) == include) return
-        if (include) prefs.putBoolean(PrefKeys.screenEnabled(id), true)
+        if (include) {
+            // A previous membership may still have a saved slot. This addition gets a new one.
+            val saved = prefs.getString(PrefKeys.SCREEN_ORDER, "")
+            if (id in saved) {
+                val withoutId = saved.splitToSequence(',').filterNot { it.trim() == id }.joinToString(",")
+                if (withoutId != saved) prefs.putString(PrefKeys.SCREEN_ORDER, withoutId)
+            }
+            prefs.putBoolean(PrefKeys.screenEnabled(id), true)
+        }
         prefs.putString(PrefKeys.FEED_ITEMS, (if (include) ids + id else ids - id).joinToString(","))
     }
 }
@@ -97,15 +105,19 @@ class FeedScreens(
 
 /**
  * Where toys sit in the rotation and in the Toys tab, as one rule both use so they cannot disagree.
- * A saved order is kept. Toys you added to the feed that have no saved place yet go right after the
- * first toy: close to home, where a double press or a swipe reaches them, not after thirty others.
+ * Keep explicit placements, then append remaining built-ins and finally feed entries in addition order.
  */
 object FeedOrdering {
     fun arrange(saved: List<String>, builtIn: List<String>, feed: List<String>): List<String> {
-        val known = (builtIn + feed).toHashSet()
-        val ordered = saved.map { it.trim() }.filter { it in known }.distinct()
-        val placed = ordered + builtIn.filter { it !in ordered }
-        val fresh = feed.filter { it !in ordered }.distinct()
-        return placed.take(1) + fresh + placed.drop(1)
+        val remaining = LinkedHashSet<String>(builtIn.size + feed.size)
+        remaining.addAll(builtIn)
+        remaining.addAll(feed)
+        return buildList(remaining.size) {
+            for (slot in saved) {
+                val id = slot.trim()
+                if (remaining.remove(id)) add(id)
+            }
+            addAll(remaining)
+        }
     }
 }

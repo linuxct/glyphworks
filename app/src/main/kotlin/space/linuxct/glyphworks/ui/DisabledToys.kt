@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RemoveCircleOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.FeedEntry
+import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.MatrixCanvas
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
@@ -53,6 +58,7 @@ internal fun DisabledToysDialog(
     panelSize: Int,
     thumbnails: Map<String, IntArray>,
     onEnable: (String) -> Unit,
+    onRemove: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -72,6 +78,11 @@ internal fun DisabledToysDialog(
                         Text(name, Modifier.weight(1f).padding(horizontal = 12.dp))
                         TextButton(onClick = { onEnable(id) }) {
                             Text(stringResource(R.string.toys_enable_action), Modifier.clearAndSetSemantics { contentDescription = enable })
+                        }
+                        if (FeedIds.isFeed(id)) {
+                            IconButton(onClick = { onRemove(id) }) {
+                                Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.toys_remove_named, name))
+                            }
                         }
                     }
                 }

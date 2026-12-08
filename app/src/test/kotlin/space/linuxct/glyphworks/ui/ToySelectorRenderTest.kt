@@ -127,20 +127,84 @@ class ToySelectorRenderTest {
     @Test fun disabledCustomEntriesCanBeEnabledByName() {
         val entries = listOf(FeedEntry("toy:a", "Rain", FeedKind.TOY), FeedEntry("design:b", "Waves", FeedKind.DESIGN))
         val enabled = mutableListOf<String>()
+        val removed = mutableListOf<String>()
+        val archived = entries.map { it.id } + "clock"
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         try {
             activity.get().setContent {
                 MaterialTheme {
-                    DisabledToysDialog(entries.map { it.id }, entries, 13, emptyMap(), { enabled.add(it) }, {})
+                    DisabledToysDialog(archived, entries, 13, emptyMap(), enabled::add, removed::add, {})
                 }
             }
             for (entry in entries) {
                 compose.onNodeWithText(entry.title).assertIsDisplayed()
                 compose.onNodeWithContentDescription("Enable ${entry.title}").performClick()
+                compose.onNodeWithContentDescription("Remove ${entry.title} from Glyph Toys").performClick()
             }
             assertEquals(entries.map { it.id }, enabled)
+            assertEquals(entries.map { it.id }, removed)
+            compose.onNodeWithContentDescription("Remove Clock from Glyph Toys").assertDoesNotExist()
         } finally {
             activity.close()
+        }
+    }
+
+    @Test fun customCardLucent() = manageCustomCard(lucent = true)
+
+    @Test fun customCardClassic() = manageCustomCard(lucent = false)
+
+    private fun manageCustomCard(lucent: Boolean) {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        try {
+            Core.init(activity.get())
+            Core.prefs.putBoolean(PrefKeys.LUCENT_ENABLED, lucent)
+            Core.prefs.putBoolean(PrefKeys.DISABLED_TOYS_EXPLAINED, true)
+            val id = space.linuxct.glyphworks.toyengine.ToyStore.newId()
+            val sample = space.linuxct.glyphworks.toyengine.ToySamples.all().first()
+            assertTrue(Core.toyStore.save(id, "Studio toy", sample.toy))
+            val feedId = space.linuxct.glyphworks.core.FeedIds.toy(id)
+            Core.setInFeed(feedId, true)
+            compose.waitUntil(5_000) { Core.feed.entries.any { it.id == feedId } }
+            val neighbor = SCREEN_DISPLAY_NAMES.keys.last()
+            Core.prefs.putString(PrefKeys.CURRENT_SCREEN, neighbor)
+            ValueAnimator::class.java.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)
+            activity.get().setContent {
+                RenderTheme(1f) {
+                    ToysTab(androidx.compose.foundation.layout.PaddingValues(0.dp), rememberLazyListState(), true, {})
+                }
+            }
+            fun card() = compose.onNode(hasClickAction() and
+                (if (lucent) hasContentDescription("Studio toy") else hasText("Studio toy")))
+            card().performClick()
+            val play = compose.onNodeWithText("Play on Glyph")
+            play.assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { Core.prefs.getString(PrefKeys.CURRENT_SCREEN, "") == feedId }
+            val toggle = compose.onNodeWithContentDescription(if (lucent) "Active" else "Disable Studio toy")
+            toggle.performClick()
+            compose.waitUntil(5_000) { Core.prefs.getString(PrefKeys.CURRENT_SCREEN, "") != feedId }
+            play.assertIsNotEnabled()
+            assertTrue(Core.isInFeed(feedId))
+            compose.onNodeWithContentDescription(if (lucent) "Active" else "Enable Studio toy").performClick()
+            play.assertIsDisplayed()
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            File("build/reports/selector/custom-${if (lucent) "lucent" else "classic"}.png").let { file ->
+                file.parentFile!!.mkdirs()
+                file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            compose.onNodeWithText("Remove").performClick()
+            compose.waitUntil(5_000) { Core.feed.entries.none { it.id == feedId } }
+            card().assertDoesNotExist()
+            assertFalse(Core.isInFeed(feedId))
+            assertEquals(sample.toy, Core.toyStore.load(id)?.toy)
+        } finally {
+            activity.close()
+            // Robolectric reuses the classloader; Core must not carry the previous
+            // application, its preferences or its handler threads into another test.
+            for ((owner, field) in listOf(Core.scheduler to "thread", Core.glyphLink to "ioThread")) {
+                (owner.javaClass.getDeclaredField(field).apply { isAccessible = true }.get(owner) as HandlerThread).quitSafely()
+            }
+            Core.feed.update(emptyList())
+            Core::class.java.getDeclaredField("built").apply { isAccessible = true }.setBoolean(null, false)
         }
     }
 
