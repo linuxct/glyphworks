@@ -198,17 +198,6 @@ internal fun CreateTab(
     val showMessage = showOnMatrixMessage(afterEditor = false)
     var pendingRename by remember { mutableStateOf<LibraryItem?>(null) }
     var pendingDelete by remember { mutableStateOf<LibraryItem?>(null) }
-    val newToy: () -> Unit = {
-        scope.launch {
-            val id = ToyStore.newId()
-            val name = context.getString(R.string.library_toy_name, (toys?.size ?: 0) + 1)
-            val toy = Toy(modified = System.currentTimeMillis() / 1000)
-            if (withContext(Dispatchers.IO) { toyStore.save(id, name, toy) }) {
-                context.startActivity(ToyBuilderActivity.intent(context, id))
-            } else Toast.makeText(context, R.string.toy_save_failed, Toast.LENGTH_SHORT).show()
-        }
-    }
-
     var importError by rememberSaveable { mutableStateOf<String?>(null) }
 
     var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -296,7 +285,6 @@ internal fun CreateTab(
                         onImport = onImport,
                     )
                 }
-                item(key = "new-toy", span = { GridItemSpan(maxLineSpan) }) { NewToyButton(newToy) }
             }
 
             else -> {
@@ -304,7 +292,6 @@ internal fun CreateTab(
                     Column {
                         HintText(stringResource(R.string.create_hint))
                         ImportButton(onImport)
-                        NewToyButton(newToy)
                     }
                 }
                 itemsIndexed(library, key = { _, item -> item.feedId }) { index, item ->
@@ -375,6 +362,17 @@ internal fun CreateTab(
             },
             defaultTarget = remember { homeCodename() },
             onDismiss = { state.newDesignRequested = false },
+            onCreateToy = { name ->
+                state.newDesignRequested = false
+                scope.launch {
+                    val id = ToyStore.newId()
+                    val saved = withContext(Dispatchers.IO) {
+                        toyStore.save(id, name, Toy(modified = System.currentTimeMillis() / 1000))
+                    }
+                    if (saved) context.startActivity(ToyBuilderActivity.intent(context, id))
+                    else Toast.makeText(context, R.string.toy_save_failed, Toast.LENGTH_SHORT).show()
+                }
+            },
             onCreate = { name, kind, targets ->
                 state.newDesignRequested = false
                 scope.launch {
@@ -990,18 +988,6 @@ private fun ImportButton(onImport: () -> Unit) {
 }
 
 @Composable
-private fun NewToyButton(onClick: () -> Unit) {
-    Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 6.dp)) {
-        Button(
-            onClick = onClick,
-            colors = filledButtonColors(),
-        ) {
-            Text(stringResource(R.string.toy_builder_new))
-        }
-    }
-}
-
-@Composable
 private fun filledButtonColors(): ButtonColors = if (isSystemInDarkTheme()) {
     ButtonDefaults.buttonColors(
         containerColor = MaterialTheme.colorScheme.secondary,
@@ -1011,27 +997,35 @@ private fun filledButtonColors(): ButtonColors = if (isSystemInDarkTheme()) {
     ButtonDefaults.buttonColors()
 }
 
+internal enum class NewItemKind(val label: Int, val hint: Int) {
+    STATIC(R.string.create_kind_static, R.string.create_kind_hint_static),
+    DYNAMIC(R.string.create_kind_dynamic, R.string.create_kind_hint_dynamic),
+    TOY(R.string.library_type_toy, R.string.create_kind_hint_toy),
+}
+
 @Composable
-private fun NewDesignDialog(
+internal fun NewDesignDialog(
     suggestedName: String,
     defaultTarget: PokemonCodename,
     onDismiss: () -> Unit,
+    onCreateToy: (String) -> Unit,
     onCreate: (String, DesignKind, Set<PokemonCodename>) -> Unit,
 ) {
     var name by remember { mutableStateOf(suggestedName) }
-    var dynamic by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf(NewItemKind.STATIC) }
     var target by remember(defaultTarget) { mutableStateOf(setOf(defaultTarget)) }
     AlertDialog(
         containerColor = dialogSurface(),
-        modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
+        modifier = Modifier.width(dialogCardWidth()).padding(vertical = DIALOG_VERTICAL_MARGIN),
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.create_new)) },
         text = {
             NewDesignFields(
                 name = name,
                 onName = { name = it },
-                dynamic = dynamic,
-                onDynamic = { dynamic = it },
+                kind = kind,
+                onKind = { kind = it },
                 target = target,
                 onTarget = { target = it },
             )
@@ -1039,13 +1033,14 @@ private fun NewDesignDialog(
         confirmButton = {
             DialogBackdropBlur()
             TextButton(
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && (kind != NewItemKind.TOY || name.trim().length <= ToyStore.MAX_NAME),
                 onClick = {
-                    onCreate(
-                        name.trim(),
-                        if (dynamic) DesignKind.DYNAMIC else DesignKind.STATIC,
-                        target,
-                    )
+                    val title = name.trim()
+                    when (kind) {
+                        NewItemKind.STATIC -> onCreate(title, DesignKind.STATIC, target)
+                        NewItemKind.DYNAMIC -> onCreate(title, DesignKind.DYNAMIC, target)
+                        NewItemKind.TOY -> onCreateToy(title)
+                    }
                 },
             ) {
                 Text(stringResource(R.string.create_create))
@@ -1061,51 +1056,45 @@ private fun NewDesignDialog(
 internal fun NewDesignFields(
     name: String,
     onName: (String) -> Unit,
-    dynamic: Boolean,
-    onDynamic: (Boolean) -> Unit,
+    kind: NewItemKind,
+    onKind: (NewItemKind) -> Unit,
     target: Set<PokemonCodename>,
     onTarget: (Set<PokemonCodename>) -> Unit,
 ) {
-    val targetOptions = remember { designTargetOptions() }
+    val kinds = NewItemKind.entries
     Column(Modifier.verticalScroll(rememberScrollState())) {
         DesignNameField(
             name = name,
             onName = onName,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (kind == NewItemKind.TOY && name.trim().length > ToyStore.MAX_NAME) {
+            Text(stringResource(R.string.create_toy_name_limit, ToyStore.MAX_NAME), color = MaterialTheme.colorScheme.error)
+        }
         Spacer(Modifier.height(16.dp))
         NoRipple {
-            GlyphSegmentedRow(selected = if (dynamic) 1 else 0, count = 2, modifier = Modifier.fillMaxWidth(), onCard = true) {
-                SegmentedButton(
-                    selected = !dynamic,
-                    onClick = { onDynamic(false) },
-                    modifier = Modifier.demoTarget(DemoTarget.DIALOG_KIND, 0),
-                    shape = glyphSegmentedShape(index = 0, count = 2),
-                    colors = glyphSegmentedColors(selected = !dynamic, onCard = true),
-                    icon = glyphSegmentedIcon(!dynamic),
-                ) {
-                    Text(stringResource(R.string.create_kind_static))
-                }
-                SegmentedButton(
-                    selected = dynamic,
-                    onClick = { onDynamic(true) },
-                    modifier = Modifier.demoTarget(DemoTarget.DIALOG_KIND, 1),
-                    shape = glyphSegmentedShape(index = 1, count = 2),
-                    colors = glyphSegmentedColors(selected = dynamic, onCard = true),
-                    icon = glyphSegmentedIcon(dynamic),
-                ) {
-                    Text(stringResource(R.string.create_kind_dynamic))
+            GlyphSegmentedRow(selected = kind.ordinal, count = kinds.size, modifier = Modifier.fillMaxWidth(), onCard = true) {
+                for (choice in kinds) {
+                    val selected = choice == kind
+                    SegmentedButton(
+                        selected = selected,
+                        onClick = { onKind(choice) },
+                        modifier = Modifier.demoTarget(DemoTarget.DIALOG_KIND, choice.ordinal),
+                        shape = glyphSegmentedShape(index = choice.ordinal, count = kinds.size),
+                        colors = glyphSegmentedColors(selected = selected, onCard = true),
+                        icon = glyphSegmentedIcon(selected),
+                    ) { Text(stringResource(choice.label)) }
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            stringResource(
-                if (dynamic) R.string.create_kind_hint_dynamic else R.string.create_kind_hint_static,
-            ),
+            stringResource(kind.hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (kind == NewItemKind.TOY) return@Column
+        val targetOptions = remember { designTargetOptions() }
 
         Spacer(Modifier.height(16.dp))
         Text(

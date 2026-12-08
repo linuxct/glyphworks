@@ -241,8 +241,8 @@ private fun DemoNewDesignSheet(sandbox: DemoSandbox) {
             NewDesignFields(
                 name = sandbox.name,
                 onName = { sandbox.name = it },
-                dynamic = sandbox.dynamic,
-                onDynamic = { sandbox.dynamic = it },
+                kind = sandbox.kind,
+                onKind = { sandbox.kind = it },
                 target = sandbox.target,
                 onTarget = { sandbox.target = it },
             )

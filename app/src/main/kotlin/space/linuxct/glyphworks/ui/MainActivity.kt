@@ -54,6 +54,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
@@ -109,7 +113,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -314,7 +317,7 @@ internal interface CommunityPage {
     val configured: Boolean
     fun upload(id: String? = null, isToy: Boolean = true)
     @Composable fun ProfileAction()
-    @Composable fun Content(active: Boolean, onInstalled: () -> Unit, modifier: Modifier)
+    @Composable fun Content(active: Boolean, onInstalled: () -> Unit, modifier: Modifier, listState: LazyListState)
 }
 
 /**
@@ -363,6 +366,7 @@ private fun MainScreen(startTab: Int = 0) {
 
     val toysListState = rememberLazyListState()
     val createListState = rememberLazyListState()
+    val communityListState = rememberLazyListState()
     val settingsScrollState = rememberScrollState()
     val tutorialScrollState = rememberScrollState()
 
@@ -398,7 +402,7 @@ private fun MainScreen(startTab: Int = 0) {
             createState.gridState.firstVisibleItemIndex == 0 &&
                 createState.gridState.firstVisibleItemScrollOffset == 0
         Tab.SETTINGS -> settingsScrollState.value == 0
-        Tab.COMMUNITY -> true
+        Tab.COMMUNITY -> !communityListState.canScrollBackward
         Tab.TUTORIAL -> tutorialScrollState.value == 0
     }
 
@@ -406,7 +410,7 @@ private fun MainScreen(startTab: Int = 0) {
         Tab.TOYS -> toysListState.isScrollInProgress
         Tab.CREATE -> createState.gridState.isScrollInProgress
         Tab.SETTINGS -> settingsScrollState.isScrollInProgress
-        Tab.COMMUNITY -> false
+        Tab.COMMUNITY -> communityListState.isScrollInProgress
         Tab.TUTORIAL -> tutorialScrollState.isScrollInProgress
     }
 
@@ -480,26 +484,14 @@ private fun MainScreen(startTab: Int = 0) {
                 // Order is the point: the leftmost connection is the outermost, and gets each
                 // drag before the app bar has taken it.
                 .nestedScroll(yieldHeader)
-                .then(if (TABS[pagerState.currentPage] == Tab.COMMUNITY) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection))
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .nestedScroll(navScroll)
                 .then(if (lucent) Modifier.recordBackdrop(backdrop) else Modifier),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                if (TABS[pagerState.currentPage] == Tab.COMMUNITY && community != null) {
-                    CommunityTopBar { community.ProfileAction() }
-                } else LargeTopAppBar(
-                    title = {
-                        Crossfade(
-                            targetState = TABS[pagerState.currentPage].title,
-                            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                            label = "appBarTitle",
-                        ) { title -> Text(stringResource(title)) }
-                    },
-                    scrollBehavior = scrollBehavior,
-                    colors = fullContrastTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                )
+                val tab = TABS[pagerState.currentPage]
+                MainTabHeader(tab.title, scrollBehavior,
+                    profile = if (tab == Tab.COMMUNITY && community != null) { { community.ProfileAction() } } else null)
             },
         ) { innerPadding ->
             val pagePadding = remember(innerPadding, lucent) {
@@ -535,6 +527,7 @@ private fun MainScreen(startTab: Int = 0) {
                         active = pagerState.settledPage == TABS.indexOf(Tab.COMMUNITY),
                         onInstalled = { scope.launch { pagerState.animateScrollToPage(TABS.indexOf(Tab.CREATE)) } },
                         modifier = Modifier.padding(pagePadding),
+                        listState = communityListState,
                     )
                     Tab.SETTINGS -> SettingsTab(
                         pagePadding,
@@ -576,13 +569,26 @@ private fun MainScreen(startTab: Int = 0) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CommunityTopBar(profile: @Composable () -> Unit) {
-    TopAppBar(
-        title = { Text(stringResource(Tab.COMMUNITY.title), style = MaterialTheme.typography.headlineMedium) },
-        actions = { Box(Modifier.padding(end = 8.dp)) { profile() } },
-        expandedHeight = 88.dp,
-        colors = fullContrastTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-    )
+internal fun MainTabHeader(title: Int, scrollBehavior: TopAppBarScrollBehavior, profile: (@Composable () -> Unit)? = null) {
+    Box {
+        LargeTopAppBar(
+            title = {
+                Crossfade(
+                    targetState = title,
+                    modifier = if (profile == null) Modifier else Modifier.padding(end = 60.dp),
+                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                    label = "appBarTitle",
+                ) { Text(stringResource(it)) }
+            },
+            scrollBehavior = scrollBehavior,
+            colors = fullContrastTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+        )
+        // Keep the avatar beside the title as the bar collapses, without changing its measured height.
+        if (profile != null) Box(
+            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal))
+                .padding(end = 12.dp, bottom = 8.dp),
+        ) { profile() }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

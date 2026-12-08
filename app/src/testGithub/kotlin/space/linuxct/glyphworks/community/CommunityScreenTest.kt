@@ -6,6 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import space.linuxct.glyphworks.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -33,7 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.toyengine.*
-import space.linuxct.glyphworks.ui.CommunityTopBar
+import space.linuxct.glyphworks.ui.MainTabHeader
 import space.linuxct.glyphworks.ui.theme.lucentColorScheme
 import space.linuxct.glyphworks.ui.CommunityTabState
 import space.linuxct.glyphworks.ui.CREATE_TAB_INDEX
@@ -83,6 +88,7 @@ class CommunityScreenTest {
         else mapOf("bellsprout" to space.linuxct.glyphworks.core.design.DesignVariant(List(frames) { space.linuxct.glyphworks.core.design.DesignFrame(120, "0".repeat(it) + "2" + "0".repeat(168 - it)) })),
     )
 
+    @OptIn(ExperimentalMaterial3Api::class)
     private fun show(
         configured: Boolean = true,
         active: androidx.compose.runtime.MutableState<Boolean> = androidx.compose.runtime.mutableStateOf(true),
@@ -108,14 +114,21 @@ class CommunityScreenTest {
         a.get().setContent {
             MaterialTheme(colorScheme = lucentColorScheme(dark)) {
                 PageBackdrop(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    Column {
-                        CommunityTopBar { page.ProfileAction() }
-                        if (withPager) {
-                            HorizontalPager(rememberPagerState(initialPage = 1) { 3 }, Modifier.weight(1f).fillMaxSize(), beyondViewportPageCount = 2) { index ->
-                                if (index == 1) page.Content(active.value, onInstalled, Modifier.fillMaxSize())
+                    val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+                    val listState = rememberLazyListState()
+                    val pager = if (withPager) rememberPagerState(initialPage = 1) { 3 } else null
+                    Column(Modifier.nestedScroll(bar.nestedScrollConnection)) {
+                        when (pager?.currentPage) {
+                            0 -> MainTabHeader(R.string.create_title, bar)
+                            2 -> MainTabHeader(R.string.settings, bar)
+                            else -> MainTabHeader(R.string.community_title, bar) { page.ProfileAction() }
+                        }
+                        if (pager != null) {
+                            HorizontalPager(pager, Modifier.weight(1f).fillMaxSize(), beyondViewportPageCount = 2) { index ->
+                                if (index == 1) page.Content(active.value, onInstalled, Modifier.fillMaxSize(), listState)
                                 else Text(if (index == 0) "Previous page" else "Next page", Modifier.fillMaxSize())
                             }
-                        } else page.Content(active.value, onInstalled, Modifier.weight(1f))
+                        } else page.Content(active.value, onInstalled, Modifier.weight(1f), listState)
                     }
                     if (withFab) {
                         val community = CREATE_TAB_INDEX + 1
@@ -127,6 +140,29 @@ class CommunityScreenTest {
         }
         activity = a
         return c
+    }
+
+    @Test fun communityTitleMatchesOtherTabsWhenExpandedAndCollapsed() {
+        listing(*(1..18).toList().toIntArray())
+        show(withPager = true)
+        val list = compose.onNodeWithTag("community-list")
+        val title = compose.onNodeWithText("Community")
+        val expanded = title.getUnclippedBoundsInRoot()
+        list.performTouchInput { swipeRight() }
+        val otherExpanded = compose.onNodeWithText("Your toys and designs").getUnclippedBoundsInRoot()
+        assertEquals(otherExpanded.left, expanded.left)
+        assertEquals(otherExpanded.top, expanded.top)
+        compose.onNodeWithText("Previous page").performTouchInput { swipeLeft() }
+        list.performTouchInput { swipeUp() }
+        val collapsed = title.getUnclippedBoundsInRoot()
+        assertTrue(collapsed.top < expanded.top)
+        val avatar = compose.onNodeWithTag("community-profile").getUnclippedBoundsInRoot()
+        assertTrue((avatar.top + avatar.bottom) / 2 in collapsed.top..collapsed.bottom)
+        capture(compose.onRoot(), "collapsed-community")
+        list.performTouchInput { swipeLeft() }
+        val otherCollapsed = compose.onNodeWithText("Settings").getUnclippedBoundsInRoot()
+        assertEquals(otherCollapsed.left, collapsed.left)
+        assertEquals(otherCollapsed.top, collapsed.top)
     }
 
     private fun rows(vararg ids: Int) = ids.joinToString(",", "[", "]") { rowJson(id = idOf(it), title = "Toy $it", user = if (it == 1) USER else OTHER) }

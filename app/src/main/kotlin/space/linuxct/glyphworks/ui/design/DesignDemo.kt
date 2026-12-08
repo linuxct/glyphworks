@@ -24,6 +24,7 @@ import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignKind
 import space.linuxct.glyphworks.core.design.KeyMode
 import space.linuxct.glyphworks.core.design.PokemonCodename
+import space.linuxct.glyphworks.ui.NewItemKind
 import space.linuxct.glyphworks.core.design.nowIsoUtc
 import space.linuxct.glyphworks.ui.generateDesignName
 import space.linuxct.glyphworks.ui.seedVariants
@@ -218,7 +219,7 @@ internal class DemoSandbox(private val home: PokemonCodename) {
 
     var name by mutableStateOf(suggestedName)
 
-    var dynamic by mutableStateOf(false)
+    var kind by mutableStateOf(NewItemKind.STATIC)
 
     var target by mutableStateOf(setOf(home))
 
@@ -229,7 +230,7 @@ internal class DemoSandbox(private val home: PokemonCodename) {
 
     fun reset() {
         name = suggestedName
-        dynamic = false
+        kind = NewItemKind.STATIC
         target = setOf(home)
         state = EditorState(demoDesign(home, suggestedName), home)
         applied = 0
@@ -281,7 +282,7 @@ internal val DEMO_STEPS: List<DemoStep> = listOf(
     ) { sandbox ->
         beat(500)
         tap(DemoTarget.DIALOG_KIND, index = KIND_DYNAMIC)
-        sandbox.dynamic = true
+        sandbox.kind = NewItemKind.DYNAMIC
         beat(600)
         tap(DemoTarget.DIALOG_CREATE)
     },

@@ -4,7 +4,7 @@ The Toy builder makes small interactive toys for the 13×13 matrix: pixels, anim
 logic ("when the button is pressed, move the cactus"). Toys are files on the phone and play on the
 Glyph Matrix as entries in the toy feed.
 
-- **Build:** Open **Your toys and designs** and tap **New toy**. To edit an existing toy, tap its preview.
+- **Build:** Open **Your toys and designs**, tap **+**, choose **Toy** in **New design**, enter a name and tap **Create**. To edit an existing toy, tap its preview.
 - **Where the code is:** `toyengine/` (engine, format, editor state, UI). It uses no network and is the
   same in both builds.
 

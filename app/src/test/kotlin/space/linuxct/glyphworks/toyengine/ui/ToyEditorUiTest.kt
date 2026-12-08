@@ -27,6 +27,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -65,6 +69,7 @@ import space.linuxct.glyphworks.core.design.DesignFrame
 import space.linuxct.glyphworks.core.design.DesignVariant
 import space.linuxct.glyphworks.core.design.PokemonCodename
 import space.linuxct.glyphworks.ui.LibraryCard
+import space.linuxct.glyphworks.ui.NewDesignDialog
 import space.linuxct.glyphworks.ui.PreviewClock
 import space.linuxct.glyphworks.ui.libraryItems
 import java.io.File
@@ -321,6 +326,46 @@ class ToyEditorUiTest {
         while (System.currentTimeMillis() < deadline && t.frame.errors.isEmpty()) Thread.sleep(20)
         assertEquals(listOf("division by zero"), t.frame.errors)
         t.close()
+    }
+
+    @Test fun newDesignChooserKeepsDesignTargetsButCreatesToysByName() {
+        val toys = mutableListOf<String>()
+        val designs = mutableListOf<Pair<space.linuxct.glyphworks.core.design.DesignKind, Set<PokemonCodename>>>()
+        host {
+            MaterialTheme {
+                PageBackdrop(Modifier.fillMaxSize()) {
+                    val open = remember { mutableStateOf(false) }
+                    androidx.compose.material3.Button(onClick = { open.value = true }) {
+                        androidx.compose.material3.Text("New design")
+                    }
+                    if (open.value) NewDesignDialog("Orbit", PokemonCodename.BELLSPROUT, onDismiss = { open.value = false },
+                        onCreateToy = { toys.add(it) }, onCreate = { _, kind, targets -> designs.add(kind to targets) })
+                }
+            }
+        }
+        compose.onNodeWithText("New design").performClick()
+        val create = compose.onNodeWithText("Create")
+        fun select(label: String) { compose.onNodeWithText(label).performClick() }
+        val field = compose.onNode(hasSetTextAction())
+        select("Both sizes")
+        create.performClick()
+        select("Toy")
+        compose.onNodeWithText("Draw for").assertDoesNotExist()
+        field.performTextReplacement("x".repeat(ToyStore.MAX_NAME + 1))
+        create.assertIsNotEnabled()
+        field.performTextReplacement("  Marble  ")
+        val image = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+        File("build/reports/library/new-toy.png").let { file ->
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        create.performClick()
+        assertEquals(listOf("Marble"), toys)
+        select("Dynamic")
+        create.performClick()
+        assertEquals(listOf(space.linuxct.glyphworks.core.design.DesignKind.STATIC, space.linuxct.glyphworks.core.design.DesignKind.DYNAMIC),
+            designs.map { it.first })
+        assertTrue(designs.all { it.second == PokemonCodename.entries.toSet() })
     }
 
     @Test fun mixedLibraryCardsRenderAndToggleIndependentGlyphToys() {

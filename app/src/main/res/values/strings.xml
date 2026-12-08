@@ -315,6 +315,8 @@
     <string name="create_kind_dynamic">Dynamic</string>
     <string name="create_kind_hint_static">One still frame.</string>
     <string name="create_kind_hint_dynamic">Several frames, played in order with their own timings.</string>
+    <string name="create_kind_hint_toy">Build an interactive 13×13 toy with blocks and animation frames.</string>
+    <string name="create_toy_name_limit">Use at most %1$d characters for a toy name.</string>
     <!-- New-design dialog · which panel(s) to start a drawing for. The two device
          names are the product names from device_bellsprout / device_arbok, never
          the format's codenames — see ui/DeviceNames.kt. -->

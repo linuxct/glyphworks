@@ -2,7 +2,6 @@
 <resources>
     <string name="library_type_toy">Toy</string>
     <string name="library_type_animation">Animation</string>
-    <string name="library_toy_name">Toy %1$d</string>
     <string name="library_rename_toy">Rename toy</string>
     <string name="library_delete_toy_body">This toy is removed from this phone. It cannot be undone.</string>
     <string name="library_delete_failed">That item could not be deleted.</string>

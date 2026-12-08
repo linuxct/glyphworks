@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.Icons
@@ -119,9 +120,9 @@ internal class CommunityTabState(
     }
 
     @Composable
-    override fun Content(active: Boolean, onInstalled: () -> Unit, modifier: Modifier) {
+    override fun Content(active: Boolean, onInstalled: () -> Unit, modifier: Modifier, listState: LazyListState) {
         CompositionLocalProvider(LocalCommunityDialogHidden provides (gate.pending != null)) {
-            CommunityBrowser(controller, active, onInstalled, modifier, controller.message.takeUnless { panel is Panel.Confirm })
+            CommunityBrowser(controller, active, onInstalled, modifier, listState, controller.message.takeUnless { panel is Panel.Confirm })
             UploadAndProfileDialogs()
         }
         gate.pending?.let { captchaDialog(config.turnstileSiteKey, config.baseUrl) { gate.answer(it) } }
@@ -164,7 +165,7 @@ internal class CommunityTabState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CommunityBrowser(
-    controller: CommunityController, active: Boolean, onInstalled: () -> Unit, modifier: Modifier, say: Say?,
+    controller: CommunityController, active: Boolean, onInstalled: () -> Unit, modifier: Modifier, listState: LazyListState, say: Say?,
 ) {
     val context = LocalContext.current
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -206,7 +207,7 @@ private fun CommunityBrowser(
             onRefresh = controller::refresh,
             modifier = Modifier.fillMaxWidth().weight(1f),
         ) {
-            LazyColumn(Modifier.fillMaxSize().testTag("community-list"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.fillMaxSize().testTag("community-list"), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 controller.error?.let { e ->
                     item {
                         Text(stringResource(e.res), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("community-error"))

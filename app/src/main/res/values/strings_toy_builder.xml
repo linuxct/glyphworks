@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="toy_builder_new">New toy</string>
     <string name="toy_builder_default_name">My toy</string>
     <string name="toy_builder_name">Name</string>
     <string name="toy_builder_open_failed">That toy could not be opened.</string>
