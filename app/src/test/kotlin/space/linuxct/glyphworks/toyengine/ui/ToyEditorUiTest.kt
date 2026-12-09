@@ -142,8 +142,9 @@ class ToyEditorUiTest {
                 }
             }
         }
-        fun stopLabelEdge(): Int {
-            val image = compose.onNodeWithTag("chip-STOP").captureToImage().asAndroidBitmap()
+        // Measure static text, not the pressed chip's ripple or a scrolling surface.
+        fun headingEdge(): Int {
+            val image = compose.onNodeWithText("Add an action").captureToImage().asAndroidBitmap()
             val row = IntArray(image.width)
             var maxEdge = 0
             for (y in image.height / 3 until 2 * image.height / 3) {
@@ -157,17 +158,18 @@ class ToyEditorUiTest {
         assertPageBlurred(false)
         tap("add-START")
         assertPageBlurred(true)
-        val stop = compose.onNodeWithTag("chip-STOP").performScrollTo()
-        val sharp = stopLabelEdge()
-        assertTrue("Expected a legible Stop label on the sheet", sharp > 40)
-        stop.performClick()
+        val sharp = headingEdge()
+        assertTrue("Expected a legible sheet heading: $sharp", sharp > 40)
+        compose.onNodeWithTag("chip-WAIT").performClick()
         compose.onNodeWithTag("alert-message").assertIsDisplayed()
         assertPageBlurred(true)
-        assertTrue("The nested alert must blur its sheet", stopLabelEdge() < sharp / 2)
+        val frosted = headingEdge()
+        assertTrue("The nested alert must blur its sheet: $sharp → $frosted", frosted < sharp / 2)
         compose.onNodeWithText("OK").performClick()
         compose.onNodeWithTag("alert-message").assertDoesNotExist()
         assertPageBlurred(true)
-        assertTrue("Closing only the alert should restore the sheet", stopLabelEdge() > sharp * 0.9f)
+        val restored = headingEdge()
+        assertTrue("Closing only the alert should restore the sheet: $sharp → $restored", restored > sharp * 0.9f)
         tap("chip-MOVE_POLY")
         compose.onNodeWithText("Create a polygon first.").assertIsDisplayed()
         compose.onNodeWithTag("toy-sheet").performTouchInput { swipeDown(startY = top + 40f, endY = bottom, durationMillis = 250) }
