@@ -42,8 +42,9 @@ supported for self-hosted galleries without Turnstile; a nonempty malformed key 
 - Keep your recovery code private. After reinstalling, open **Community → profile → Recovery code → Restore**
   on the **same server** to reclaim your shares. A transfer removes the old login's control and is
   allowed once per seven days. The app does not send credentials to a different gallery.
-- Report inappropriate or broken shares from their detail view. Reports go to that server's
-  operator, not to GitHub or other users.
+- Report inappropriate or broken shares from their detail view. The gallery sends the title, listing
+  ID and reason to its operator’s private Telegram chat when configured. Reporting does not hide a
+  share, and neither the publisher nor other users see your report.
 
 This API replaces the earlier Supabase prototype. The two services do not share accounts, recovery
 codes or listings; changing the URL is not a data migration. Existing operators should export any

@@ -1,6 +1,6 @@
 # Privacy Policy — GlyphWorks for Nothing
 
-Last updated: December 7, 2026.
+Last updated: December 9, 2026.
 
 Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`) as distributed on Google Play and
 GitHub. The Community gallery described below is available only in GitHub builds that include it.
@@ -194,8 +194,11 @@ The GitHub build includes three additional network features whose code is absent
   removes it from public view pending a new decision. A hidden submission stays on the server;
   its owner can view its status, replace it or delete it. Deleting removes the listing but does not
   cancel a queued notification: its file stays in the delivery queue until Telegram acknowledges it.
-  Deleting cannot recall installed copies or the moderator’s Telegram copy. Reports (the toy, your
-  anonymous ID and the reason you chose) are visible to the gallery’s operator, not to other users.
+  Deleting cannot recall installed copies or the moderator’s Telegram copy. When you report a share,
+  the gallery stores its ID, your anonymous account ID and the reason you chose. With Telegram
+  moderation enabled, the gallery sends the listing title, listing ID and reason to the operator’s
+  private Telegram chat, including reports still on file when the operator enables this feature.
+  The notification does not include your account ID. Reports are not public.
 
 These requests are separate from local notification counting and optional Weather.
 
