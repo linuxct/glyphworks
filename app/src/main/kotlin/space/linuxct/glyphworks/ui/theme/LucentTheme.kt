@@ -62,7 +62,7 @@ internal val PillShape = RoundedCornerShape(percent = 50)
 /** Keep overlaid text legible while allowing broad shapes from the blurred page through. */
 @Composable
 internal fun dialogSurface(): Color =
-    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LUCENT_OVERLAY_ALPHA)
+    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = backdropTintAlpha())
 
 /**
  * A press lands on exactly the colour a selected row wears, so the two read as one state.

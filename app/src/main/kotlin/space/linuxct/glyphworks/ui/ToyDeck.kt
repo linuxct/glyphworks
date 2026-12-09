@@ -97,7 +97,7 @@ import space.linuxct.glyphworks.ui.design.MATRIX_DISC_COLOR
 import space.linuxct.glyphworks.ui.design.drawMatrix
 import space.linuxct.glyphworks.ui.theme.LUCENT_SURFACE_ALPHA
 import space.linuxct.glyphworks.ui.theme.lucent
-import space.linuxct.glyphworks.ui.theme.popupMenuSurface
+import space.linuxct.glyphworks.ui.theme.boundedBackdrop
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -399,11 +399,11 @@ internal fun ToyDeck(
                                     onDismissRequest = ::closeOrderMenu,
                                     properties = PopupProperties(focusable = true),
                                 ) {
+                                    val shape = RoundedCornerShape(16.dp)
                                     Surface(
-                                        modifier = Modifier.width(IntrinsicSize.Max),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = popupMenuSurface(),
-                                        shadowElevation = 8.dp,
+                                        modifier = Modifier.width(IntrinsicSize.Max).boundedBackdrop(shape),
+                                        shape = shape,
+                                        color = Color.Transparent,
                                     ) {
                                         DropdownMenuItem(
                                             text = { Text(editOrder) },

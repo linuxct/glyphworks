@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 
 @Composable
 internal fun fullContrastListItemColors() = ListItemDefaults.colors(
+    containerColor = Color.Transparent,
     leadingIconColor = MaterialTheme.colorScheme.onSurface,
     trailingIconColor = MaterialTheme.colorScheme.onSurface,
 )

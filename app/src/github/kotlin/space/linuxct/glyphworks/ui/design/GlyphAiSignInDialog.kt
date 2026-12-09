@@ -19,7 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,10 +54,9 @@ internal fun GlyphAiSignInDialog(onDismiss: () -> Unit) {
             onDismiss()
         },
     ) { dismiss ->
-        Surface(
+        GlyphDialogSurface(
             modifier = Modifier.width(dialogCardWidth()),
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
         ) {
             Column(
                 Modifier

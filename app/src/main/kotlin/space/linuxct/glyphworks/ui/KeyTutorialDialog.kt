@@ -31,15 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,8 +68,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
-import space.linuxct.glyphworks.ui.theme.dialogSurface
-import space.linuxct.glyphworks.ui.theme.glyphCorner
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedIcon
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedShape
@@ -86,7 +82,7 @@ import space.linuxct.glyphworks.ui.design.drawMatrix
 @Composable
 fun KeyTutorialDialog(onDismiss: () -> Unit) {
     MotionDialog(onDismiss) { dismiss ->
-        Surface(shape = glyphCorner(28.dp, 36.dp), color = dialogSurface()) {
+        GlyphDialogSurface {
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())
@@ -109,7 +105,7 @@ private const val DIALOG_ENTER_SCALE = 0.85f
 @Composable
 internal fun MotionDialog(
     onDismiss: () -> Unit,
-    fullScreen: Boolean = false,
+    edgeToEdge: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val visible = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -121,23 +117,20 @@ internal fun MotionDialog(
     Dialog(
         onDismissRequest = { visible.targetState = false },
         properties = DialogProperties(
-            usePlatformDefaultWidth = !fullScreen,
-            decorFitsSystemWindows = !fullScreen,
+            usePlatformDefaultWidth = !edgeToEdge,
+            decorFitsSystemWindows = !edgeToEdge,
         ),
     ) {
-        if (fullScreen) MatchDialogWindowSystemBarIconsToTheme()
+        if (edgeToEdge) MatchDialogWindowSystemBarIconsToTheme()
         DialogBackdropBlur()
         AnimatedVisibility(
             visibleState = visible,
-            modifier = if (fullScreen) Modifier else Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
+            modifier = if (edgeToEdge) Modifier else Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
             enter = fadeIn(fade) + scaleIn(scale, initialScale = DIALOG_ENTER_SCALE),
             exit = fadeOut(fade) + scaleOut(scale, targetScale = DIALOG_ENTER_SCALE),
             label = "dialogMotion",
         ) {
-            // A translucent surface is not an exact ColorScheme token for contentColorFor().
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                PageBackdrop(Modifier) { content { visible.targetState = false } }
-            }
+            PageBackdrop(Modifier) { content { visible.targetState = false } }
         }
     }
 }
@@ -218,7 +211,7 @@ fun TutorialInfoDialog(
     onDismiss: () -> Unit,
 ) {
     MotionDialog(onDismiss) { dismiss ->
-        Surface(shape = glyphCorner(28.dp, 36.dp), color = dialogSurface()) {
+        GlyphDialogSurface {
             Column(
                 Modifier
                     .verticalScroll(rememberScrollState())

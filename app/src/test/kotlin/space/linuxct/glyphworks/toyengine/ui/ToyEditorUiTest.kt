@@ -4,15 +4,15 @@ import android.app.Application
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -105,9 +105,29 @@ class ToyEditorUiTest {
     }
     private fun tapAdd(hook: String, chip: String) { tap("add-$hook"); tap("chip-$chip") }
 
-    @Test fun classicActionSheetKeepsPageBlurredAfterLimitAlert() = checkNestedActionSheet(false)
+    @Test fun classicActionSheetBlursEntirePageAcrossLimitAlert() = checkNestedActionSheet(false)
 
-    @Test fun lucentActionSheetKeepsPageBlurredAfterLimitAlert() = checkNestedActionSheet(true)
+    @Test fun lucentActionSheetBlursEntirePageAcrossLimitAlert() = checkNestedActionSheet(true)
+
+    @androidx.compose.runtime.Composable
+    private fun PageEdge(modifier: Modifier) {
+        Canvas(modifier.width(160.dp).fillMaxHeight().testTag("page-edge")) {
+            drawRect(Color.Black)
+            drawRect(Color.White, topLeft = Offset((size.width.toInt() / 2).toFloat(), 0f))
+        }
+    }
+
+    private fun assertPageBlurred(blurred: Boolean) {
+        // Capture the Activity window alone. A dim-only scrim cannot smooth the black/white edge.
+        val bitmap = compose.onNodeWithTag("page-edge").captureToImage().asAndroidBitmap()
+        val mid = bitmap.width / 2
+        for (y in intArrayOf(bitmap.height / 20, bitmap.height / 2, 19 * bitmap.height / 20)) {
+            fun value(x: Int) = android.graphics.Color.red(bitmap.getPixel(x, y))
+            val contrast = value(mid + mid / 2) - value(mid - mid / 2)
+            assertTrue("The black and white halves must remain distinguishable", contrast > 80)
+            assertEquals("Unexpected edge contrast at y=$y", blurred, value(mid + 2) - value(mid - 2) < contrast / 2)
+        }
+    }
 
     private fun checkNestedActionSheet(lucent: Boolean) {
         val full = Toy(author = "a".repeat(ToyBudget.MAX_BYTES - ToyJson.utf8Size(Toy())))
@@ -116,41 +136,44 @@ class ToyEditorUiTest {
             CompositionLocalProvider(LocalLucent provides lucent) {
                 MaterialTheme(colorScheme = if (lucent) darkColorScheme() else lightColorScheme()) {
                     PageBackdrop(Modifier.fillMaxSize()) {
-                        Column {
-                            // Sample an edge in the Activity window itself, not the sheet or its scrim.
-                            Canvas(Modifier.fillMaxWidth().height(64.dp).testTag("page-edge")) {
-                                drawRect(Color.Black)
-                                drawRect(Color.White, topLeft = Offset((size.width.toInt() / 2).toFloat(), 0f))
-                            }
-                            ToyEditorScreen(holder, "Full toy", onClose = {}, onExport = {})
-                        }
+                        ToyEditorScreen(holder, "Full toy", onClose = {}, onExport = {})
+                        PageEdge(Modifier.align(Alignment.Center))
                     }
                 }
             }
         }
-        fun edgeIsSharp(): Boolean {
-            val bitmap = compose.onNodeWithTag("page-edge").captureToImage().asAndroidBitmap()
-            val mid = bitmap.width / 2
-            fun value(x: Int) = android.graphics.Color.red(bitmap.getPixel(x, bitmap.height / 2))
-            val contrast = value(mid + mid / 2) - value(mid - mid / 2)
-            assertTrue("The black and white halves must remain distinguishable", contrast > 80)
-            // A dim-only scrim reduces both contrasts equally; a blur smooths just the edge.
-            return (value(mid + 2) - value(mid - 2)) > contrast / 2
+        fun stopLabelEdge(): Int {
+            val image = compose.onNodeWithTag("chip-STOP").captureToImage().asAndroidBitmap()
+            val row = IntArray(image.width)
+            var maxEdge = 0
+            for (y in image.height / 3 until 2 * image.height / 3) {
+                image.getPixels(row, 0, row.size, 0, y, row.size, 1)
+                for (x in image.width / 5 until 4 * image.width / 5) {
+                    maxEdge = maxOf(maxEdge, kotlin.math.abs(android.graphics.Color.red(row[x + 1]) - android.graphics.Color.red(row[x])))
+                }
+            }
+            return maxEdge
         }
-        assertTrue(edgeIsSharp())
+        assertPageBlurred(false)
         tap("add-START")
-        assertFalse(edgeIsSharp())
-        tap("chip-STOP")
+        assertPageBlurred(true)
+        val stop = compose.onNodeWithTag("chip-STOP").performScrollTo()
+        val sharp = stopLabelEdge()
+        assertTrue("Expected a legible Stop label on the sheet", sharp > 40)
+        stop.performClick()
         compose.onNodeWithTag("alert-message").assertIsDisplayed()
+        assertPageBlurred(true)
+        assertTrue("The nested alert must blur its sheet", stopLabelEdge() < sharp / 2)
         compose.onNodeWithText("OK").performClick()
         compose.onNodeWithTag("alert-message").assertDoesNotExist()
-        assertFalse(edgeIsSharp())
+        assertPageBlurred(true)
+        assertTrue("Closing only the alert should restore the sheet", stopLabelEdge() > sharp * 0.9f)
         tap("chip-MOVE_POLY")
         compose.onNodeWithText("Create a polygon first.").assertIsDisplayed()
         compose.onNodeWithTag("toy-sheet").performTouchInput { swipeDown(startY = top + 40f, endY = bottom, durationMillis = 250) }
         compose.waitUntil(5000) { holder.selection == Selection.None }
         compose.onNodeWithTag("toy-sheet").assertDoesNotExist()
-        assertTrue(edgeIsSharp())
+        assertPageBlurred(false)
         tap("view-code")
         compose.onNodeWithTag("edit-code").assertIsDisplayed()
     }
@@ -335,6 +358,7 @@ class ToyEditorUiTest {
             MaterialTheme {
                 PageBackdrop(Modifier.fillMaxSize()) {
                     val open = remember { mutableStateOf(false) }
+                    PageEdge(Modifier.align(Alignment.Center))
                     androidx.compose.material3.Button(onClick = { open.value = true }) {
                         androidx.compose.material3.Text("New design")
                     }
@@ -343,7 +367,9 @@ class ToyEditorUiTest {
                 }
             }
         }
+        assertPageBlurred(false)
         compose.onNodeWithText("New design").performClick()
+        assertPageBlurred(true)
         val create = compose.onNodeWithText("Create")
         fun select(label: String) { compose.onNodeWithText(label).performClick() }
         val field = compose.onNode(hasSetTextAction())
@@ -366,6 +392,9 @@ class ToyEditorUiTest {
         assertEquals(listOf(space.linuxct.glyphworks.core.design.DesignKind.STATIC, space.linuxct.glyphworks.core.design.DesignKind.DYNAMIC),
             designs.map { it.first })
         assertTrue(designs.all { it.second == PokemonCodename.entries.toSet() })
+        select("Cancel")
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertPageBlurred(false)
     }
 
     @Test fun mixedLibraryCardsRenderAndToggleIndependentGlyphToys() {

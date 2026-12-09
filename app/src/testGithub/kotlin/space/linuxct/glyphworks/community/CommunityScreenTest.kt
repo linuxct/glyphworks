@@ -20,15 +20,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.*
@@ -48,6 +56,8 @@ import space.linuxct.glyphworks.ui.CREATE_TAB_INDEX
 import space.linuxct.glyphworks.ui.FloatingNavBar
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "w420dp-h933dp-notnight-xxhdpi")
@@ -101,6 +111,7 @@ class CommunityScreenTest {
         withPager: Boolean = false,
         dark: Boolean = false,
         io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined,
+        pageArtwork: Modifier = Modifier,
     ): CommunityController {
         val c = CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, gate, needsCaptcha = true, saveDesign = { savedDesigns.add(it); true })
         val a = Robolectric.buildActivity(ComponentActivity::class.java)
@@ -120,7 +131,7 @@ class CommunityScreenTest {
                     val bar = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
                     val listState = rememberLazyListState()
                     val pager = if (withPager) rememberPagerState(initialPage = 1) { 3 } else null
-                    Column(Modifier.nestedScroll(bar.nestedScrollConnection)) {
+                    Column(pageArtwork.nestedScroll(bar.nestedScrollConnection)) {
                         when (pager?.currentPage) {
                             0 -> MainTabHeader(R.string.create_title, bar)
                             2 -> MainTabHeader(R.string.settings, bar)
@@ -563,6 +574,77 @@ class CommunityScreenTest {
         compose.onNodeWithTag("gallery-${idOf(7)}").assertIsDisplayed()
         compose.onNodeWithTag("gallery-${idOf(6)}").assertDoesNotExist()
         assertEquals(initialRequests + 2, http.requests.count { "/v1/toys?" in it.url })
+    }
+
+    @Test fun pullAndRefreshDrawOneOpaqueDiscAndLeaveArtworkSharpAtItsEdges() {
+        listing()
+        val io = StandardTestDispatcher(TestCoroutineScheduler())
+        show(io = io, pageArtwork = Modifier.drawWithCache {
+            val stripes = Brush.horizontalGradient(
+                0f to Color.Red, .5f to Color.Red, .5f to Color.Blue, 1f to Color.Blue,
+                endX = 4.dp.toPx(), tileMode = TileMode.Repeated,
+            )
+            onDrawBehind { drawRect(stripes) }
+        })
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        compose.onNodeWithText("Nothing here yet.").assertIsDisplayed()
+
+        val list = compose.onNodeWithTag("community-list")
+        val progress = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+        fun assertDisc(): Set<Pair<Int, Int>> {
+            val glyph = progress.fetchSemanticsNode().boundsInRoot
+            val listStart = list.fetchSemanticsNode().boundsInRoot.topLeft
+            val center = glyph.center - listStart
+            val radius = compose.onNodeWithTag("community-refresh-indicator").fetchSemanticsNode().size.width / 2f
+            val image = list.captureToImage().asAndroidBitmap()
+            fun pixel(dx: Float, dy: Float) = image.getPixel((center.x + dx).roundToInt(), (center.y + dy).roundToInt())
+            val fill = pixel(0f, 0f)
+            fun stripe(pixel: Int) = android.graphics.Color.red(pixel) - android.graphics.Color.blue(pixel)
+            val clearCorners = mutableSetOf<Pair<Int, Int>>()
+            for (sign in listOf(-1, 1)) {
+                // Beyond the arrow/spinner, both colours of the artwork must be completely hidden.
+                for (dx in (radius * .55f).toInt()..(radius * .9f).toInt()) {
+                    assertEquals("Disc fill at x=${sign * dx}", fill, pixel(sign * dx.toFloat(), 0f))
+                }
+                for (vertical in listOf(-1, 1)) {
+                    // Material's stroked arrowhead rotates through the corners of its 16dp
+                    // glyph. Record exact fill here; another held angle exposes the covered corner.
+                    if (pixel(sign * glyph.width * .46f, vertical * glyph.height * .46f) == fill) {
+                        clearCorners.add(sign to vertical)
+                    }
+                    // Just outside the curve but inside its bounding square: allow the Material
+                    // elevation shadow, but both sharp red/blue stripes must survive unchanged in hue.
+                    for (dx in (radius * .72f).toInt()..radius.toInt()) {
+                        val x = sign * dx.toFloat()
+                        val edge = stripe(pixel(x, vertical * radius * .88f))
+                        val clear = stripe(pixel(x, radius * 2))
+                        assertTrue("Expected a red or blue stripe below the disc", abs(clear) > 200)
+                        assertTrue("Artwork lost at the disc edge", abs(edge - clear) < 80)
+                    }
+                }
+            }
+            assertTrue("Unexpected background behind the glyph", clearCorners.size >= 3)
+            return clearCorners
+        }
+
+        list.performTouchInput {
+            down(Offset(centerX, height * .2f))
+            repeat(6) { moveBy(Offset(0f, 22.dp.toPx())) }
+        }
+        val range = progress.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertTrue(range.current > 0f && range.current < 1f)
+        val firstCorners = assertDisc()
+        list.performTouchInput { repeat(2) { moveBy(Offset(0f, 22.dp.toPx())) } }
+        assertEquals("All four glyph corners must expose the disc during the pull", 4, (firstCorners + assertDisc()).size)
+        list.performTouchInput {
+            repeat(2) { moveBy(Offset(0f, 22.dp.toPx())) }
+            up()
+        }
+        progress.assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate))
+        assertEquals("The circular spinner cannot cover any glyph corner", 4, assertDisc().size)
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        compose.onNodeWithText("Nothing here yet.").assertIsDisplayed()
+        progress.assertDoesNotExist()
     }
 
     @Test fun scrollingSubmissionsKeepsProfileActionsAndCloseVisible() {

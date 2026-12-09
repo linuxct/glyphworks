@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,8 +36,7 @@ import kotlinx.coroutines.delay
 import space.linuxct.glyphworks.BuildConfig
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.Prefs
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import java.time.Clock
 
 @Volatile
@@ -104,15 +102,13 @@ internal fun Modifier.reviewPromptWhenIdle(available: Boolean, activityKey: Any?
 
 @Composable
 private fun ReviewDialog(onDismiss: () -> Unit, onNever: () -> Unit, onReview: () -> Unit) {
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.RateReview, null, Modifier.size(28.dp)) },
         title = { Text(stringResource(R.string.review_title)) },
         text = { Text(stringResource(R.string.review_body)) },
         // Three full-width actions remain readable at large font sizes, without a cramped button row.
         confirmButton = {
-            DialogBackdropBlur()
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(onClick = onReview, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.review_leave))

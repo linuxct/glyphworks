@@ -21,7 +21,6 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.core.view.drawToBitmap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -45,7 +44,7 @@ import kotlin.math.abs
 class AiSettingsMenuTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun effortMenuBlursSettingsTextUntilAChoiceIsMade() {
+    @Test fun effortMenuLeavesSurroundingSettingsSharp() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val field = Core::class.java.getDeclaredField("prefs").apply { isAccessible = true }
         val previous = field.get(null)
@@ -63,7 +62,7 @@ class AiSettingsMenuTest {
             }
             // Measure actual underlying text, not the foreground dropdown labels or its tint.
             fun headingEdge(): Int {
-                val bitmap = compose.onNodeWithText("Assistant tool rounds").captureToImage().asAndroidBitmap()
+                val bitmap = compose.onNodeWithText("AI settings").captureToImage().asAndroidBitmap()
                 var edge = 0
                 for (y in 0 until bitmap.height) for (x in 1 until bitmap.width) {
                     val left = Color.red(bitmap.getPixel(x - 1, y))
@@ -75,19 +74,32 @@ class AiSettingsMenuTest {
             anchor.performScrollTo()
             val sharp = headingEdge()
             assertTrue("Settings text should be legible before opening the menu", sharp > 50)
+            fun duringTransition() = movingMenuFrame {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            compose.mainClock.autoAdvance = false
             anchor.performClick()
+            duringTransition()
+            assertTrue("Entering menu blurred the surrounding page", headingEdge() > sharp * 0.9f)
+            compose.mainClock.autoAdvance = true
             val high = compose.onNodeWithText("High")
             high.assertIsDisplayed()
-            assertTrue("Settings text is still sharp behind the effort menu", headingEdge() < sharp / 2)
+            assertTrue("Opening a compact menu blurred the whole settings page", headingEdge() > sharp * 0.9f)
             val popup = WindowInspector.getGlobalWindowViews().last { it.isShown && it !== activity.get().window.decorView }
-            val menu = popup.drawToBitmap()
-            assertEquals("Without system blur, the menu must not leak sharp text from other windows",
-                255, Color.alpha(menu.getPixel(menu.width / 2, menu.height / 2)))
+            val menu = popup.captureMenuPixels()
+            assertEquals("Underlying settings can bleed through the menu", 255,
+                Color.alpha(menu.getPixel(menu.width / 2, menu.height / 2)))
+            assertTrue("Exposed menu has rectangular corners", Color.alpha(menu.getPixel(0, 0)) < 20)
             File("build/reports/menus/effort.png").let { file ->
                 file.parentFile!!.mkdirs()
                 file.outputStream().use { menu.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
+            compose.mainClock.autoAdvance = false
             high.performClick()
+            duringTransition()
+            assertTrue("Exiting menu blurred the surrounding page", headingEdge() > sharp * 0.9f)
+            compose.mainClock.autoAdvance = true
             compose.onNodeWithText("Sends effort “high”").assertIsDisplayed()
             assertTrue("Dismissing the menu must restore legibility", headingEdge() > sharp * 0.9f)
         } finally {

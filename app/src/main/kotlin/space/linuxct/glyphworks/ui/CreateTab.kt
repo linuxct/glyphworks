@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -58,7 +57,6 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
@@ -98,9 +96,9 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import space.linuxct.glyphworks.ui.theme.glyphCorner
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedIcon
@@ -524,7 +522,7 @@ private fun TourOfferCard(
     dismissLabel: String,
     onDismiss: () -> Unit,
 ) {
-    Surface(shape = glyphCorner(28.dp, 36.dp), color = dialogSurface()) {
+    GlyphDialogSurface {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
@@ -1012,8 +1010,7 @@ internal fun NewDesignDialog(
     var name by remember { mutableStateOf(suggestedName) }
     var kind by remember { mutableStateOf(NewItemKind.STATIC) }
     var target by remember(defaultTarget) { mutableStateOf(setOf(defaultTarget)) }
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         modifier = Modifier.width(dialogCardWidth()).padding(vertical = DIALOG_VERTICAL_MARGIN),
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
@@ -1029,7 +1026,6 @@ internal fun NewDesignDialog(
             )
         },
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(
                 enabled = name.isNotBlank() && (kind != NewItemKind.TOY || name.trim().length <= ToyStore.MAX_NAME),
                 onClick = {
@@ -1139,8 +1135,7 @@ private fun DesignNameField(name: String, onName: (String) -> Unit, modifier: Mo
 private fun RenameLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onRename: (String) -> Unit) {
     var typed by remember(item.feedId) { mutableStateOf(item.name) }
     val renamed = renamedName(item.name, typed)
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (item is LibraryItem.Interactive) R.string.library_rename_toy else R.string.create_rename_title)) },
@@ -1153,7 +1148,6 @@ private fun RenameLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onRena
             )
         },
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(enabled = renamed != null, onClick = { renamed?.let(onRename) }) {
                 Text(stringResource(R.string.create_rename_save))
             }
@@ -1180,14 +1174,12 @@ private fun targetLabel(option: Set<PokemonCodename>): String =
 private fun DeleteLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val isToy = item is LibraryItem.Interactive
     val unnamed = stringResource(if (isToy) R.string.toy_builder_default_name else R.string.pref_custom_unnamed)
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.create_delete_title, item.name.ifBlank { unnamed })) },
         text = { Text(stringResource(if (isToy) R.string.library_delete_toy_body else R.string.create_delete_body)) },
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.create_delete)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.create_cancel)) } },
@@ -1196,14 +1188,12 @@ private fun DeleteLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onConf
 
 @Composable
 private fun ImportFailedDialog(reason: String, onDismiss: () -> Unit) {
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.create_import_failed_title)) },
         text = { Text(reason) },
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.create_import_dismiss)) }
         },
     )

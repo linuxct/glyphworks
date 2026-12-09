@@ -87,7 +87,7 @@ import space.linuxct.glyphworks.BuildConfig
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.matrix.PanelMask
 import space.linuxct.glyphworks.ui.theme.NothingRed
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -138,16 +138,15 @@ internal fun AboutDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val title = stringResource(R.string.about_title)
     val maxHeight = (LocalWindowInfo.current.containerDpSize.height - 64.dp).coerceAtLeast(180.dp)
-    MotionDialog(onDismiss, fullScreen = true) { dismiss ->
+    MotionDialog(onDismiss, edgeToEdge = true) { dismiss ->
         Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
             // A separate backdrop leaves every control inside the card independently interactive.
             Box(Modifier.matchParentSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
-            Surface(
+            GlyphDialogSurface(
                 modifier = Modifier.padding(horizontal = 20.dp).widthIn(max = 440.dp).fillMaxWidth()
                     .heightIn(max = maxHeight).semantics { paneTitle = title }
                     .pointerInput(Unit) { detectTapGestures { } },
                 shape = RoundedCornerShape(32.dp),
-                color = dialogSurface(),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)),
             ) {
                 Column {

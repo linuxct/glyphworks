@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,8 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import space.linuxct.glyphworks.R
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 
 /** Drag by the handle. The real order changes only on confirmation. */
 @Composable
@@ -102,14 +100,12 @@ internal fun ToyOrderDialog(
             reorderAtDragPosition()
         }
     }
-    AlertDialog(
+    GlyphAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp).widthIn(max = 600.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        containerColor = dialogSurface(),
         title = { Text(stringResource(R.string.toys_edit_order)) },
         text = {
-            DialogBackdropBlur()
             Column {
                 Text(stringResource(R.string.toys_order_hint), Modifier.padding(bottom = 8.dp))
                 LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.9f), state = list) {

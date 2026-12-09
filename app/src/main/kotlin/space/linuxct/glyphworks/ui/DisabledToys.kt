@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,8 +27,7 @@ import space.linuxct.glyphworks.core.FeedEntry
 import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.MatrixCanvas
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 
 internal object DisabledToys {
     const val ID = "disabled_toys"
@@ -61,14 +59,12 @@ internal fun DisabledToysDialog(
     onRemove: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    GlyphAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp).widthIn(max = 600.dp).fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        containerColor = dialogSurface(),
         title = { Text(stringResource(R.string.toys_disabled_title)) },
         text = {
-            DialogBackdropBlur()
             LazyColumn(Modifier.fillMaxWidth()) {
                 items(ids, key = { it }) { id ->
                     val name = ToyRoster.title(id, feed)
@@ -94,12 +90,10 @@ internal fun DisabledToysDialog(
 
 @Composable
 internal fun DisabledToysExplanation(onDismiss: () -> Unit) {
-    AlertDialog(
+    GlyphAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = dialogSurface(),
         title = { Text(stringResource(R.string.toys_disabled_title)) },
         text = {
-            DialogBackdropBlur()
             Text(stringResource(R.string.toys_disabled_explanation))
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.toys_dismiss)) } },

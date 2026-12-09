@@ -3,14 +3,12 @@ package space.linuxct.glyphworks.ui
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 
 // Keep the initiating form's state, but remove its window while verification owns the screen.
 internal val LocalCommunityDialogHidden = compositionLocalOf { false }
@@ -24,12 +22,10 @@ internal fun CommunityAlertDialog(
     dismissButton: (@Composable () -> Unit)? = null,
 ) {
     if (LocalCommunityDialogHidden.current) return
-    DialogBackdropBlur()
-    AlertDialog(
+    GlyphAlertDialog(
         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 16.dp),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismissRequest,
-        containerColor = dialogSurface(),
         title = title,
         text = text,
         confirmButton = confirmButton,

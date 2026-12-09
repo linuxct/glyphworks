@@ -88,7 +88,6 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Slideshow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -145,6 +144,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -165,11 +165,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.BackdropHost
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
-import space.linuxct.glyphworks.ui.theme.dialogSurface
 import space.linuxct.glyphworks.ui.theme.fullContrastListItemColors
 import space.linuxct.glyphworks.ui.theme.fullContrastToggleColors
 import space.linuxct.glyphworks.ui.theme.fullContrastTopAppBarColors
@@ -355,12 +353,6 @@ private fun MainScreen(startTab: Int = 0) {
                 !Core.prefs.getBoolean(PrefKeys.UNTESTED_DEVICE_ACK, PrefKeys.UNTESTED_DEVICE_ACK_DEF),
         )
     }
-    if (untestedAck) {
-        UntestedDeviceDialog(onDismiss = {
-            untestedAck = false
-            Core.prefs.putBoolean(PrefKeys.UNTESTED_DEVICE_ACK, true)
-        })
-    }
     val pageSpec = PAGE_SETTLE
     val fling = PagerDefaults.flingBehavior(state = pagerState, snapAnimationSpec = pageSpec)
     val headerExpansion = remember { HeaderExpansion() }
@@ -479,6 +471,12 @@ private fun MainScreen(startTab: Int = 0) {
     }
 
     PageBackdrop(Modifier.fillMaxSize()) {
+        if (untestedAck) {
+            UntestedDeviceDialog(onDismiss = {
+                untestedAck = false
+                Core.prefs.putBoolean(PrefKeys.UNTESTED_DEVICE_ACK, true)
+            })
+        }
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -1811,11 +1809,9 @@ private fun SwitchRow(
 
 @Composable
 private fun UntestedDeviceDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.untested_dismiss)) }
         },
         title = { Text(stringResource(R.string.untested_title)) },
@@ -1864,17 +1860,10 @@ private fun UnsupportedDeviceScreen() {
 
 @Composable
 internal fun ScreenSettingsDialog(id: String, onDismiss: () -> Unit) {
-    DialogBackdropBlur()
-    BackdropHost { backdrop -> ScreenSettingsDialogContent(id, onDismiss, backdrop) }
-}
-
-@Composable
-private fun ScreenSettingsDialogContent(id: String, onDismiss: () -> Unit, backdrop: Modifier) {
-    AlertDialog(
-        containerColor = dialogSurface(),
-        modifier = backdrop
+    GlyphAlertDialog(
+        modifier = Modifier
             .padding(horizontal = DIALOG_HORIZONTAL_MARGIN, vertical = DIALOG_VERTICAL_MARGIN)
-            .fillMaxWidth(),
+            .fillMaxWidth().testTag("settings-$id"),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
         confirmButton = {

@@ -68,7 +68,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.BackdropHost
+import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
+import space.linuxct.glyphworks.ui.theme.boundedBackdrop
 import space.linuxct.glyphworks.ui.theme.glyphCorner
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
@@ -133,9 +137,11 @@ private fun DesignDemoTour(onClose: () -> Unit) {
         ghost.hide()
     }
 
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalDemoTargets provides targets) {
-            DemoStageContent(step.stage, sandbox)
+    BackdropHost { backdrop ->
+        Box(Modifier.fillMaxSize().then(backdrop)) {
+            CompositionLocalProvider(LocalDemoTargets provides targets) {
+                DemoStageContent(step.stage, sandbox)
+            }
         }
         Box(Modifier.fillMaxSize().swallowTouches())
         DemoOverlay(
@@ -154,7 +160,19 @@ private const val TARGET_TIMEOUT_MS = 800L
 
 @Composable
 private fun DemoStageContent(stage: DemoStage, sandbox: DemoSandbox) {
+    BackdropHost { backdrop ->
+        DemoStagePage(stage, sandbox, backdrop)
+        DemoSheet(visible = stage == DemoStage.DIALOG) { DemoNewDesignSheet(sandbox) }
+        DemoSheet(visible = stage == DemoStage.SETTINGS) {
+            DesignSettingsCard(sandbox.state, onChanged = {}, onClose = {})
+        }
+    }
+}
+
+@Composable
+private fun DemoStagePage(stage: DemoStage, sandbox: DemoSandbox, modifier: Modifier) {
     Crossfade(
+        modifier = modifier,
         targetState = stage == DemoStage.EDITOR || stage == DemoStage.SETTINGS,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "demoStage",
@@ -170,10 +188,6 @@ private fun DemoStageContent(stage: DemoStage, sandbox: DemoSandbox) {
             DemoCreateStage()
         }
     }
-    DemoSheet(visible = stage == DemoStage.DIALOG) { DemoNewDesignSheet(sandbox) }
-    DemoSheet(visible = stage == DemoStage.SETTINGS) {
-        DesignSettingsCard(sandbox.state, onChanged = {}, onClose = {})
-    }
 }
 
 @Composable
@@ -186,11 +200,12 @@ private fun DemoSheet(visible: Boolean, content: @Composable () -> Unit) {
             scaleOut(MaterialTheme.motionScheme.defaultSpatialSpec(), targetScale = SHEET_ENTER_SCALE),
         label = "demoSheet",
     ) {
+        DialogBackdropBlur()
         Box(
             Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = DIALOG_VERTICAL_MARGIN),
             contentAlignment = Alignment.Center,
         ) {
-            content()
+            PageBackdrop(Modifier) { content() }
         }
     }
 }
@@ -226,12 +241,7 @@ private fun DemoCreateStage() {
 
 @Composable
 private fun DemoNewDesignSheet(sandbox: DemoSandbox) {
-    Surface(
-        modifier = Modifier.width(dialogCardWidth()),
-        shape = glyphCorner(28.dp, 36.dp),
-        color = dialogSurface(),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
+    GlyphDialogSurface(modifier = Modifier.width(dialogCardWidth())) {
         Column(Modifier.padding(horizontal = 24.dp, vertical = 20.dp)) {
             Text(
                 stringResource(R.string.create_new),
@@ -419,12 +429,12 @@ private fun DemoCaption(
 ) {
     val last = at == DEMO_STEPS.lastIndex
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        val shape = glyphCorner(24.dp, 32.dp)
         Surface(
-            modifier = Modifier.widthIn(max = CAPTION_MAX_WIDTH),
-            shape = glyphCorner(24.dp, 32.dp),
-            color = dialogSurface(),
+            modifier = Modifier.widthIn(max = CAPTION_MAX_WIDTH).boundedBackdrop(shape),
+            shape = shape,
+            color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            shadowElevation = 8.dp,
         ) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(

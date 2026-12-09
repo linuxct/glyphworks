@@ -54,7 +54,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -139,7 +138,7 @@ import space.linuxct.glyphworks.ui.saveRespectingAuthor
 import space.linuxct.glyphworks.ui.showDesignOnMatrix
 import space.linuxct.glyphworks.ui.ShowOnMatrix
 import space.linuxct.glyphworks.ui.theme.GlyphSlider
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import kotlin.math.ceil
@@ -486,11 +485,9 @@ private fun DesignSettings(state: EditorState, onChanged: () -> Unit, onDismiss:
 
 @Composable
 internal fun DesignSettingsCard(state: EditorState, onChanged: () -> Unit, onClose: () -> Unit) {
-    Surface(
+    GlyphDialogSurface(
         modifier = Modifier.width(dialogCardWidth()),
         shape = RoundedCornerShape(28.dp),
-        color = dialogSurface(),
-        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             Modifier
@@ -875,10 +872,9 @@ private fun ShadeDialog(state: EditorState, index: Int, onChanged: () -> Unit, o
             onDismiss()
         },
     ) { dismiss ->
-        Surface(
+        GlyphDialogSurface(
             modifier = Modifier.width(dialogCardWidth()),
             shape = RoundedCornerShape(28.dp),
-            color = dialogSurface(),
         ) {
             Column(
                 Modifier.padding(horizontal = 20.dp, vertical = 18.dp),

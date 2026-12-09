@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.os.HandlerThread
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,11 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -88,6 +91,7 @@ import space.linuxct.glyphworks.core.GlyphLink
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.WeatherPrefs
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import space.linuxct.glyphworks.ui.theme.fullContrastTopAppBarColors
 import space.linuxct.glyphworks.ui.theme.recordBackdrop
 import space.linuxct.glyphworks.ui.theme.rememberBackdrop
@@ -402,12 +406,13 @@ class ToySelectorRenderTest {
             setup()
         }
         var activity = newActivity()
+        var probeSettingsBackdrop by mutableStateOf(false)
         try {
             fun attach() = activity.get().setContent {
                 RenderTheme(fontScale) {
                     var pillHeight by remember { mutableStateOf(0.dp) }
                     val backdrop = rememberBackdrop()
-                    Box(Modifier.fillMaxSize()) {
+                    PageBackdrop(Modifier.fillMaxSize()) {
                         Scaffold(
                             modifier = Modifier.fillMaxSize().recordBackdrop(backdrop),
                             containerColor = MaterialTheme.colorScheme.background,
@@ -430,6 +435,12 @@ class ToySelectorRenderTest {
                             onFabClick = {}, onSelect = {}, onPillHeight = { pillHeight = it },
                             backdrop = backdrop, modifier = Modifier.align(Alignment.BottomCenter),
                         )
+                        if (probeSettingsBackdrop) Canvas(Modifier.matchParentSize().testTag("settings-backdrop")) {
+                            drawRect(Color.Black)
+                            for (x in 0 until size.width.toInt() step 8) {
+                                drawRect(Color.White, Offset(x.toFloat(), 0f), Size(4f, size.height))
+                            }
+                        }
                     }
                 }
             }
@@ -517,15 +528,49 @@ class ToySelectorRenderTest {
                 assertEquals(false, fixture.prefs.getBoolean(PrefKeys.AI_APP_TOY_ENABLED, false))
             }
             if (name == "ambient-phone-status") {
+                compose.runOnIdle { probeSettingsBackdrop = true }
                 compose.onNodeWithText("Toy settings").performClick()
                 compose.onNodeWithText("Phone status indicators").assertIsDisplayed()
                 val flashlight = compose.onNode(hasText("Flashlight") and hasClickAction())
                 flashlight.assertIsDisplayed()
+                val page = compose.onNodeWithTag("settings-backdrop")
+                val card = compose.onNodeWithTag("settings-ambient").fetchSemanticsNode()
+                val topLeft = card.positionOnScreen - page.fetchSemanticsNode().positionOnScreen
+                val left = topLeft.x.toInt()
+                val top = topLeft.y.toInt()
+                val middle = top + card.size.height / 2
+                val center = left + card.size.width / 2
+                fun assertBackdrop(blurred: Boolean) {
+                    val parent = page.captureToImage().asAndroidBitmap()
+                    fun assertStripes(x: Int, y: Int) {
+                        fun red(i: Int) = android.graphics.Color.red(parent.getPixel(i, y))
+                        val contrast = (x until x + 8).maxOf(::red) - (x until x + 8).minOf(::red)
+                        assertTrue("Unexpected stripe contrast $contrast at $x,$y (blurred=$blurred)",
+                            if (blurred) contrast < 30 else contrast > 80)
+                    }
+                    assertStripes(left - 10, middle) // Outside the card, in the dialog margin.
+                    assertStripes(left + 1, top + 1) // Outside the card's rounded corner.
+                    assertStripes(center, middle)
+                }
+                assertBackdrop(blurred = true)
+                // Sample blank space on either side of the row boundary in the dialog window.
+                // An opaque ListItem would paint a second rectangular panel over the card tint.
+                val dialog = compose.onNode(isDialog())
+                val image = dialog.captureToImage().asAndroidBitmap()
+                val row = flashlight.fetchSemanticsNode().boundsInRoot
+                val origin = dialog.fetchSemanticsNode().boundsInRoot.topLeft
+                val rowY = (row.center.y - origin.y).toInt()
+                val right = (row.right - origin.x).toInt()
+                assertEquals("The settings row must show the same card tint as its margin",
+                    image.getPixel(right + 3, rowY), image.getPixel(right - 3, rowY))
                 compose.onNode(hasText("Flashlight") and hasText("Off") and hasClickAction()).performClick()
                 compose.onNodeWithText("On changes and while enabled").performClick()
                 compose.onNode(hasText("Flashlight") and hasText("On changes and while enabled") and hasClickAction())
                     .assertIsDisplayed()
                 compose.onNodeWithText("Background displays").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("OK").performClick()
+                dialog.assertDoesNotExist()
+                assertBackdrop(blurred = false)
             }
             if (name == "battery") {
                 val deckY = selectedCard.fetchSemanticsNode().boundsInRoot.center.y

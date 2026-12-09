@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,8 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignFrame
@@ -45,8 +43,7 @@ internal fun MarqueeDialog(state: EditorState, onDismiss: () -> Unit, onGenerate
     val ready = plan as? MarqueePlan.Ready
     val drawnFrames = remember(state) { drawnFrameCount(state) }
 
-    AlertDialog(
-        containerColor = dialogSurface(),
+    GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.marquee_title)) },
@@ -69,7 +66,6 @@ internal fun MarqueeDialog(state: EditorState, onDismiss: () -> Unit, onGenerate
             }
         },
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(
                 enabled = ready != null,
                 onClick = {

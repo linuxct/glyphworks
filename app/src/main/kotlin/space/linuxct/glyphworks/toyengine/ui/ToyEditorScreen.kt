@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
@@ -64,9 +63,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.toyengine.*
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
-import space.linuxct.glyphworks.ui.theme.modalBackdrop
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 
 private val WARN_BG = Color(0xFFFFB300)
 private val WARN_INK = Color(0xFF3A2A00)
@@ -114,15 +111,17 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, on
     }
     if (holder.selection != Selection.None) ToySheet(
         onDismiss = { holder.selection = Selection.None },
-        modifier = Modifier.modalBackdrop(holder.alert != null),
     ) {
         ToyDrawer(holder, Modifier.fillMaxSize())
-    }
+        ToyEditorAlert(holder)
+    } else ToyEditorAlert(holder)
     if (holder.codeEditing) CodeEditorSheet(holder) { holder.codeEditing = false }
+}
+
+@Composable
+private fun ToyEditorAlert(holder: EditorHolder) {
     holder.alert?.let { a ->
-        DialogBackdropBlur()
-        AlertDialog(
-            containerColor = dialogSurface(),
+        GlyphAlertDialog(
             onDismissRequest = holder::dismissAlert,
             title = { Text(stringResource(if (a.limit) R.string.toy_limit_title else R.string.toy_cannot_do_title)) },
             text = { Text(a.message, modifier = Modifier.testTag("alert-message")) },

@@ -36,7 +36,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material3.AlertDialog
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -87,7 +87,7 @@ import space.linuxct.glyphworks.ui.DIALOG_VERTICAL_MARGIN
 import space.linuxct.glyphworks.ui.MotionDialog
 
 /**
- * A `fullScreen` [MotionDialog], which measures the window against the display and stops it
+ * An edge-to-edge [MotionDialog], which measures the window against the display and stops it
  * fitting system windows, so the keyboard arrives as an inset rather than a resize;
  * [safeDrawingPadding] below is then the only thing accounting for the IME. A dialog and
  * not an Activity, because pushing one would tear down the editor underneath, and the
@@ -114,7 +114,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
         ActivityResultContracts.PickVisualMedia(),
     ) { uri -> uri?.let { viewModel.attach(it) } }
 
-    MotionDialog(onDismiss = onDismiss, fullScreen = true) { dismiss ->
+    MotionDialog(onDismiss = onDismiss, edgeToEdge = true) { dismiss ->
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -377,7 +377,7 @@ private fun ChatHeader(
 
 @Composable
 private fun ResetChatDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
+    GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_chat_reset_title)) },

@@ -33,6 +33,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -214,10 +216,21 @@ private fun CommunityBrowser(
             }
         }
         if (!controller.configured) return@Column
+        val pullState = rememberPullToRefreshState()
         PullToRefreshBox(
             isRefreshing = controller.refreshing,
             onRefresh = controller::refresh,
             modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp),
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = controller.refreshing,
+                    modifier = Modifier.align(Alignment.TopCenter).testTag("community-refresh-indicator"),
+                    // This small disc sits directly over scrolling text, not on a blurred backdrop.
+                    containerColor = PullToRefreshDefaults.indicatorContainerColor.copy(alpha = 1f),
+                )
+            },
         ) {
             LazyColumn(Modifier.fillMaxSize().testTag("community-list"), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 controller.error?.let { e ->

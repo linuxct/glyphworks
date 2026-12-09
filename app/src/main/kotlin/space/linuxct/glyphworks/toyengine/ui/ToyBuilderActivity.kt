@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,10 +36,9 @@ import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
 import space.linuxct.glyphworks.ui.rememberToyExporter
 import space.linuxct.glyphworks.ui.showOnMatrixMessage
 import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
-import space.linuxct.glyphworks.ui.theme.dialogSurface
 import java.io.File
 
 class ToyBuilderActivity : ComponentActivity() {
@@ -157,9 +155,7 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
     )
     if (renaming) {
         var text by remember { mutableStateOf(name) }
-        DialogBackdropBlur()
-        AlertDialog(
-            containerColor = dialogSurface(),
+        GlyphAlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text(stringResource(R.string.toy_builder_rename)) },
             text = { OutlinedTextField(text, { if (it.length <= ToyStore.MAX_NAME) text = it }, singleLine = true, label = { Text(stringResource(R.string.toy_builder_name)) }) },
