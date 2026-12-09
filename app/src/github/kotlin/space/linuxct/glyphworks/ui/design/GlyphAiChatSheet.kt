@@ -38,7 +38,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -330,7 +330,7 @@ private fun ChatHeader(
                     contentDescription = stringResource(R.string.ai_chat_menu),
                 )
             }
-            DropdownMenu(
+            GlyphDropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 // The same 16 dp container the design list's overflow menu takes:

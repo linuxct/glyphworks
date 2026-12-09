@@ -85,13 +85,11 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconToggleButton
@@ -168,6 +166,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.BackdropHost
+import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import space.linuxct.glyphworks.ui.theme.dialogSurface
 import space.linuxct.glyphworks.ui.theme.fullContrastListItemColors
@@ -197,6 +197,7 @@ import space.linuxct.glyphworks.ui.theme.ThinBrush
 import space.linuxct.glyphworks.ui.theme.ThinCap
 import space.linuxct.glyphworks.ui.theme.ThinCog
 import space.linuxct.glyphworks.ui.theme.ThinDice
+import space.linuxct.glyphworks.ui.theme.ThinGlobe
 import space.linuxct.glyphworks.ui.theme.NAV_BLUR
 import space.linuxct.glyphworks.ui.theme.backdropBlur
 import space.linuxct.glyphworks.ui.theme.recordBackdrop
@@ -302,7 +303,7 @@ private enum class Tab(
 ) {
     TOYS(Icons.Outlined.Casino, ThinDice, R.string.nav_toys, R.string.screens_title),
     CREATE(Icons.Outlined.Brush, ThinBrush, R.string.nav_create, R.string.create_title),
-    COMMUNITY(Icons.Outlined.Public, Icons.Outlined.Public, R.string.nav_community, R.string.community_title),
+    COMMUNITY(ThinGlobe, ThinGlobe, R.string.nav_community, R.string.community_title),
     SETTINGS(Icons.Outlined.Settings, ThinCog, R.string.nav_settings, R.string.settings),
     TUTORIAL(Icons.Outlined.School, ThinCap, R.string.tut_section, R.string.tut_section),
 }
@@ -1247,7 +1248,7 @@ internal fun ToyTimeoutRow(prefs: Prefs = Core.prefs) {
             good = null,
             leading = Icons.Outlined.Schedule,
         ) { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        GlyphDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((value, text) in toyTimeoutChoices) {
                 DropdownMenuItem(text = { Text(stringResource(text)) }, onClick = {
                     prefs.putInt(PrefKeys.TOY_TIMEOUT, value)
@@ -1863,15 +1864,20 @@ private fun UnsupportedDeviceScreen() {
 
 @Composable
 internal fun ScreenSettingsDialog(id: String, onDismiss: () -> Unit) {
+    DialogBackdropBlur()
+    BackdropHost { backdrop -> ScreenSettingsDialogContent(id, onDismiss, backdrop) }
+}
+
+@Composable
+private fun ScreenSettingsDialogContent(id: String, onDismiss: () -> Unit, backdrop: Modifier) {
     AlertDialog(
         containerColor = dialogSurface(),
-        modifier = Modifier
+        modifier = backdrop
             .padding(horizontal = DIALOG_HORIZONTAL_MARGIN, vertical = DIALOG_VERTICAL_MARGIN)
             .fillMaxWidth(),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
         confirmButton = {
-            DialogBackdropBlur()
             TextButton(onClick = onDismiss) { Text("OK") }
         },
         title = { Text(stringResource(SCREEN_DISPLAY_NAMES[id] ?: R.string.settings)) },
@@ -2125,10 +2131,9 @@ private fun PhoneStatusOverlaySettings() {
             ) {
                 Text(stringResource(SCREEN_DISPLAY_NAMES.getValue(kind.id)))
             }
-            DropdownMenu(
+            GlyphDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f),
             ) {
                 modes.forEachIndexed { index, label ->
                     DropdownMenuItem(

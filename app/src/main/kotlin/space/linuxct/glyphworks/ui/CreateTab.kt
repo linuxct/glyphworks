@@ -51,7 +51,6 @@ import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -100,6 +99,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import space.linuxct.glyphworks.ui.theme.dialogSurface
 import space.linuxct.glyphworks.ui.theme.glyphCorner
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
@@ -776,13 +776,11 @@ internal fun LibraryCard(
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                DropdownMenu(
+                GlyphDropdownMenu(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                     shape = MaterialTheme.shapes.large,
-                    containerColor = dialogSurface(),
                 ) {
-                    DialogBackdropBlur()
                     fun choose(action: () -> Unit) { menuOpen = false; action() }
                     LibraryMenuItem(R.string.create_show, Icons.Outlined.Smartphone) { choose(onShow) }
                     onPlay?.let { LibraryMenuItem(R.string.toy_feed_play, Icons.Outlined.Smartphone) { choose(it) } }

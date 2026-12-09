@@ -20,9 +20,15 @@ internal fun Modifier.modalBackdrop(covered: Boolean): Modifier = if (covered) b
 /** Covers the header, scrollable page and floating navigation. Dialogs draw in separate windows. */
 @Composable
 internal fun PageBackdrop(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    BackdropHost { backdrop -> Box(modifier.then(backdrop), content = content) }
+}
+
+/** Place [content]'s modifier on the surface of this window. A nested window gets its own host. */
+@Composable
+internal fun BackdropHost(content: @Composable (Modifier) -> Unit) {
     val count = remember { mutableIntStateOf(0) }
     CompositionLocalProvider(LocalModalCount provides count) {
-        Box(modifier.modalBackdrop(count.intValue > 0), content = content)
+        content(Modifier.modalBackdrop(count.intValue > 0))
     }
 }
 

@@ -97,6 +97,7 @@ import space.linuxct.glyphworks.ui.design.MATRIX_DISC_COLOR
 import space.linuxct.glyphworks.ui.design.drawMatrix
 import space.linuxct.glyphworks.ui.theme.LUCENT_SURFACE_ALPHA
 import space.linuxct.glyphworks.ui.theme.lucent
+import space.linuxct.glyphworks.ui.theme.popupMenuSurface
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -401,7 +402,7 @@ internal fun ToyDeck(
                                     Surface(
                                         modifier = Modifier.width(IntrinsicSize.Max),
                                         shape = RoundedCornerShape(16.dp),
-                                        color = colors.surfaceContainerHigh,
+                                        color = popupMenuSurface(),
                                         shadowElevation = 8.dp,
                                     ) {
                                         DropdownMenuItem(

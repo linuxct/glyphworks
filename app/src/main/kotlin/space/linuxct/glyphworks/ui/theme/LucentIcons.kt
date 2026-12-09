@@ -67,6 +67,21 @@ internal val ThinBrush: ImageVector = thin("ThinBrush") {
     }
 }
 
+internal val ThinGlobe: ImageVector = thin("ThinGlobe") {
+    stroke {
+        moveTo(12f, 3.5f)
+        arcTo(8.5f, 8.5f, 0f, false, true, 12f, 20.5f)
+        arcTo(8.5f, 8.5f, 0f, false, true, 12f, 3.5f)
+        close()
+        moveTo(12f, 3.5f)
+        arcTo(3.75f, 8.5f, 0f, false, true, 12f, 20.5f)
+        arcTo(3.75f, 8.5f, 0f, false, true, 12f, 3.5f)
+        close()
+        moveTo(3.5f, 12f)
+        lineTo(20.5f, 12f)
+    }
+}
+
 /**
  * One closed outline that rises to a tooth and drops to a valley eight times, plus a hub.
  * Radial spokes off a circle read as a sun; a real gear needs the rim itself to go in and out.

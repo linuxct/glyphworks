@@ -19,11 +19,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.jsonPrimitive
@@ -163,6 +166,35 @@ class CommunityScreenTest {
         val otherCollapsed = compose.onNodeWithText("Settings").getUnclippedBoundsInRoot()
         assertEquals(otherCollapsed.left, collapsed.left)
         assertEquals(otherCollapsed.top, collapsed.top)
+    }
+
+    private fun SemanticsNodeInteraction.dragVertically(distance: Dp) = performTouchInput {
+        swipe(center, center + Offset(0f, distance.toPx()), durationMillis = 600)
+    }
+
+    @Test fun verticalDragsFromFiltersAndSearchMoveTheTitleAndGallery() {
+        listing(*(1..18).toList().toIntArray())
+        show(withPager = true)
+        val chip = compose.onNodeWithTag("filter-toys")
+        val search = compose.onNodeWithTag("community-search")
+        val title = compose.onNodeWithText("Community")
+        val list = compose.onNodeWithTag("community-list")
+        val card = compose.onNodeWithTag("gallery-${idOf(4)}")
+        fun cardOffset() = card.getUnclippedBoundsInRoot().top - list.getUnclippedBoundsInRoot().top
+        val expanded = title.getUnclippedBoundsInRoot().top
+        val initialOffset = cardOffset()
+        val requests = http.requests.count { "/v1/toys?" in it.url }
+
+        chip.dragVertically((-120).dp)
+        assertTrue(title.getUnclippedBoundsInRoot().top < expanded)
+        val afterChip = cardOffset()
+        search.dragVertically((-110).dp)
+        assertTrue(cardOffset() < afterChip)
+        chip.dragVertically(420.dp)
+        assertEquals(initialOffset, cardOffset())
+        assertEquals(expanded, title.getUnclippedBoundsInRoot().top)
+        assertEquals(requests, http.requests.count { "/v1/toys?" in it.url })
+        search.assertIsNotFocused()
     }
 
     private fun rows(vararg ids: Int) = ids.joinToString(",", "[", "]") { rowJson(id = idOf(it), title = "Toy $it", user = if (it == 1) USER else OTHER) }
@@ -316,7 +348,7 @@ class CommunityScreenTest {
 
     @Test fun theFilterShowsOnlyToysOrOnlyAnimations() {
         mixed(); show()
-        compose.onNodeWithTag("filter-animations").performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("filter-animations").performTouchInput { click() }
         assertTrue(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind=animation"))
         compose.onNodeWithTag("filter-toys").performClick(); compose.waitForIdle()
         assertTrue(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind=toy"))
@@ -501,11 +533,22 @@ class CommunityScreenTest {
         listing()
         show(withPager = true)
         val list = compose.onNodeWithTag("community-list")
+        val chip = compose.onNodeWithTag("filter-toys")
         val search = compose.onNodeWithTag("community-search")
+        val title = compose.onNodeWithText("Community")
+        val expanded = title.getUnclippedBoundsInRoot().top
         capture(compose.onRoot(), "guest-light")
         val initialRequests = http.requests.count { "/v1/toys?" in it.url }
-        search.performTouchInput { swipeDown() }
+        chip.dragVertically((-120).dp)
+        assertTrue(title.getUnclippedBoundsInRoot().top < expanded)
+        search.dragVertically(320.dp)
+        assertEquals(expanded, title.getUnclippedBoundsInRoot().top)
+        chip.dragVertically(320.dp)
         assertEquals(initialRequests, http.requests.count { "/v1/toys?" in it.url })
+        search.performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Next page").assertIsDisplayed().performTouchInput { swipeRight() }
+        chip.performTouchInput { swipe(center, center + Offset(250.dp.toPx(), 0f)) }
+        compose.onNodeWithText("Previous page").assertIsDisplayed().performTouchInput { swipeLeft() }
         list.performTouchInput { swipeLeft() }
         compose.onNodeWithText("Next page").assertIsDisplayed().performTouchInput { swipeRight() }
         assertEquals(initialRequests, http.requests.count { "/v1/toys?" in it.url })
@@ -608,8 +651,11 @@ class CommunityScreenTest {
         listing(2)
         show(); compose.waitForIdle()
         val before = http.requests.size
+        val search = compose.onNodeWithTag("community-search")
+        search.performTouchInput { click() }
+        search.assertIsFocused()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("community-search").performTextInput("din")
+        search.performTextInput("din")
         compose.mainClock.advanceTimeBy(200); assertEquals(before, http.requests.size)
         compose.mainClock.advanceTimeBy(400)
         compose.mainClock.autoAdvance = true; compose.waitForIdle()

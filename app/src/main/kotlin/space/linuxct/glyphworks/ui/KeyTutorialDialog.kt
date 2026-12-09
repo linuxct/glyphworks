@@ -70,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
+import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import space.linuxct.glyphworks.ui.theme.dialogSurface
 import space.linuxct.glyphworks.ui.theme.glyphCorner
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
@@ -135,7 +136,7 @@ internal fun MotionDialog(
         ) {
             // A translucent surface is not an exact ColorScheme token for contentColorFor().
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                content { visible.targetState = false }
+                PageBackdrop(Modifier) { content { visible.targetState = false } }
             }
         }
     }

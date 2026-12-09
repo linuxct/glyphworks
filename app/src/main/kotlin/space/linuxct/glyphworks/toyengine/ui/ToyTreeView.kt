@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,8 +43,7 @@ import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.Hook
 import space.linuxct.glyphworks.toyengine.editor.Slot
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
-import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 
 /** The collapsible logic tree: three hooks, each a vertical branch of steps with `+ Add Action` at the end. */
 @Composable
@@ -174,8 +172,7 @@ private fun NodeMenu(n: TNode, holder: EditorHolder) {
         IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp).testTag("menu-${n.id}")) {
             Icon(Icons.Filled.MoreVert, stringResource(R.string.toy_more))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = dialogSurface()) {
-            DialogBackdropBlur()
+        GlyphDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.toy_move_up)) },
                 enabled = state.canMove(n.id, -1),

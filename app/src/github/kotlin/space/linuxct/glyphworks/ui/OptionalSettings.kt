@@ -89,7 +89,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -181,7 +180,7 @@ import space.linuxct.glyphworks.ui.design.DemoTarget
 import space.linuxct.glyphworks.ui.design.DesignDemoActivity
 import space.linuxct.glyphworks.ui.design.demoTarget
 import space.linuxct.glyphworks.ui.theme.GlyphSlider
-import space.linuxct.glyphworks.ui.theme.dialogSurface
+import space.linuxct.glyphworks.ui.theme.GlyphExposedDropdownMenu
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import space.linuxct.glyphworks.ui.theme.NavPillColors
 import space.linuxct.glyphworks.ui.theme.navPill
@@ -346,16 +345,9 @@ private fun AiEffortRow() {
                 },
                 singleLine = true,
             )
-            ExposedDropdownMenu(
+            GlyphExposedDropdownMenu(
                 expanded = open,
                 onDismissRequest = { open = false },
-                // `MenuDefaults.shape` still reads the pre-expressive
-                // `MenuTokens.ContainerShape` (4 dp); `SegmentedMenuTokens` says
-                // `CornerLarge` = 16 dp and nothing routes it to `DropdownMenu` yet.
-                shape = MaterialTheme.shapes.large,
-                // A menu is a Popup, so the window blur behind a dialog cannot reach it. It has
-                // to be opaque or the rows underneath read straight through it.
-                containerColor = dialogSurface(),
             ) {
                 // The enum is the only list, so the menu cannot fall out of step with the
                 // wire. Declaration order is ascending effort.

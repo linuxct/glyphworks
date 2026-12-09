@@ -4,6 +4,8 @@ import android.text.format.DateUtils
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -192,20 +194,30 @@ private fun CommunityBrowser(
         }
     }
 
-    Column(modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterRow(controller)
-        if (!controller.configured) {
-            Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
-            return@Column
+    Column(modifier) {
+        // Share the gallery's drag and fling state, but keep the controls outside pull-to-refresh.
+        val controlsScroll = if (controller.configured) {
+            Modifier.scrollable(listState, Orientation.Vertical, reverseDirection = true)
+        } else Modifier.verticalScroll(rememberScrollState())
+        Column(
+            Modifier.fillMaxWidth().then(controlsScroll).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterRow(controller)
+            if (controller.configured) {
+                OutlinedTextField(
+                    typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("community-search"),
+                    label = { Text(stringResource(R.string.community_search)) },
+                )
+            } else {
+                Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
+            }
         }
-        OutlinedTextField(
-            typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("community-search"),
-            label = { Text(stringResource(R.string.community_search)) },
-        )
+        if (!controller.configured) return@Column
         PullToRefreshBox(
             isRefreshing = controller.refreshing,
             onRefresh = controller::refresh,
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp),
         ) {
             LazyColumn(Modifier.fillMaxSize().testTag("community-list"), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 controller.error?.let { e ->
