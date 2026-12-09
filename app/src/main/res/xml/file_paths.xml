@@ -3,11 +3,8 @@
   What the app's FileProvider is allowed to hand out.
 
   Exactly ONE directory, and it is a scratch directory: cache/shared/, where
-  `ui/DesignTransfer` writes the temporary copy of a design that ACTION_SEND
-  attaches. Nothing the app actually owns is exposed — designs themselves live in
-  device-protected storage (see `designs/DesignStore`) and are deliberately NOT
-  reachable through this provider, so a mistake in a share URI cannot become a
-  way to read the whole design directory.
+  `ui/DesignTransfer` writes the temporary toy or design snapshot that ACTION_SEND
+  attaches. The actual library is deliberately unreachable through this provider.
 
   The path must stay in step with SHARE_DIR in `ui/DesignTransfer.kt`; the
   provider resolves a file against these roots and refuses anything outside them,

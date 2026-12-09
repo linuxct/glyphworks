@@ -187,12 +187,10 @@ internal fun CreateTab(
         designs?.let { animations -> toys?.let { libraryItems(animations, it) } }
     }
     val saveFailed = stringResource(R.string.create_save_failed)
-    val shareFailed = stringResource(R.string.create_shared_failed)
     val unnamed = stringResource(R.string.pref_custom_unnamed)
     val exportedTemplate = stringResource(R.string.create_exported)
     val exportFailed = stringResource(R.string.create_export_failed)
     val importedTemplate = stringResource(R.string.create_imported)
-    val shareChooserTitle = stringResource(R.string.create_share_chooser)
     val showMessage = showOnMatrixMessage(afterEditor = false)
     var pendingRename by remember { mutableStateOf<LibraryItem?>(null) }
     var pendingDelete by remember { mutableStateOf<LibraryItem?>(null) }
@@ -313,9 +311,6 @@ internal fun CreateTab(
                             val outcome = if (design != null) showDesignOnMatrix(design) else playOnMatrix(item.feedId)
                             Toast.makeText(context, showMessage(outcome), Toast.LENGTH_SHORT).show()
                         },
-                        onPlay = design?.let { {
-                            Toast.makeText(context, showMessage(playOnMatrix(item.feedId)), Toast.LENGTH_SHORT).show()
-                        } },
                         onDuplicate = design?.let { {
                             scope.launch {
                                 val ok = state.duplicate(store, it, copyName)
@@ -330,14 +325,16 @@ internal fun CreateTab(
                                 exportLauncher.launch(designFileName(design))
                             }
                         },
-                        onShare = design?.let { {
+                        onShare = {
                             scope.launch {
-                                val uri = withContext(Dispatchers.IO) { writeShareCopy(context, it) }
-                                if (uri == null || !startShare(context, uri, it, shareChooserTitle)) {
-                                    Toast.makeText(context, shareFailed, Toast.LENGTH_SHORT).show()
+                                val uri = withContext(Dispatchers.IO) { writeShareCopy(context, item) }
+                                val title = context.getString(if (entry == null) R.string.create_share_chooser else R.string.toy_share_chooser)
+                                if (uri == null || !startShare(context, uri, item.name, title)) {
+                                    val error = if (entry == null) R.string.create_shared_failed else R.string.toy_shared_failed
+                                    Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        } },
+                        },
                         onUpload = onUpload,
                         placement = Modifier
                             .animateItem(
@@ -700,12 +697,11 @@ internal fun LibraryCard(
     onFeed: (String, Boolean) -> Unit,
     onOpen: () -> Unit,
     onShow: () -> Unit,
-    onPlay: (() -> Unit)?,
     onRename: () -> Unit,
     onDuplicate: (() -> Unit)?,
     onDelete: () -> Unit,
     onExport: () -> Unit,
-    onShare: (() -> Unit)?,
+    onShare: () -> Unit,
     onUpload: ((String, Boolean) -> Unit)?,
     placement: Modifier,
     discSideInset: Dp,
@@ -781,14 +777,13 @@ internal fun LibraryCard(
                 ) {
                     fun choose(action: () -> Unit) { menuOpen = false; action() }
                     LibraryMenuItem(R.string.create_show, Icons.Outlined.Smartphone) { choose(onShow) }
-                    onPlay?.let { LibraryMenuItem(R.string.toy_feed_play, Icons.Outlined.Smartphone) { choose(it) } }
                     LibraryMenuItem(
                         if (inFeed) R.string.library_remove_feed else R.string.library_add_feed,
                         if (inFeed) Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,
                     ) { choose { onFeed(item.feedId, !inFeed) } }
                     LibraryMenuItem(R.string.create_rename, Icons.Outlined.DriveFileRenameOutline) { choose(onRename) }
                     onDuplicate?.let { LibraryMenuItem(R.string.create_duplicate, Icons.Outlined.ContentCopy) { choose(it) } }
-                    onShare?.let { LibraryMenuItem(R.string.create_share, Icons.Outlined.Share) { choose(it) } }
+                    LibraryMenuItem(R.string.create_share, Icons.Outlined.Share) { choose(onShare) }
                     LibraryMenuItem(R.string.create_export, Icons.Outlined.Download) { choose(onExport) }
                     onUpload?.let { upload ->
                         LibraryMenuItem(R.string.library_upload, Icons.Outlined.Upload) {

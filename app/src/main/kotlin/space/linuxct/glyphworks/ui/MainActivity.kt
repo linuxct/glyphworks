@@ -118,9 +118,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -399,14 +397,6 @@ private fun MainScreen(startTab: Int = 0) {
         Tab.TUTORIAL -> tutorialScrollState.value == 0
     }
 
-    fun busy(tab: Tab): Boolean = when (tab) {
-        Tab.TOYS -> toysListState.isScrollInProgress
-        Tab.CREATE -> createState.gridState.isScrollInProgress
-        Tab.SETTINGS -> settingsScrollState.isScrollInProgress
-        Tab.COMMUNITY -> communityListState.isScrollInProgress
-        Tab.TUTORIAL -> tutorialScrollState.isScrollInProgress
-    }
-
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             if (TABS[page] == Tab.CREATE) createState.visited = true
@@ -424,15 +414,7 @@ private fun MainScreen(startTab: Int = 0) {
     var pillHeight by remember { mutableStateOf(0.dp) }
 
     val lucent = MaterialTheme.lucent
-    val backdrop = rememberBackdrop()
-    // The frost is only redrawn while something moves; idle frames would burn a full-screen
-    // blur for an unchanged picture.
-    var backdropTick by remember { mutableIntStateOf(0) }
-    val moving by remember {
-        derivedStateOf {
-            busy(TABS[pagerState.currentPage]) || pagerState.isScrollInProgress
-        }
-    }
+    val backdrop = if (lucent) rememberBackdrop() else null
 
     // Open on arrival, shut on the way down a list, open again the moment the user pulls back
     // up. The state persists once the finger lifts, which is the part scroll-in-progress missed.
@@ -460,16 +442,6 @@ private fun MainScreen(startTab: Int = 0) {
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.targetPage }.collect { navExpanded = true }
     }
-    LaunchedEffect(lucent) {
-        if (!lucent) return@LaunchedEffect
-        snapshotFlow { moving }.collectLatest { live ->
-            while (live) {
-                withFrameNanos { }
-                backdropTick++
-            }
-        }
-    }
-
     PageBackdrop(Modifier.fillMaxSize()) {
         if (untestedAck) {
             UntestedDeviceDialog(onDismiss = {
@@ -485,7 +457,7 @@ private fun MainScreen(startTab: Int = 0) {
                 .nestedScroll(yieldHeader)
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .nestedScroll(navScroll)
-                .then(if (lucent) Modifier.recordBackdrop(backdrop) else Modifier),
+                .then(if (backdrop != null) Modifier.recordBackdrop(backdrop) else Modifier),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 val tab = TABS[pagerState.currentPage]
@@ -548,7 +520,6 @@ private fun MainScreen(startTab: Int = 0) {
             },
             setupNeedsAttention = setup.needsAttention,
             backdrop = backdrop,
-            backdropVersion = { backdropTick },
             expanded = navExpanded,
             onFabClick = {
                 when (TABS[pagerState.targetPage]) {
@@ -653,7 +624,6 @@ internal fun FloatingNavBar(
     modifier: Modifier = Modifier,
     setupNeedsAttention: Boolean = false,
     backdrop: Backdrop? = null,
-    backdropVersion: () -> Int = { 0 },
     expanded: Boolean = true,
 ) {
     val pill = MaterialTheme.navPill
@@ -675,7 +645,7 @@ internal fun FloatingNavBar(
         .onSizeChanged { onPillHeight(with(density) { it.height.toDp() }) }
         .clip(NAV_CHIP_SHAPE)
     val frosted = if (lucent) {
-        val blur = if (backdrop == null) container else container.backdropBlur(backdrop, NAV_BLUR, backdropVersion)
+        val blur = if (backdrop == null) container else container.backdropBlur(backdrop, NAV_BLUR)
         blur.lucentPillGlass(pill.container, pill.border)
     } else {
         container

@@ -354,10 +354,12 @@
     <string name="create_export">Export to a file</string>
     <string name="create_share">Share</string>
     <string name="create_share_chooser">Share design</string>
+    <string name="toy_share_chooser">Share toy</string>
     <string name="create_import">Import a design</string>
     <string name="create_exported">Exported “%1$s”.</string>
     <string name="create_export_failed">That design could not be exported.</string>
     <string name="create_shared_failed">That design could not be shared.</string>
+    <string name="toy_shared_failed">That toy could not be shared.</string>
     <string name="create_imported">Imported “%1$s”.</string>
     <string name="create_import_failed_title">Cannot import this file</string>
     <string name="create_import_save_failed">That design is valid, but it could not be saved to this phone.</string>

@@ -52,6 +52,7 @@ import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.ui.MainTabHeader
 import space.linuxct.glyphworks.ui.theme.lucentColorScheme
 import space.linuxct.glyphworks.ui.CommunityTabState
+import space.linuxct.glyphworks.ui.animationPreviewToy
 import space.linuxct.glyphworks.ui.CREATE_TAB_INDEX
 import space.linuxct.glyphworks.ui.FloatingNavBar
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
@@ -245,25 +246,45 @@ class CommunityScreenTest {
         assertTrue(http.requests.isEmpty())
     }
 
-    @Test fun tappingAToyShowsAStillAndOnlyPreviewRunsIt() {
-        listing(2); show()
-        compose.onNodeWithTag("gallery-${idOf(2)}").performClick()
-        compose.onNodeWithTag("community-still").assertIsDisplayed()
-        compose.onAllNodes(hasTestTag("community-preview")).assertCountEquals(0)          // nothing runs just because a card opened
-        compose.onNodeWithTag("detail-preview").performClick()
-        compose.onNodeWithTag("community-preview").assertIsDisplayed(); compose.onNodeWithTag("detail-install").assertIsDisplayed()
+    @Test fun openingAToyStartsItsInteractivePreviewOnlyWhileViewingIt() {
+        listing(2)
+        val active = androidx.compose.runtime.mutableStateOf(true)
+        val id = idOf(2)
+        val toy = SAMPLE_TOY.copy(code = "def on_press():\n x=1/0")
+        http.on(fileFor(id), 200, ToyJson.encode(toy))
+        show(active = active)
+        compose.onNodeWithTag("community-preview").assertDoesNotExist()
+        compose.onNodeWithTag("gallery-$id").performClick()
+        compose.onNodeWithTag("community-preview").assertIsDisplayed()
+        compose.onNodeWithText("Press").performClick()
+        until { compose.onAllNodes(hasText("division by zero", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        activity!!.pause().resume()
+        compose.onNodeWithText("Press").assertIsDisplayed()
+        compose.onNodeWithText("division by zero", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Restart").assertIsDisplayed()
+        compose.onNodeWithTag("detail-install").assertIsDisplayed()
         compose.onNodeWithTag("detail-report").assertIsDisplayed(); compose.onNodeWithTag("detail-delete").assertDoesNotExist()
+        compose.runOnIdle { active.value = false }
+        compose.onNodeWithTag("community-preview").assertDoesNotExist()
+        compose.runOnIdle { active.value = true }
+        compose.onNodeWithText("Close").performClick()
+        compose.onNodeWithTag("community-preview").assertDoesNotExist()
+        assertTrue(store.list().isEmpty())
     }
 
     @Test fun aToyWhoseFileHasNotArrivedShowsLoadingAndThenThePreview() {
         http.on("/v1/toys?", 200, rows(2))
         http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(500, "") }
-        show()
+        val io = StandardTestDispatcher(TestCoroutineScheduler())
+        show(io = io)
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        http.on(fileFor(idOf(2)), 200, ToyJson.encode(SAMPLE_TOY))
         compose.onNodeWithTag("gallery-${idOf(2)}").performClick()
         compose.onNodeWithTag("community-loading").assertIsDisplayed()
-        http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(200, ToyJson.encode(SAMPLE_TOY)) }
-        compose.onNodeWithTag("detail-install").performClick(); compose.waitForIdle()
-        assertEquals(1, store.list().size)
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        compose.onNodeWithTag("community-preview").assertIsDisplayed()
+        compose.onNodeWithText("Press").assertIsDisplayed()
+        assertTrue(store.list().isEmpty())
     }
 
     @Test fun reportingWithoutAnIdentityShowsTheCheckAndThenSendsTheReport() {
@@ -378,11 +399,23 @@ class CommunityScreenTest {
     @Test fun anAnimationsPreviewHasNoButtonToPress() {
         mixed(); show()
         compose.onNodeWithTag("gallery-${idOf(2)}").performClick()
-        compose.onNodeWithTag("detail-preview").performClick()
         compose.onNodeWithTag("community-preview").assertIsDisplayed()
+        compose.onNodeWithText("Restart").assertIsDisplayed()
         compose.onAllNodes(hasText("Press")).assertCountEquals(0)
         compose.onNodeWithTag("detail-install").performClick(); compose.waitForIdle()
         assertEquals(1, savedDesigns.size)
+    }
+
+    @Test fun playOnceAnimationPreviewAdvancesWithoutAKeyPress() {
+        val design = design("Sunrise").copy(keyMode = space.linuxct.glyphworks.core.design.KeyMode.PLAY_ONCE)
+        val exported = (ToyImport.fromDesign(design) as ToyImport.Result.Ok).toy
+        var now = 0L
+        val preview = ToyRuntime(animationPreviewToy(exported), ToyClock { now })
+        preview.start()
+        assertArrayEquals(exported.framedata.getValue("f1").toBuffer(), preview.render())
+        now = 120
+        preview.advance()
+        assertArrayEquals(exported.framedata.getValue("f2").toBuffer(), preview.render())
     }
 
     @Test fun anUnsetUpServerSaysSoInsteadOfLookingEmpty() {

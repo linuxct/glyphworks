@@ -14,7 +14,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
@@ -74,9 +74,17 @@ fun ToyPreviewPanel(toy: Toy, modifier: Modifier = Modifier, interactive: Boolea
     var settled by remember { mutableStateOf(toy) }
     var restarts by remember { mutableStateOf(0) }
     LaunchedEffect(toy) { delay(300); settled = toy }
-    val session = remember(settled, restarts) { ToySession(settled) }
-    DisposableEffect(session) { onDispose { session.close() } }
-    val frame = session.frame
+    var session by remember { mutableStateOf<ToySession?>(null) }
+    LifecycleResumeEffect(settled, restarts) {
+        val running = ToySession(settled)
+        session = running
+        onPauseOrDispose {
+            running.close()
+            session = null
+        }
+    }
+    val running = session ?: return
+    val frame = running.frame
 
     Column(modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f, fill = false), contentAlignment = Alignment.Center) {
@@ -87,7 +95,7 @@ fun ToyPreviewPanel(toy: Toy, modifier: Modifier = Modifier, interactive: Boolea
             Text(stringResource(R.string.toy_preview_errors) + ": " + it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
         androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (interactive) Button(onClick = { session.press() }) { Text(stringResource(R.string.toy_preview_press)) }
+            if (interactive) Button(onClick = { running.press() }) { Text(stringResource(R.string.toy_preview_press)) }
             OutlinedButton(onClick = { restarts++ }) { Text(stringResource(R.string.toy_preview_restart)) }
         }
     }

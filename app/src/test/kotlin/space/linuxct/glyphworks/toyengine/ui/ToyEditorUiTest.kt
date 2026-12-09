@@ -421,6 +421,7 @@ class ToyEditorUiTest {
         val included = mutableStateListOf<String>()
         val uploadEnabled = mutableStateOf(false)
         val uploads = mutableListOf<Pair<String, Boolean>>()
+        val shares = mutableListOf<String>()
         val upload: (String, Boolean) -> Unit = { sourceId, isToy -> uploads.add(sourceId to isToy) }
         host {
             MaterialTheme {
@@ -431,8 +432,8 @@ class ToyEditorUiTest {
                         LibraryCard(
                             item, item.name, clock, PokemonCodename.BELLSPROUT, item.feedId in included,
                             onFeed = { feedId, add -> if (add) included.add(feedId) else included.remove(feedId) },
-                            onOpen = {}, onShow = {}, onPlay = null, onRename = {}, onDuplicate = null,
-                            onDelete = {}, onExport = {}, onShare = null,
+                            onOpen = {}, onShow = {}, onRename = {}, onDuplicate = null,
+                            onDelete = {}, onExport = {}, onShare = { shares.add(item.feedId) },
                             onUpload = upload.takeIf { uploadEnabled.value },
                             placement = Modifier.testTag(item.feedId), discSideInset = 18.dp,
                         )
@@ -471,11 +472,19 @@ class ToyEditorUiTest {
         compose.onNodeWithText("Upload to community").assertDoesNotExist()
         compose.onNodeWithText("Add to Glyph Toys").performClick()
         options("Pulse")
+        compose.onNodeWithText("Play now").assertDoesNotExist()
+        compose.onNodeWithText("Show on Glyph Matrix").assertIsDisplayed()
         compose.onNodeWithText("Add to Glyph Toys").performClick()
         assertEquals(listOf("toy:$id", "design:$id"), included.toList())
         options("Lamp")
         compose.onNodeWithText("Remove from Glyph Toys").performClick()
         assertEquals(listOf("design:$id"), included.toList())
+
+        for (name in listOf("Lamp", "Pulse")) {
+            options(name)
+            compose.onNodeWithText("Share").performClick()
+        }
+        assertEquals(listOf("toy:$id", "design:$id"), shares)
 
         compose.runOnIdle { uploadEnabled.value = true }
         for (name in listOf("Lamp", "Pulse")) {

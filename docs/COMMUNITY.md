@@ -20,8 +20,11 @@ supported for self-hosted galleries without Turnstile; a nonempty malformed key 
 
 ## What users can do
 
-- Open Community to browse or search without an account. Installed toys and animations appear in
-  **Your toys and designs**. Opening the gallery does not run other people's toys.
+- Open Community to browse or search without an account. Gallery thumbnails are still images.
+  Tap a toy or animation to start its on-screen preview when the file loads. **Restart** plays it
+  from the beginning; interactive toys also have a **Press** button. Closing the preview or leaving
+  the app stops playback. Previewing doesn’t install anything or use the phone’s Glyph Matrix.
+  Choose **Install** to add a copy to **Your toys and designs**.
 - Tap the **up arrow** in Community to pick something to upload, or upload it directly from its
   **⋮** menu in **Your toys and designs**. Sharing creates an anonymous login. Each toy is at most
   5,120 bytes; one owner can submit five new entries and five changed replacements per rolling 24 hours.

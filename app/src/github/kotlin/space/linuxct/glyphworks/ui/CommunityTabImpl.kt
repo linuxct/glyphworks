@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +73,7 @@ import space.linuxct.glyphworks.toyengine.ToyImport
 import space.linuxct.glyphworks.community.*
 import space.linuxct.glyphworks.toyengine.GRID
 import space.linuxct.glyphworks.toyengine.CELLS
+import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyBudget
 import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.toyengine.ToyStill
@@ -253,7 +255,7 @@ private fun CommunityBrowser(
         }
     }
 
-    selected?.takeIf { reporting == null }?.let { t ->
+    selected?.takeIf { active && reporting == null }?.let { t ->
         DetailDialog(
             t, controller,
             installed = t.id in controller.installed,
@@ -505,8 +507,7 @@ private fun SharePickerRow(name: String, tag: String, checked: Boolean, alreadyU
 
 @Composable
 private fun GalleryCard(t: GalleryToy, installed: Boolean, onOpen: () -> Unit, onInstall: () -> Unit) {
-    // A still picture from the stored frames. A card never runs someone else's code: that happens in
-    // Preview, on its own thread, and a toy made only of code simply shows an empty disc here.
+    // The feed only reads stored frames. Code-only toys stay blank here until their detail opens.
     val thumb = remember(t.id, t.toy) { t.toy?.let { ToyStill.cells(it) } ?: IntArray(CELLS) }
     val by = stringResource(R.string.community_by, t.author.ifBlank { stringResource(R.string.community_anonymous) })
     Card(Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("gallery-${t.id}")) {
@@ -532,6 +533,14 @@ private fun dateSuffix(iso: String): String = runCatching {
     " \u00b7 " + DateUtils.getRelativeTimeSpanString(java.time.Instant.parse(iso).toEpochMilli(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
 }.getOrDefault("")
 
+/** Play the same stored timeline that Install uses, even for designs normally triggered by a key. */
+internal fun animationPreviewToy(toy: Toy): Toy {
+    val animation = toy.animation.keys.firstOrNull()
+    val start = if (animation != null) "play_anim(\"$animation\")"
+        else toy.framedata.keys.firstOrNull()?.let { "show_frame(\"$it\")" } ?: return toy
+    return toy.copy(code = "def on_start():\n $start")
+}
+
 @Composable
 private fun DetailDialog(t: GalleryToy, controller: CommunityController, installed: Boolean, mine: Boolean, onReport: () -> Unit, onClose: () -> Unit) {
     CommunityAlertDialog(
@@ -541,17 +550,12 @@ private fun DetailDialog(t: GalleryToy, controller: CommunityController, install
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.community_by, t.author.ifBlank { stringResource(R.string.community_anonymous) }), style = MaterialTheme.typography.bodySmall)
                 val toy = t.toy
-                // Opening a card shows a still. Running the toy is Preview's job, started by a tap, on its own thread.
-                var previewing by remember(t.id) { mutableStateOf(false) }
-                if (toy != null && previewing) ToyPreviewPanel(toy, Modifier.height(300.dp).testTag("community-preview"), interactive = t.kind == CommunityKind.TOY)
-                else if (toy != null) {
-                    val still = remember(t.id, toy) { ToyStill.cells(toy) ?: IntArray(CELLS) }
-                    Column(Modifier.fillMaxWidth().testTag("community-still"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MatrixDisc(still, Modifier.height(240.dp))
-                        Button(onClick = { previewing = true }, modifier = Modifier.testTag("detail-preview")) { Text(stringResource(R.string.community_preview)) }
-                    }
+                if (toy == null) Text(stringResource(R.string.community_loading), modifier = Modifier.testTag("community-loading"))
+                else key(t.id, toy) {
+                    val interactive = t.kind == CommunityKind.TOY
+                    val preview = remember(toy, interactive) { if (interactive) toy else animationPreviewToy(toy) }
+                    ToyPreviewPanel(preview, Modifier.height(300.dp).testTag("community-preview"), interactive = interactive)
                 }
-                else Text(stringResource(R.string.community_loading), modifier = Modifier.testTag("community-loading"))
             }
         },
         confirmButton = {

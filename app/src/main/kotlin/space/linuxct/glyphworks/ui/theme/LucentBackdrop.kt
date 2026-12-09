@@ -7,9 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -22,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -32,54 +31,54 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
- * Compose has no backdrop filter, so frosting an overlay means keeping a copy of the page and
- * redrawing it blurred underneath. [recordBackdrop] takes the copy, [backdropBlur] spends it.
+ * A same-window reader can reference a sibling's display list directly. The recorded subtree
+ * must not include any reader of this source.
  */
 @Stable
 internal class Backdrop internal constructor(
     internal val content: GraphicsLayer,
-    internal val blurred: GraphicsLayer,
 ) {
-    // Written and read inside the draw phase, so plain vars: state here would loop recomposition.
-    internal var captured = IntSize.Zero
-    internal var origin = Offset.Zero
+    internal var origin by mutableStateOf(Offset.Zero)
+    internal var captured by mutableStateOf(IntSize.Zero)
 }
 
 @Composable
 internal fun rememberBackdrop(): Backdrop {
     val content = rememberGraphicsLayer()
-    val blurred = rememberGraphicsLayer()
-    return remember(content, blurred) { Backdrop(content, blurred) }
+    return remember(content) { Backdrop(content) }
 }
 
 internal fun Modifier.recordBackdrop(backdrop: Backdrop): Modifier = onGloballyPositioned {
     backdrop.origin = it.positionInRoot()
-}.drawWithContent {
-    backdrop.content.record { this@drawWithContent.drawContent() }
-    backdrop.captured = IntSize(size.width.toInt(), size.height.toInt())
-    drawLayer(backdrop.content)
+}.layout { measurable, constraints ->
+    val child = measurable.measure(constraints)
+    layout(child.width, child.height) {
+        // Compose owns the recording and invalidation of this subtree. Never replay a
+        // drawContent callback captured from a different DrawModifier's recording pass.
+        child.placeWithLayer(0, 0, backdrop.content)
+        backdrop.captured = IntSize(child.width, child.height)
+    }
 }
 
 /**
- * Clip before this so the frost keeps the caller's shape. [version] is read during the draw to
- * subscribe it to the page moving; without that the blur would freeze on the first frame.
+ * Clip before this so the frost keeps the caller's shape. Each reader owns its own crop;
+ * child display-list updates reach it through the placed layer without a frame tick.
  */
 @Composable
 internal fun Modifier.backdropBlur(
     backdrop: Backdrop,
     radius: Dp,
-    version: () -> Int,
 ): Modifier {
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val px = with(LocalDensity.current) { radius.toPx() }
-    val effect = remember(px) { BlurEffect(px, px, TileMode.Clamp) }
-    val bleed = ceil(3f * px).toInt()
+    val blurred = rememberGraphicsLayer()
+    val drawDensity = LocalDensity.current
     return this
         .onGloballyPositioned { origin = it.positionInRoot() }
-        .drawBehind {
-            version()
+        .drawWithCache {
+            val px = radius.toPx()
+            val bleed = ceil(3f * px).toInt()
+            blurred.renderEffect = BlurEffect(px, px, TileMode.Clamp)
             val captured = backdrop.captured
-            if (captured.width == 0 || captured.height == 0) return@drawBehind
             val local = origin - backdrop.origin
             // Blur only the pill footprint plus the samples its kernel needs, rather than
             // rasterizing the entire page every time content moves behind the pill.
@@ -87,12 +86,13 @@ internal fun Modifier.backdropBlur(
             val top = (floor(local.y).toInt() - bleed).coerceAtLeast(0)
             val right = (ceil(local.x + size.width).toInt() + bleed).coerceAtMost(captured.width)
             val bottom = (ceil(local.y + size.height).toInt() + bleed).coerceAtMost(captured.height)
-            if (right <= left || bottom <= top) return@drawBehind
-            backdrop.blurred.renderEffect = effect
-            backdrop.blurred.record(IntSize(right - left, bottom - top)) {
+            if (right <= left || bottom <= top) return@drawWithCache onDrawBehind {}
+            blurred.record(drawDensity, layoutDirection, IntSize(right - left, bottom - top)) {
                 translate(-left.toFloat(), -top.toFloat()) { drawLayer(backdrop.content) }
             }
-            translate(left - local.x, top - local.y) { drawLayer(backdrop.blurred) }
+            onDrawBehind {
+                translate(left - local.x, top - local.y) { drawLayer(blurred) }
+            }
         }
 }
 

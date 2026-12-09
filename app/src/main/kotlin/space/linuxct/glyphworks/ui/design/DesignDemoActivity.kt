@@ -72,7 +72,10 @@ import space.linuxct.glyphworks.ui.theme.BackdropHost
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
 import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
-import space.linuxct.glyphworks.ui.theme.boundedBackdrop
+import space.linuxct.glyphworks.ui.theme.Backdrop
+import space.linuxct.glyphworks.ui.theme.inlineBackdrop
+import space.linuxct.glyphworks.ui.theme.recordBackdrop
+import space.linuxct.glyphworks.ui.theme.rememberBackdrop
 import space.linuxct.glyphworks.ui.theme.glyphCorner
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
@@ -137,14 +140,16 @@ private fun DesignDemoTour(onClose: () -> Unit) {
         ghost.hide()
     }
 
-    BackdropHost { backdrop ->
-        Box(Modifier.fillMaxSize().then(backdrop)) {
+    val captionSource = rememberBackdrop()
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().recordBackdrop(captionSource)) {
             CompositionLocalProvider(LocalDemoTargets provides targets) {
                 DemoStageContent(step.stage, sandbox)
             }
         }
         Box(Modifier.fillMaxSize().swallowTouches())
         DemoOverlay(
+            backdrop = captionSource,
             step = step,
             at = at,
             targets = targets,
@@ -288,6 +293,7 @@ private val GHOST_RADIUS = 20.dp
 
 @Composable
 private fun DemoOverlay(
+    backdrop: Backdrop,
     step: DemoStep,
     at: Int,
     targets: DemoTargets,
@@ -370,6 +376,7 @@ private fun DemoOverlay(
 
     Box(Modifier.fillMaxSize()) {
         DemoCaption(
+            backdrop = backdrop,
             step = step,
             at = at,
             onBack = onBack,
@@ -420,6 +427,7 @@ private const val GHOST_PRESS_WIDTH_FRACTION = 0.16f
 
 @Composable
 private fun DemoCaption(
+    backdrop: Backdrop,
     step: DemoStep,
     at: Int,
     onBack: () -> Unit,
@@ -431,7 +439,7 @@ private fun DemoCaption(
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
         val shape = glyphCorner(24.dp, 32.dp)
         Surface(
-            modifier = Modifier.widthIn(max = CAPTION_MAX_WIDTH).boundedBackdrop(shape),
+            modifier = Modifier.widthIn(max = CAPTION_MAX_WIDTH).inlineBackdrop(shape, backdrop),
             shape = shape,
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,

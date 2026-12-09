@@ -128,8 +128,9 @@ transmission. Ambient status indicators are off by default.
 ## Designs, settings and alarms
 
 Designs in the Create tab are `glyph.design` JSON files in app-private device-protected storage.
-They contain the artwork, design name, and creator name you provide. Sharing a design gives the
-single selected file to the app you choose in Android's share sheet. Copies prepared for sharing
+They contain the artwork, design name, and creator name you provide. Sharing a design or interactive
+toy gives read access to a copy of that single file to the app you choose in Android's share sheet.
+For toys the file includes the title, author, artwork and program. Copies prepared for sharing
 are cleaned from the cache after a day. The GitHub assistant can send design inputs when you use
 that feature, as described below.
 

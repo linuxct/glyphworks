@@ -16,7 +16,8 @@ A Jetpack Compose app styled to feel native to Nothing OS, with its tabs behind 
   then drag toys by their handles and save. In Lucent, **Active** controls inclusion in the rotation.
   **Toy settings** opens that toy's options when available.
 - **Your toys and designs** — the Create tab holds interactive toys, still images and animations.
-  Tap a preview to open its editor. Use the entry’s ⋮ menu to export it or add it to Glyph Toys.
+  Tap a preview to open its editor. Its ⋮ menu lets you show it on the matrix, add it to Glyph Toys,
+  export a JSON file, or **Share** that file directly with another app.
   The import action accepts both toys and designs. The first visit offers the guided design demo.
 - **Community** (GitHub build only) — browse public submissions, upload from the local library,
   or open your profile to manage what you’ve shared.

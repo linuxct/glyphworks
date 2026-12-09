@@ -27,7 +27,6 @@
     <string name="community_recovery_restore_hint">Moves what that code owns to this phone. This can be done once a week, and the phone that had it stops being the owner.</string>
     <string name="community_recovery_restore">Restore</string>
     <string name="community_install">Install</string>
-    <string name="community_preview">Preview</string>
     <string name="community_installed">Installed</string>
     <string name="community_report">Report</string>
     <string name="community_username_choose">Choose a username</string>

@@ -141,11 +141,11 @@
             android:directBootAware="true"
             android:exported="false" />
 
-        <!-- Hands a single design file to whatever the user shares it with.
+        <!-- Hands a single toy or design file to the selected receiving app.
              exported="false" + grantUriPermissions="true" is the whole security
              model: no app can address this provider on its own, and one URI at a
              time is granted for as long as the ACTION_SEND intent lives. The
-             paths file exposes only cache/shared/, never the design store. -->
+             paths file exposes only cache/shared/, never the library stores. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

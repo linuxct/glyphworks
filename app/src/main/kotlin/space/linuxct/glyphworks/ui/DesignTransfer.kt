@@ -9,6 +9,7 @@ import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignCodec
 import space.linuxct.glyphworks.designs.DesignStore
+import space.linuxct.glyphworks.toyengine.ToyDocument
 import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.R
 import java.io.File
@@ -18,11 +19,9 @@ import java.io.File
 
 internal const val DESIGN_MIME = "application/json"
 
-internal const val DESIGN_FILE_EXTENSION = ".json"
+private const val JSON_EXTENSION = ".json"
 
 private const val MAX_BASE_NAME = 48
-
-private const val FALLBACK_BASE_NAME = "design"
 
 // Must match the path in `res/xml/file_paths.xml` that the `FileProvider` exposes.
 private const val SHARE_DIR = "shared"
@@ -31,12 +30,12 @@ private const val SHARE_CACHE_MAX_AGE_MS = 24L * 60 * 60 * 1000
 
 private const val TAG = "DesignTransfer"
 
-internal fun designFileName(design: Design): String {
-    val base = sanitiseFileBaseName(design.name)
-        .ifEmpty { sanitiseFileBaseName(design.id) }
-        .ifEmpty { FALLBACK_BASE_NAME }
-    return base + DESIGN_FILE_EXTENSION
-}
+internal fun designFileName(design: Design): String = jsonFileName(design.name, design.id, "design")
+
+internal fun toyFileName(entry: ToyStore.Entry): String = jsonFileName(entry.name, entry.id, "toy")
+
+private fun jsonFileName(name: String, id: String, fallback: String): String =
+    sanitiseFileBaseName(name).ifEmpty { sanitiseFileBaseName(id) }.ifEmpty { fallback } + JSON_EXTENSION
 
 /** Keeps letters and digits, turns every run of anything else into one hyphen. */
 internal fun sanitiseFileBaseName(raw: String): String {
@@ -97,38 +96,45 @@ internal fun writeJsonDocument(context: Context, uri: Uri, document: String): Bo
 
 internal fun shareCacheDir(context: Context): File = File(context.cacheDir, SHARE_DIR)
 
-internal fun writeShareCopy(context: Context, design: Design): Uri? = try {
-    val dir = shareCacheDir(context)
-    if (!dir.isDirectory && !dir.mkdirs()) {
-        DebugLog.w(TAG, "could not create $dir")
+internal fun writeShareCopy(context: Context, item: LibraryItem): Uri? {
+    var copy: File? = null
+    return try {
+        val (name, document) = when (item) {
+            is LibraryItem.Animation -> designFileName(item.design) to DesignCodec.encode(item.design)
+            is LibraryItem.Interactive -> toyFileName(item.entry) to ToyDocument.encode(item.entry)
+        }
+        val dir = shareCacheDir(context)
+        dir.mkdirs()
+        // A grant must keep referring to the original snapshot, even after another identically
+        // named item is shared. Only the provider's display name comes from the user's title.
+        val file = File.createTempFile("share-", JSON_EXTENSION, dir)
+        copy = file
+        file.writeText(document, Charsets.UTF_8)
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file, name)
+    } catch (e: Exception) {
+        copy?.delete()
+        DebugLog.w(TAG, "share copy of ${item.id} failed: ${e.message}")
         null
-    } else {
-        val file = File(dir, designFileName(design))
-        file.writeText(DesignCodec.encode(design), Charsets.UTF_8)
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
-} catch (e: Exception) {
-    DebugLog.w(TAG, "share copy of ${design.id} failed: ${e.message}")
-    null
 }
 
 // The grant needs both parts: the flag authorises the receiver, and the ClipData says
 // which URI it covers. Without the clip, some receivers get a SecurityException.
-internal fun shareIntent(context: Context, uri: Uri, design: Design): Intent =
+private fun shareIntent(context: Context, uri: Uri, name: String): Intent =
     Intent(Intent.ACTION_SEND).apply {
         type = DESIGN_MIME
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TITLE, design.name)
-        clipData = ClipData.newUri(context.contentResolver, design.name, uri)
+        putExtra(Intent.EXTRA_TITLE, name)
+        clipData = ClipData.newUri(context.contentResolver, name, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
 /** [context] must be the hosting Activity, so the chooser needs no `NEW_TASK` flag. */
-internal fun startShare(context: Context, uri: Uri, design: Design, chooserTitle: String): Boolean = try {
-    context.startActivity(Intent.createChooser(shareIntent(context, uri, design), chooserTitle))
+internal fun startShare(context: Context, uri: Uri, name: String, chooserTitle: String): Boolean = try {
+    context.startActivity(Intent.createChooser(shareIntent(context, uri, name), chooserTitle))
     true
 } catch (e: Exception) {
-    DebugLog.w(TAG, "share sheet for ${design.id} failed: ${e.message}")
+    DebugLog.w(TAG, "share sheet failed: ${e.message}")
     false
 }
 

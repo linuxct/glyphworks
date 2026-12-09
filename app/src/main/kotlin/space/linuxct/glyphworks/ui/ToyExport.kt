@@ -39,7 +39,6 @@ internal fun rememberToyExporter(): (ToyStore.Entry) -> Unit {
     return { entry ->
         snapshot = ToyDocument.encode(entry)
         title = entry.name.ifBlank { context.getString(R.string.toy_builder_default_name) }
-        val base = sanitiseFileBaseName(entry.name).ifEmpty { entry.id }
-        launcher.launch(base + DESIGN_FILE_EXTENSION)
+        launcher.launch(toyFileName(entry))
     }
 }

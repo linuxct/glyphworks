@@ -28,6 +28,8 @@ measures, what the gallery stores and what the database's size check counts.
 
 Use **Export to a file** in the editor or its library menu to save the toy's title and this entire
 payload in a [versioned `glyph.toy` envelope](glyph-design-format.md#11-interactive-toys-glyphtoy).
+To send the same JSON directly, open the toy’s ⋮ menu in **Your toys and designs**, choose
+**Share**, then pick a receiving app in Android’s share sheet.
 **Import a design** creates a new local copy, even if you already have the original. Animation
 designs imported with the same button stay animations; they aren't converted into builder scripts.
 
