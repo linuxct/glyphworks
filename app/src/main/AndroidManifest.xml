@@ -82,7 +82,8 @@
 
         <activity
             android:name=".toyengine.ui.ToyBuilderActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".notifications.GlyphNotificationListenerService"

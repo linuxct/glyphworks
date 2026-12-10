@@ -10,7 +10,9 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import space.linuxct.glyphworks.FakePrefs
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.toyengine.*
 import java.io.File
 import kotlin.coroutines.CoroutineContext
@@ -32,10 +34,11 @@ class CommunityControllerTest {
     private var asked = 0
     private var answer: String? = TOKEN
     private val savedDesigns = ArrayList<space.linuxct.glyphworks.core.design.Design>()
+    private val prefs = FakePrefs()
     private val captcha = CaptchaProvider { asked++; answer }
     private fun toys() = ToyStore(File(tmp.root, "toys"))
     private fun controller(store: ToyStore = toys(), io: CoroutineDispatcher = Dispatchers.Unconfined, configured: Boolean = true, needsCaptcha: Boolean = true) =
-        CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, captcha, needsCaptcha, nowSec = { 1_700_000_123L }, saveDesign = { savedDesigns.add(it); true })
+        CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, captcha, needsCaptcha, nowSec = { 1_700_000_123L }, saveDesign = { savedDesigns.add(it); true }, creatorPrefs = prefs)
     private fun rows(vararg ids: Int) = ids.joinToString(",", "[", "]") { rowJson(id = idOf(it), title = "toy$it") }
     private fun files(body: String = ToyJson.encode(SAMPLE_TOY)) = http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(200, body) }
     private fun listing(vararg ids: Int) = http.on("/v1/toys?", 200, rows(*ids))
@@ -279,8 +282,24 @@ class CommunityControllerTest {
         val c = controller(); var done = 0; c.reload()
         c.setUsername("Hari_7") { done++ }
         assertEquals("Hari_7", c.username); assertEquals(1, done); assertEquals(R.string.community_msg_username_set, c.message!!.res)
+        assertEquals("Hari_7", prefs.getString(PrefKeys.CREATOR_NAME, ""))
         assertEquals("signed in once, for the check", 1, asked)
         assertTrue("the list is read again, so everything shows the new name", http.requests.count { it.url.contains("/v1/toys?") } >= 2)
+    }
+
+    @Test fun changingAUsernameOnlyFillsABlankCreatorName() {
+        listing(); signedIn(sessions)
+        val c = controller()
+        prefs.putString(PrefKeys.CREATOR_NAME, " \t")
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
+        c.setUsername("hari_7")
+        assertEquals("Hari_7", prefs.getString(PrefKeys.CREATOR_NAME, ""))
+
+        prefs.putString(PrefKeys.CREATOR_NAME, "Local Artist")
+        http.on("/v1/profile", 200, """{"username":"Bluebird"}""")
+        c.setUsername("Bluebird")
+        assertEquals("Bluebird", c.username)
+        assertEquals("Local Artist", prefs.getString(PrefKeys.CREATOR_NAME, ""))
     }
 
     @Test fun aTakenNameKeepsTheDialogOpenAndSaysSo() {
@@ -288,6 +307,7 @@ class CommunityControllerTest {
         val c = controller(); var done = 0
         c.setUsername("Taken_1") { done++ }
         assertEquals(0, done); assertNull(c.username); assertEquals(R.string.community_err_name_taken, c.message!!.res)
+        assertFalse(prefs.contains(PrefKeys.CREATOR_NAME))
     }
 
     @Test fun anUnacceptableNameIsExplainedNotBlamedOnTheServer() {
@@ -302,9 +322,36 @@ class CommunityControllerTest {
         http.on({ it.method == "PUT" && it.url.endsWith(fileFor(idOf(1))) }) { HttpResponse(200, rowJson(idOf(1), USER, "Rain", status = "pending", sourceId = LOCAL_ID)) }
         val c = controller(); c.refreshAccount()
         assertEquals("Hari_7", c.username)
+        assertEquals("Hari_7", prefs.getString(PrefKeys.CREATOR_NAME, ""))
         c.updateMine(GalleryToy(idOf(1), USER, "Rain", "", ""), "Rain", SAMPLE_TOY.copy(author = "someone else"), LOCAL_ID)
         val file = http.requests.single { it.method == "PUT" }.jsonBody().getValue("toy").toString()
         assertTrue("the file says who made it: $file", file.contains("Hari_7") && !file.contains("someone else"))
+    }
+
+    @Test fun anExistingProfileBackfillsOnceAndLeavesLaterClearsAlone() {
+        listing(); signedIn(sessions)
+        http.on("/v1/profile", 503, "")
+        controller().refreshAccount()
+        assertFalse(prefs.contains(PrefKeys.CREATOR_NAME))
+        http.on("/v1/profile", 200, """{"username":null}""")
+        controller().refreshAccount()
+        assertFalse(prefs.contains(PrefKeys.CREATOR_NAME))
+
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
+        prefs.putString(PrefKeys.CREATOR_NAME, "")
+        controller().refreshAccount()
+        assertEquals("Hari_7", prefs.getString(PrefKeys.CREATOR_NAME, ""))
+        prefs.putString(PrefKeys.CREATOR_NAME, "")
+        controller().refreshAccount()
+        assertEquals("", prefs.getString(PrefKeys.CREATOR_NAME, "missing"))
+    }
+
+    @Test fun anExistingProfileDoesNotReplaceACreatorName() {
+        listing(); signedIn(sessions)
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
+        prefs.putString(PrefKeys.CREATOR_NAME, "Local Artist")
+        controller().refreshAccount()
+        assertEquals("Local Artist", prefs.getString(PrefKeys.CREATOR_NAME, ""))
     }
 
     @Test fun withoutAnIdentityThereIsNoNameToLoad() {

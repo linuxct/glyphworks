@@ -20,7 +20,8 @@ supported for self-hosted galleries without Turnstile; a nonempty malformed key 
 
 ## What users can do
 
-- Open Community to browse or search without an account. Gallery thumbnails are still images.
+- Open Community to browse without an account. Tap the magnifier next to the filters to search;
+  tap **Close search** to clear the query without changing the selected filter. Gallery thumbnails are still images.
   Tap a toy or animation to start its on-screen preview when the file loads. **Restart** plays it
   from the beginning; interactive toys also have a **Press** button. Closing the preview or leaving
   the app stops playback. Previewing doesn’t install anything or use the phone’s Glyph Matrix.
@@ -40,11 +41,15 @@ supported for self-hosted galleries without Turnstile; a nonempty malformed key 
   or recall copies already installed or sent for review.
   Earlier versions didn’t send a local item ID. If you edited or renamed an item shared with one
   of those versions, choose **Replace** on the old submission to link it to your local copy.
-- A publisher can choose a unique username. Without one, the gallery shows Anonymous. An author
-  credit embedded in the toy file is not proof of who published it.
-- Keep your recovery code private. After reinstalling, open **Community → profile → Recovery code → Restore**
-  on the **same server** to reclaim your shares. A transfer removes the old login's control and is
-  allowed once per seven days. The app does not send credentials to a different gallery.
+- Tap the **pencil** in your profile to choose or change your unique username. Without one, the
+  gallery shows Anonymous. An author credit embedded in the toy file is not proof of who published it.
+  Saving your username also fills **Settings → Creator name** if it is blank. If you already have
+  a username, opening Community fills a blank Creator name once after the update. Neither action
+  replaces an existing creator name or changes the credit on existing designs.
+- Keep your recovery code private. After reinstalling, open your **Community profile**, tap the
+  **Recovery code** icon, and choose **Restore** on the **same server** to reclaim your shares.
+  A transfer removes the old login's control and is allowed once per seven days. The app does not
+  send credentials to a different gallery.
 - Report inappropriate or broken shares from their detail view. The gallery sends the title, listing
   ID and reason to its operator’s private Telegram chat when configured. Reporting does not hide a
   share, and neither the publisher nor other users see your report.

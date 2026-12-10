@@ -25,8 +25,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasSetTextAction
@@ -52,12 +59,14 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.toyengine.*
@@ -93,7 +102,7 @@ class ToyEditorUiTest {
 
     private fun show(toy: Toy = Toy(), onChanged: (Toy) -> Unit = {}): EditorHolder {
         val holder = EditorHolder(ToyEditorState(toy) { 1_700_000_000L }, onChanged)
-        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(holder, "Test toy", onClose = {}, onExport = {}) } }
+        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(holder, "Test toy", onClose = {}) } }
         return holder
     }
 
@@ -136,7 +145,7 @@ class ToyEditorUiTest {
             CompositionLocalProvider(LocalLucent provides lucent) {
                 MaterialTheme(colorScheme = if (lucent) darkColorScheme() else lightColorScheme()) {
                     PageBackdrop(Modifier.fillMaxSize()) {
-                        ToyEditorScreen(holder, "Full toy", onClose = {}, onExport = {})
+                        ToyEditorScreen(holder, "Full toy", onClose = {})
                         PageEdge(Modifier.align(Alignment.Center))
                     }
                 }
@@ -177,7 +186,7 @@ class ToyEditorUiTest {
         compose.onNodeWithTag("toy-sheet").assertDoesNotExist()
         assertPageBlurred(false)
         tap("view-code")
-        compose.onNodeWithTag("edit-code").assertIsDisplayed()
+        compose.onNodeWithTag("code-field").assertIsDisplayed()
     }
 
     @Test fun showsTheThreeHooksAndAnAddSlotForEach() {
@@ -187,6 +196,25 @@ class ToyEditorUiTest {
         compose.onNodeWithText("On Start").assertIsDisplayed()
         compose.onNodeWithText("On Button Press").assertIsDisplayed()
         compose.onNodeWithText("On Tick").assertIsDisplayed()
+    }
+
+    @Test fun nestedAndSiblingBlocksHaveTheSameVisibleGap() {
+        val h = show(Toy(code = "def on_start():\n x=1\n if x>0:\n  x=2\n  x=3\n else:\n  x=4"))
+        val (root, condition) = h.state.tree.start
+        val (firstChild, secondChild) = (condition as TIf).branches.first().body
+        fun bounds(node: TNode) = compose.onNodeWithTag("node-${node.id}").getUnclippedBoundsInRoot()
+        val siblingGap = bounds(condition).top - bounds(root).bottom
+        assertTrue(siblingGap >= 4.dp)
+        assertEquals(siblingGap, bounds(firstChild).top - bounds(condition).bottom)
+        assertEquals(siblingGap, bounds(secondChild).top - bounds(firstChild).bottom)
+        captureEditor(compose.onRoot(), "blocks")
+    }
+
+    private fun captureEditor(node: SemanticsNodeInteraction, name: String) {
+        val file = File("build/reports/toy-editor/$name.png")
+        file.parentFile!!.mkdirs()
+        val image = node.captureToImage().asAndroidBitmap()
+        file.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test fun addingAStepByTappingWritesCodeAndShowsItsEditor() {
@@ -236,24 +264,44 @@ class ToyEditorUiTest {
         assertTrue("an invalid number is never committed", h.state.code.contains("x=5"))
     }
 
-    @Test fun codeViewShowsTheStoredCode() {
+    @Test fun editorModeButtonSwitchesDirectlyBetweenBlocksAndCode() {
         show(Toy(code = "def on_start():\n x=5"))
-        tap("view-code")
-        compose.onNodeWithTag("code-text").assertIsDisplayed()
-        compose.onNode(hasTestTag("code-text") and hasText("def on_start():\n  x=5")).assertExists()
-        tap("view-blocks")
+        val blocks = compose.onNodeWithTag("view-blocks")
+        val code = compose.onNodeWithTag("view-code")
+        blocks.assertDoesNotExist()
+        code.assertTextContains("Switch to code")
+        code.performClick()
+        code.assertDoesNotExist()
+        blocks.assertTextContains("Switch to blocks")
+        compose.onNodeWithTag("code-field").assertTextContains("x=5", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("edit-code").assertDoesNotExist()
+        compose.onNodeWithTag("copy-code").assertDoesNotExist()
+        blocks.performClick()
+        blocks.assertDoesNotExist()
+        code.assertIsDisplayed()
         compose.onNodeWithTag("hook-START").assertIsDisplayed()
+        compose.onNodeWithText("Press").assertDoesNotExist()
     }
 
-    @Test fun budgetBadgeFollowsEdits() {
+    @Test fun toySizeShowsTheCurrentBudgetOnlyInTheDialog() {
         val h = show()
         val before = h.state.reading.label
-        compose.waitUntil(2000) { compose.onAllNodes(hasText(before)).fetchSemanticsNodes().isNotEmpty() }
+        val size = compose.onNodeWithTag("toy-size")
+        val reading = compose.onNodeWithTag("toy-size-reading")
+        size.assertContentDescriptionEquals("Toy size $before")
+        reading.assertDoesNotExist()
+        compose.onNodeWithContentDescription("Export to a file").assertDoesNotExist()
+        size.performClick()
+        reading.assertTextContains(before)
+        val bar = compose.onNodeWithTag("toy-size-progress")
+        assertTrue(reading.getUnclippedBoundsInRoot().right < bar.getUnclippedBoundsInRoot().left)
+        captureEditor(compose.onNode(isDialog()), "toy-size")
+        compose.onNodeWithText("Done").performClick()
         tapAdd("START", "SET_VAR")
-        val after = h.state.reading
-        assertTrue(after.bytes > 0)
-        compose.mainClock.advanceTimeBy(600)
-        compose.waitUntil(3000) { compose.onAllNodes(hasText(after.label)).fetchSemanticsNodes().isNotEmpty() }
+        compose.runOnIdle { h.selection = Selection.None }
+        val after = h.state.reading.label
+        size.assertContentDescriptionEquals("Toy size $after").performClick()
+        reading.assertTextContains(after)
     }
 
     @Test fun reachingTheCapShowsTheAlertAndKeepsTheToy() {
@@ -263,7 +311,7 @@ class ToyEditorUiTest {
         while (s.insert(Slot.Root(Hook.START), TSet(s.newId(), Name("variable_name_${i++}"), Bin("+", IntLit(123456), IntLit(654321)))) == EditResult.Applied) { }
         val full = s.toy
         val h = EditorHolder(s)
-        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(h, "Full", onClose = {}, onExport = {}) } }
+        host { androidx.compose.material3.MaterialTheme { ToyEditorScreen(h, "Full", onClose = {}) } }
         val blocked = h.run { s.insert(Slot.Root(Hook.START), TSet(s.newId(), Name("variable_name_$i"), Bin("+", IntLit(123456), IntLit(654321)))) }
         compose.waitForIdle()
         assertTrue(blocked is EditResult.Blocked)
@@ -278,13 +326,47 @@ class ToyEditorUiTest {
         assertTrue(s.reading.bytes < full.let { ToyJson.utf8Size(it) })
     }
 
-    @Test fun deleteAndUndoThroughTheMenu() {
-        val h = show(Toy(code = "def on_start():\n x=1\n y=2"))
+    @Test fun blockHistoryButtonsTrackEditsAndReportUndoAndRedoForAutosave() {
+        val before = "def on_start():\n x=1\n y=2"
+        val after = "def on_start():\n y=2"
+        val saved = mutableListOf<String>()
+        val h = show(Toy(code = before), onChanged = { saved.add(it.code) })
+        val undo = compose.onNodeWithContentDescription("Undo")
+        val redo = compose.onNodeWithContentDescription("Redo")
+        undo.assertIsNotEnabled()
+        redo.assertIsNotEnabled()
         tap("menu-1")
         compose.onNodeWithText("Delete").performClick()
-        assertEquals("def on_start():\n y=2", h.state.code)
-        tap("undo")
-        assertEquals("def on_start():\n x=1\n y=2", h.state.code)
+        assertEquals(after, h.state.code)
+        undo.assertIsEnabled().performClick()
+        assertEquals(before, h.state.code)
+        undo.assertIsNotEnabled()
+        redo.assertIsEnabled().performClick()
+        assertEquals(after, h.state.code)
+        redo.assertIsNotEnabled()
+        assertEquals(listOf(after, before, after), saved)
+
+        undo.performClick()
+        tap("menu-1")
+        compose.onNodeWithText("Move down").performClick()
+        redo.assertIsNotEnabled()
+        assertEquals("def on_start():\n y=2\n x=1", h.state.code)
+    }
+
+    @Test fun editorBackAndPlayIconsRetainTheirActions() {
+        val actions = mutableListOf<String>()
+        val holder = EditorHolder(ToyEditorState(Toy()))
+        host {
+            MaterialTheme {
+                ToyEditorScreen(holder, "Test toy", onClose = { actions.add("close") }, onShow = { actions.add("play") })
+            }
+        }
+        val size = compose.onNodeWithTag("toy-size").getUnclippedBoundsInRoot()
+        val play = compose.onNodeWithContentDescription("Play this on the Glyph Matrix").getUnclippedBoundsInRoot()
+        assertTrue(size.right <= play.left)
+        compose.onNodeWithContentDescription("Play this on the Glyph Matrix").performClick()
+        compose.onNodeWithContentDescription("Save and close").performClick()
+        assertEquals(listOf("play", "close"), actions)
     }
 
     @Test fun reorderFromTheMenu() {
@@ -307,12 +389,25 @@ class ToyEditorUiTest {
         val h = show(toy)
         val opened = ArrayList<String>()
         h.editArtwork = { opened.add(it) }
-        tap("frames-toggle")
+        tap("view-code")
+        val mode = compose.onNodeWithTag("view-blocks").getUnclippedBoundsInRoot()
+        val frames = compose.onNodeWithTag("frames-toggle").assertTextContains("Custom frames")
+            .assertContentDescriptionEquals("Custom frames: frames and animations")
+        val action = frames.getUnclippedBoundsInRoot()
+        val preview = compose.onNodeWithTag("toy-corner-preview").getUnclippedBoundsInRoot()
+        assertTrue(mode.right < action.left && action.right <= preview.left)
+        assertEquals(12f, (preview.left - action.right).value, 1f)
+        assertEquals((mode.right - mode.left).value, (action.right - action.left).value, 1f)
+        assertEquals(((mode.top + mode.bottom) / 2).value, ((action.top + action.bottom) / 2).value, 1f)
+        assertTrue(mode.bottom - mode.top <= 56.dp && action.bottom - action.top <= 56.dp)
+        frames.performClick()
         compose.onNodeWithText("2 steps \u00b7 0.2 s each").assertIsDisplayed()
         tap("edit-frames")
         assertEquals(listOf("run"), opened)
         tap("new-anim")
         assertEquals(listOf("run", "anim1"), opened)
+        compose.runOnIdle { h.selection = Selection.None }
+        compose.onNodeWithTag("code-field").assertIsDisplayed()
         compose.onNodeWithTag("frame-grid").assertDoesNotExist()
     }
 
@@ -327,7 +422,55 @@ class ToyEditorUiTest {
         val toy = Toy(framedata = mapOf("a" to ToyFrame(listOf(1))), animation = mapOf("run" to ToyAnimation(listOf("a"), 0.2)))
         val h = show(toy)
         tap("frames-toggle"); tap("delete-anim")
+        tap("confirm-artwork-delete")
         assertTrue(h.state.toy.animation.isEmpty())
+    }
+
+    @Test fun holdingArtworkDeletesOnlyTheChosenItemAfterConfirmation() {
+        val toy = Toy(
+            framedata = mapOf("a" to ToyFrame(listOf(1)), "unused" to ToyFrame(listOf(2))),
+            animation = mapOf("first" to ToyAnimation(listOf("a"), 0.2), "second" to ToyAnimation(listOf("a"), 0.2)),
+        )
+        val h = show(toy)
+        val edited = mutableListOf<String>()
+        h.editFrame = { edited.add(it) }
+        tap("frames-toggle")
+        val frame = compose.onNodeWithTag("frame-unused")
+        frame.performTouchInput { longClick() }
+        compose.onNodeWithText("Delete frame “unused”?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        frame.assertIsDisplayed()
+        assertTrue(edited.isEmpty())
+        frame.performTouchInput { longClick() }
+        tap("confirm-artwork-delete")
+        frame.assertDoesNotExist()
+        assertEquals(setOf("a"), h.state.toy.framedata.keys)
+
+        compose.onNodeWithTag("animation-second").performTouchInput { longClick() }
+        compose.onNodeWithText("Delete animation “second”?").assertIsDisplayed()
+        tap("confirm-artwork-delete")
+        assertEquals(setOf("first"), h.state.toy.animation.keys)
+        compose.runOnIdle { h.selection = Selection.None }
+        tap("undo")
+        assertEquals(toy.animation, h.state.toy.animation)
+    }
+
+    @Test fun deletingUsedArtworkExplainsTheReferenceAndKeepsTheItem() {
+        val toy = Toy(
+            framedata = mapOf("a" to ToyFrame(listOf(1))),
+            animation = mapOf("run" to ToyAnimation(listOf("a"), 0.2)),
+            code = "def on_start():\n play_anim(\"run\")",
+        )
+        val h = show(toy)
+        tap("frames-toggle")
+        compose.onNodeWithTag("frame-a").performTouchInput { longClick() }
+        tap("confirm-artwork-delete")
+        compose.onNodeWithTag("alert-message").assertTextContains("animation 'run'", substring = true)
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithTag("animation-run").performTouchInput { longClick() }
+        tap("confirm-artwork-delete")
+        compose.onNodeWithTag("alert-message").assertTextContains("Play Anim step", substring = true)
+        assertEquals(toy, h.state.toy)
     }
 
     @Test fun previewRunsTheToyAndStopsWhenLeft() {
@@ -338,9 +481,22 @@ class ToyEditorUiTest {
         assertEquals(100, session.frame.cells[cellId(6, 6)])
         session.close()
         show(toy)
-        tap("view-preview")
+        tap("toy-corner-preview")
         compose.onNodeWithText("Press").assertIsDisplayed()
-        tap("view-blocks")
+        compose.onNodeWithText("Restart").assertIsDisplayed()
+        captureEditor(compose.onNode(isDialog()), "expanded-preview")
+        compose.onNodeWithContentDescription("Close preview").performClick()
+        val frames = compose.onNodeWithTag("frames-toggle")
+        val withPreview = frames.getUnclippedBoundsInRoot()
+        compose.onNodeWithContentDescription("Hide the preview").performClick()
+        compose.onNodeWithTag("toy-corner-preview").assertDoesNotExist()
+        val withoutPreview = frames.getUnclippedBoundsInRoot()
+        val screen = compose.onRoot().getUnclippedBoundsInRoot()
+        assertTrue(withoutPreview.right - withoutPreview.left > withPreview.right - withPreview.left)
+        assertEquals(12f, (screen.right - withoutPreview.right).value, 1f)
+        compose.onNodeWithTag("hook-START").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show the preview").performClick()
+        compose.onNodeWithTag("toy-corner-preview").assertIsDisplayed()
     }
 
     @Test fun previewSurvivesABrokenToy() {
@@ -566,8 +722,8 @@ class ToyEditorUiTest {
     // ---- editing the code -------------------------------------------------------------------------
 
     private fun openCodeEditor() {
-        tap("view-code"); tap("edit-code")
-        compose.waitUntil(3000) { compose.onAllNodes(hasTestTag("code-field")).fetchSemanticsNodes().isNotEmpty() }
+        tap("view-code")
+        compose.onNodeWithTag("code-field").assertIsDisplayed()
     }
 
     @Test fun theCodeCanBeEditedAndAppliedAsOneUndoableChange() {
@@ -575,12 +731,24 @@ class ToyEditorUiTest {
         openCodeEditor()
         compose.onNodeWithTag("code-field").performTextClearance()
         compose.onNodeWithTag("code-field").performTextInput("def on_start():\n  x=7\n  y=x+1\ndef on_press():\n  stop()")
+        val field = compose.onNodeWithTag("code-field").getUnclippedBoundsInRoot()
+        val apply = compose.onNodeWithTag("code-apply").getUnclippedBoundsInRoot()
+        val discard = compose.onNodeWithTag("code-discard").getUnclippedBoundsInRoot()
+        val panel = compose.onNodeWithTag("code-panel").getUnclippedBoundsInRoot()
+        val hint = compose.onNodeWithTag("code-hint").getUnclippedBoundsInRoot()
+        assertTrue(field.bottom < apply.top && apply.right < discard.left)
+        assertTrue(panel.left < apply.left && discard.right <= panel.right)
+        assertTrue(apply.bottom <= panel.bottom && panel.bottom < hint.top)
+        assertEquals(apply.top, discard.top)
         tap("code-apply")
         compose.waitUntil(3000) { h.state.code.contains("y=x+1") }
         assertEquals("def on_start():\n x=7\n y=x+1\ndef on_press():\n stop()", h.state.code)
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("code-field")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("code-field").assertIsDisplayed()
         assertEquals(2, h.state.tree.start.size); assertEquals(1, h.state.tree.press.size)
-        h.undo(); assertEquals("def on_start():\n x=5", h.state.code)
+        tap("undo")
+        assertEquals("def on_start():\n x=5", h.state.code)
+        tap("redo")
+        assertEquals("def on_start():\n x=7\n y=x+1\ndef on_press():\n stop()", h.state.code)
     }
 
     @Test fun aMistakeInTheCodeIsShownWithItsLineAndChangesNothing() {
@@ -597,13 +765,94 @@ class ToyEditorUiTest {
         compose.onAllNodes(hasTestTag("code-problem")).assertCountEquals(0)   // typing clears the message
     }
 
-    @Test fun cancelLeavesTheCodeAlone() {
+    @Test fun leavingCodeForBlocksCommitsTheDraftAndUpdatesBlocks() {
+        val edits = mutableListOf<Toy>()
+        val h = show(Toy(code = "def on_start():\n x=5"), onChanged = { edits.add(it) })
+        openCodeEditor()
+        val field = compose.onNodeWithTag("code-field")
+        field.performTextReplacement("def on_start():\n  x=7")
+        tap("view-blocks")
+        compose.onNodeWithText("x = 7").assertIsDisplayed()
+        assertEquals("def on_start():\n x=7", h.state.code)
+        assertEquals(listOf(h.state.toy), edits)
+        openCodeEditor()
+        field.performTextReplacement("def on_start():\n  x=8")
+        tap("code-discard")
+        field.assertTextContains("x=7", substring = true)
+    }
+
+    @Test fun invalidCodeRequiresAnExplicitChoiceBeforeChangingTabs() {
+        val h = EditorHolder(ToyEditorState(Toy(code = "def on_start():\n x=5")))
+        host {
+            MaterialTheme {
+                PageBackdrop(Modifier.fillMaxSize()) {
+                    ToyEditorScreen(h, "Test toy", onClose = {})
+                    PageEdge(Modifier.align(Alignment.Center))
+                }
+            }
+        }
+        openCodeEditor()
+        val field = compose.onNodeWithTag("code-field")
+        field.performTextReplacement("def on_start():\n  x=")
+        tap("view-blocks")
+        val warning = compose.onNodeWithText("Code changes not saved").assertIsDisplayed()
+        assertPageBlurred(true)
+        compose.runOnIdle { requireNotNull(ShadowDialog.getLatestDialog()).onBackPressed() }
+        warning.assertIsDisplayed()
+        compose.onNode(isDialog()).performTouchInput { click(Offset(10f, 10f)) }
+        warning.assertIsDisplayed()
+        assertEquals("def on_start():\n x=5", h.state.code)
+        captureEditor(compose.onNode(isDialog()), "unsaved-code")
+        tap("code-edit-error")
+        warning.assertDoesNotExist()
+        assertPageBlurred(false)
+        field.assertTextContains("x=", substring = true).assertIsDisplayed()
+        tap("view-blocks")
+        tap("code-exit-without-saving")
+        compose.onNodeWithText("x = 5").assertIsDisplayed()
+        assertEquals("def on_start():\n x=5", h.state.code)
+    }
+
+    @Test fun toolbarAndSystemBackGuardExitAndSaveValidCodeBeforeClosing() {
+        val savedAtClose = mutableListOf<String>()
+        val h = EditorHolder(ToyEditorState(Toy(code = "def on_start():\n x=5")))
+        host { MaterialTheme { ToyEditorScreen(h, "Test toy", onClose = { savedAtClose.add(h.state.code) }) } }
+        openCodeEditor()
+        val field = compose.onNodeWithTag("code-field")
+        field.performTextReplacement("def on_start():\n  x=")
+        tap("editor-back")
+        compose.onNodeWithText("Code changes not saved").assertIsDisplayed()
+        assertTrue(savedAtClose.isEmpty())
+        tap("code-edit-error")
+        compose.runOnIdle { activity!!.get().onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithText("Code changes not saved").assertIsDisplayed()
+        tap("code-exit-without-saving")
+        assertEquals(listOf("def on_start():\n x=5"), savedAtClose)
+
+        field.performTextReplacement("def on_start():\n  x=9")
+        compose.runOnIdle { activity!!.get().onBackPressedDispatcher.onBackPressed() }
+        assertEquals(listOf("def on_start():\n x=5", "def on_start():\n x=9"), savedAtClose)
+    }
+
+    @Test fun openingFramesAndBackgroundingAlsoSaveValidDrafts() {
         val h = show(Toy(code = "def on_start():\n x=5"))
         openCodeEditor()
-        compose.onNodeWithTag("code-field").performTextInput("garbage ")
-        tap("code-cancel")
-        compose.waitUntil(5000) { compose.onAllNodes(hasTestTag("code-field")).fetchSemanticsNodes().isEmpty() }
-        assertEquals("def on_start():\n x=5", h.state.code)
+        val field = compose.onNodeWithTag("code-field")
+        field.performTextReplacement("def on_start():\n  x=7")
+        tap("frames-toggle")
+        compose.onNodeWithTag("toy-sheet").assertIsDisplayed()
+        assertEquals("def on_start():\n x=7", h.state.code)
+        compose.runOnIdle { h.selection = Selection.None }
+        field.performTextReplacement("def on_start():\n  x=8")
+        compose.runOnIdle { activity!!.pause().resume() }
+        assertEquals("def on_start():\n x=8", h.state.code)
+
+        field.performTextReplacement("def on_start():\n  x=")
+        compose.runOnIdle { activity!!.pause().resume() }
+        compose.onNodeWithText("Code changes not saved").assertIsDisplayed()
+        tap("code-edit-error")
+        field.assertTextContains("x=", substring = true)
+        assertEquals("def on_start():\n x=8", h.state.code)
     }
 
     @Test fun codeThatWouldBustTheLimitIsRefusedInPlace() {
@@ -614,6 +863,10 @@ class ToyEditorUiTest {
         tap("code-apply")
         compose.onNodeWithTag("code-problem").assertIsDisplayed()
         assertEquals("def on_start():\n x=5", h.state.code)
+        tap("view-blocks")
+        compose.onNodeWithText("Code changes not saved").assertIsDisplayed()
+        tap("code-exit-without-saving")
+        compose.onNodeWithText("x = 5").assertIsDisplayed()
     }
 
     // ---- frames, and what polygon toys have instead ------------------------------------------------------

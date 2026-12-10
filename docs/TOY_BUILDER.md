@@ -5,6 +5,13 @@ logic ("when the button is pressed, move the cactus"). Toys are files on the pho
 Glyph Matrix as entries in the toy feed.
 
 - **Build:** Open **Your toys and designs**, tap **+**, choose **Toy** in **New design**, enter a name and tap **Create**. To edit an existing toy, tap its preview.
+- **Edit:** Use **Switch to code** or **Switch to blocks** to change views. **Custom frames** opens the
+  frames and animations sheet. Press and hold a frame or animation to delete it. Artwork still in
+  use by an animation or a block can’t be deleted until you remove the reference.
+  Code saves when you leave it and updates the blocks. If a change can’t be saved, choose **Edit**
+  to fix it or **Exit without saving** to keep the last valid code. Tap **Apply** to check and save
+  without leaving Code.
+- **Preview:** Tap the eye to show or hide the live corner preview. Tap the preview to enlarge it and use **Press** or **Restart**. Tap the percentage beside Play to see **Toy size**.
 - **Play:** In the library menu, **Add to Glyph Toys** puts the toy at the end of the rotation. On its Glyph Toys card, tap **Play on Glyph** to select it. Switching it off skips it in the rotation; **Remove** takes it out of Glyph Toys but keeps the original in your library.
 - **Where the code is:** `toyengine/` (engine, format, editor state, UI). It uses no network and is the
   same in both builds.
@@ -26,7 +33,7 @@ measures, what the gallery stores and what the database's size check counts.
 - `dif` is the step delay in seconds. `loop` is true unless it says `false`.
 - Defaults are left out, ids are sorted, key order is fixed: equal toys are equal bytes.
 
-Use **Export to a file** in the editor or its library menu to save the toy's title and this entire
+Use **Export to a file** in the toy’s library menu to save the toy's title and this entire
 payload in a [versioned `glyph.toy` envelope](glyph-design-format.md#11-interactive-toys-glyphtoy).
 To send the same JSON directly, open the toy’s ⋮ menu in **Your toys and designs**, choose
 **Share**, then pick a receiving app in Android’s share sheet.

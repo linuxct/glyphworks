@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,8 +44,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -211,7 +215,6 @@ internal fun FloatingLivePreview(state: EditorState, modifier: Modifier = Modifi
             floatingPreviewDiameter(window, expanded = true),
             fraction,
         )
-        val badgeAlpha = (1f - fraction).coerceIn(0f, 1f)
         if (fraction > 0f) {
             Box(
                 Modifier
@@ -222,7 +225,11 @@ internal fun FloatingLivePreview(state: EditorState, modifier: Modifier = Modifi
                     },
             )
         }
-        Column(
+        FloatingPreviewChrome(
+            diameter = diameter,
+            label = label,
+            onToggle = { expanded = !expanded },
+            expansion = fraction,
             modifier = Modifier
                 .align(
                     BiasAlignment(
@@ -232,33 +239,67 @@ internal fun FloatingLivePreview(state: EditorState, modifier: Modifier = Modifi
                 )
                 .padding(lerp(FLOATING_PREVIEW_MARGIN, 0.dp, fraction).coerceAtLeast(0.dp))
                 .demoTarget(DemoTarget.LIVE_PREVIEW),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(
-                modifier = Modifier
-                    .size(diameter.coerceAtLeast(0.dp))
-                    .pointerInput(Unit) {
-                        detectTapGestures { expanded = !expanded }
-                    }
-                    .semantics {
-                        role = Role.Button
-                        contentDescription = label
-                        onClick(label) {
-                            expanded = !expanded
-                            true
-                        }
-                    },
-                shape = CircleShape,
-                color = MATRIX_DISC_COLOR,
-                border = BorderStroke(FLOATING_PREVIEW_BORDER, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = lerp(FLOATING_PREVIEW_REST_SHADOW, FLOATING_PREVIEW_OPEN_SHADOW, fraction)
-                    .coerceAtLeast(0.dp),
-            ) {
-                FloatingPreviewArt(state, playback, caches, dynamic)
-            }
-            FloatingPreviewBadge(alpha = badgeAlpha)
+            FloatingPreviewArt(state, playback, caches, dynamic)
         }
     }
+}
+
+@Composable
+internal fun PreviewVisibilityAction(previewShown: Boolean, onToggle: () -> Unit) {
+    IconButton(onClick = onToggle) {
+        Icon(
+            if (previewShown) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+            contentDescription = stringResource(
+                if (previewShown) R.string.editor_preview_hide else R.string.editor_preview_show,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun FloatingPreviewChrome(
+    diameter: Dp,
+    label: String,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    discModifier: Modifier = Modifier,
+    expansion: Float = 0f,
+    art: @Composable () -> Unit,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        FloatingPreviewDisc(
+            modifier = discModifier
+                .size(diameter.coerceAtLeast(0.dp))
+                .clickable(
+                    interactionSource = null,
+                    indication = null,
+                    onClickLabel = label,
+                    role = Role.Button,
+                    onClick = onToggle,
+                )
+                .semantics { contentDescription = label },
+            expansion = expansion,
+            art = art,
+        )
+        FloatingPreviewBadge(alpha = 1f - expansion)
+    }
+}
+
+@Composable
+internal fun FloatingPreviewDisc(
+    modifier: Modifier,
+    expansion: Float = 0f,
+    art: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MATRIX_DISC_COLOR,
+        border = BorderStroke(FLOATING_PREVIEW_BORDER, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = lerp(FLOATING_PREVIEW_REST_SHADOW, FLOATING_PREVIEW_OPEN_SHADOW, expansion),
+        content = art,
+    )
 }
 
 private val FLOATING_PREVIEW_BADGE_GAP = 6.dp

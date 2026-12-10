@@ -4,6 +4,7 @@
     <string name="community_my_toys">My toys</string>
     <string name="community_not_configured">The community gallery isn’t set up in this build.</string>
     <string name="community_search">Search toys</string>
+    <string name="community_search_close">Close search</string>
     <string name="community_empty">Nothing here yet.</string>
     <string name="community_load_more">Load more</string>
     <string name="community_retry">Try again</string>
@@ -21,7 +22,7 @@
     <string name="community_recovery_warning">Keep this somewhere safe and private. If you clear this app\u2019s data you can use it to get back what you shared; without it that is lost. Anyone who has it can take over your shares, so don\u2019t post it.</string>
     <string name="community_recovery_destination">Restore sends the entered code to %1$s.</string>
     <string name="community_owner_restore_required">This login is not linked to your saved owner. Open Recovery code and restore the code to manage your shares.</string>
-    <string name="community_recovery_copy">Copy</string>
+    <string name="community_recovery_copy">Copy code</string>
     <string name="community_recovery_copied">Copied. Paste it somewhere safe.</string>
     <string name="community_recovery_restore_title">Restore from a code</string>
     <string name="community_recovery_restore_hint">Moves what that code owns to this phone. This can be done once a week, and the phone that had it stops being the owner.</string>

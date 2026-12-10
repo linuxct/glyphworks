@@ -22,6 +22,7 @@ internal fun rememberCommunityPage(): CommunityPage {
             Community.client(context), Community.auth(context), Core.toyStore, scope,
             configured = Community.config.isConfigured, captcha = gate, needsCaptcha = Community.config.usesTurnstile,
             saveDesign = Core.designStore::save,
+            creatorPrefs = Core.prefs,
         )
         CommunityTabState(controller, Core.toyStore, gate, Community.config, Core.designStore::list, Core.designStore::load)
     }

@@ -54,9 +54,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -540,25 +537,26 @@ private fun MainScreen(startTab: Int = 0) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MainTabHeader(title: Int, scrollBehavior: TopAppBarScrollBehavior, profile: (@Composable () -> Unit)? = null) {
-    Box {
-        LargeTopAppBar(
-            title = {
-                Crossfade(
-                    targetState = title,
-                    modifier = if (profile == null) Modifier else Modifier.padding(end = 60.dp),
-                    animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                    label = "appBarTitle",
-                ) { Text(stringResource(it)) }
-            },
-            scrollBehavior = scrollBehavior,
-            colors = fullContrastTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-        )
-        // Keep the avatar beside the title as the bar collapses, without changing its measured height.
-        if (profile != null) Box(
-            Modifier.align(Alignment.BottomEnd).windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal))
-                .padding(end = 12.dp, bottom = 8.dp),
-        ) { profile() }
-    }
+    LargeTopAppBar(
+        title = {
+            Crossfade(
+                targetState = title,
+                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                label = "appBarTitle",
+            ) { Text(stringResource(it)) }
+        },
+        actions = {
+            if (profile != null) Box(Modifier.padding(end = 16.dp)) { profile() }
+        },
+        // Match Nothing Settings' expanded title height without moving the actions row.
+        expandedHeight = if (MaterialTheme.lucent) {
+            TopAppBarDefaults.LargeAppBarExpandedHeight - 35.dp
+        } else {
+            TopAppBarDefaults.LargeAppBarExpandedHeight
+        },
+        scrollBehavior = scrollBehavior,
+        colors = fullContrastTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1303,8 +1301,8 @@ private fun AutoBrightnessToggle(auto: Boolean) {
 
 @Composable
 private fun CreatorNameRow() {
-    var creator by remember {
-        mutableStateOf(Core.prefs.getString(PrefKeys.CREATOR_NAME, PrefKeys.CREATOR_NAME_DEF))
+    val creator by rememberPref(PrefKeys.CREATOR_NAME) {
+        it.getString(PrefKeys.CREATOR_NAME, PrefKeys.CREATOR_NAME_DEF)
     }
     PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.Person) }) {
         Text(stringResource(R.string.pref_creator_name), style = MaterialTheme.typography.titleMedium)
@@ -1316,8 +1314,7 @@ private fun CreatorNameRow() {
         OutlinedTextField(
             value = creator,
             onValueChange = {
-                creator = it.replace('\n', ' ').take(DesignCodec.MAX_AUTHOR_LENGTH)
-                Core.prefs.putString(PrefKeys.CREATOR_NAME, creator)
+                Core.prefs.putString(PrefKeys.CREATOR_NAME, it.replace('\n', ' ').take(DesignCodec.MAX_AUTHOR_LENGTH))
             },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             placeholder = { Text(stringResource(R.string.pref_creator_name_hint)) },

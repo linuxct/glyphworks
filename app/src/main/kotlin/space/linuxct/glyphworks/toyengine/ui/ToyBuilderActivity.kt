@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
-import space.linuxct.glyphworks.ui.rememberToyExporter
 import space.linuxct.glyphworks.ui.showOnMatrixMessage
 import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
 import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
@@ -77,7 +75,6 @@ class ToyBuilderActivity : ComponentActivity() {
 internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val exportToy = rememberToyExporter()
     var name by remember(entry.id) { mutableStateOf(entry.name) }
     var renaming by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Job?>(null) }
@@ -100,7 +97,6 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
             flush(500)
         }
     }
-    BackHandler { flush(onSaved = onClose) }
     DisposableEffect(saves) {
         onDispose {
             pending?.cancel()
@@ -145,7 +141,6 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
     ToyEditorScreen(
         holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = { flush(onSaved = onClose) },
         onTitleClick = { renaming = true },
-        onExport = { exportToy(entry.copy(name = name.trim(), toy = holder.state.toy)) },
         onShow = {
             // the autosave is debounced, so write what is on screen before the matrix reads it
             flush {

@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.toyengine.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -62,10 +63,13 @@ internal fun ToySheet(
         DialogBackdropBlur()
         BackdropHost { backdrop ->
             Column(Modifier.fillMaxWidth().then(backdrop).windowInsetsPadding(BottomSheetDefaults.modalWindowInsets)) {
-                SheetHandle(Modifier.align(Alignment.CenterHorizontally)) {
-                    scope.launch {
-                        state.hide()
-                        if (!state.isVisible) onDismiss()
+                // TooltipBox applies its modifier to an inner anchor, not the Column's child.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    SheetHandle {
+                        scope.launch {
+                            state.hide()
+                            if (!state.isVisible) onDismiss()
+                        }
                     }
                 }
                 Column(Modifier.fillMaxHeight(fraction).imePadding().testTag(tag), content = content)
@@ -76,7 +80,7 @@ internal fun ToySheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SheetHandle(modifier: Modifier, onDismiss: () -> Unit) {
+private fun SheetHandle(onDismiss: () -> Unit) {
     val close = stringResource(R.string.tut_close)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
@@ -92,7 +96,7 @@ private fun SheetHandle(modifier: Modifier, onDismiss: () -> Unit) {
             }
         },
         state = rememberTooltipState(),
-        modifier = modifier.clickable(onClickLabel = close, onClick = onDismiss)
+        modifier = Modifier.clickable(onClickLabel = close, onClick = onDismiss)
             .semantics { dismiss(close) { onDismiss(); true } },
     ) {
         BottomSheetDefaults.DragHandle()

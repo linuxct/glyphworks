@@ -42,8 +42,6 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconToggleButton
@@ -418,18 +416,6 @@ private fun PlayAction(playing: Boolean, onToggle: () -> Unit) {
             if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
             contentDescription = stringResource(
                 if (playing) R.string.editor_pause else R.string.editor_play,
-            ),
-        )
-    }
-}
-
-@Composable
-private fun PreviewVisibilityAction(previewShown: Boolean, onToggle: () -> Unit) {
-    IconButton(onClick = onToggle) {
-        Icon(
-            if (previewShown) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-            contentDescription = stringResource(
-                if (previewShown) R.string.editor_preview_hide else R.string.editor_preview_show,
             ),
         )
     }

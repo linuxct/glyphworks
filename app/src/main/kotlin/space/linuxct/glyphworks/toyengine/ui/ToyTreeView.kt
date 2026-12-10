@@ -45,6 +45,8 @@ import space.linuxct.glyphworks.toyengine.editor.Slot
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
 import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 
+private val BlockGap = 6.dp
+
 /** The collapsible logic tree: three hooks, each a vertical branch of steps with `+ Add Action` at the end. */
 @Composable
 fun ToyTreeView(holder: EditorHolder, modifier: Modifier = Modifier) {
@@ -80,7 +82,7 @@ private fun NodeList(nodes: List<TNode>, slot: Slot, holder: EditorHolder) {
         Modifier.padding(start = 10.dp).drawBehind {
             drawLine(line, Offset(0f, 0f), Offset(0f, size.height - 14.dp.toPx()), strokeWidth = 2.dp.toPx())
         }.padding(start = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(BlockGap),
     ) {
         for (n in nodes) NodeRow(n, holder)
         val adding = (holder.selection as? Selection.AddAt)?.slot == slot
@@ -109,7 +111,7 @@ private fun NodeRow(n: TNode, holder: EditorHolder) {
     val selected = (holder.selection as? Selection.Edit)?.nodeId == n.id
     val title = stringResource(titleRes(actionOf(n)))
     val detail = detailOf(n)
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(BlockGap)) {
         Row(
             Modifier.fillMaxWidth()
                 .background(
@@ -151,7 +153,7 @@ private fun BranchLabel(res: Int, detail: String, tag: String, onClick: () -> Un
     // a row you can tap, like the if above it: it opens the same editor, with this branch's condition in it
     val text = stringResource(res) + if (detail.isEmpty()) "" else " $detail"
     Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp)
+        Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)

@@ -14,8 +14,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.core.PrefKeys
+import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyStore
+
+private const val CREATOR_NAME_BACKFILLED = "communityCreatorNameBackfilled"
 
 /** Something to tell the person, as a string resource so it can be translated. */
 data class Say(@StringRes val res: Int, val args: List<Any> = emptyList())
@@ -64,6 +68,7 @@ class CommunityController(
     private val saveDesign: (space.linuxct.glyphworks.core.design.Design) -> Boolean = { false },
     /** Makes a new recovery code. Tests pass a fixed one. */
     private val newCode: () -> String = { RecoveryCode.generate() },
+    private val creatorPrefs: Prefs? = null,
 ) {
     /** Show only toys or only animations; null shows both. */
     var filter by mutableStateOf<CommunityKind?>(null)
@@ -74,6 +79,8 @@ class CommunityController(
     var items by mutableStateOf<List<GalleryToy>>(emptyList())
         private set
     var loading by mutableStateOf(false)
+        private set
+    var hasListingResult by mutableStateOf(false)
         private set
     var refreshing by mutableStateOf(false)
         private set
@@ -133,6 +140,11 @@ class CommunityController(
 
     fun refresh() { if (!loading) loadFirstPage(pulled = true) }
 
+    /** The page may be composed before the user visits it. Load once on the first visit. */
+    internal fun openGallery() {
+        if (!hasListingResult && !loading) reload()
+    }
+
     fun reload() = loadFirstPage(pulled = false)
 
     private fun loadFirstPage(pulled: Boolean) {
@@ -145,15 +157,16 @@ class CommunityController(
             error = null
             val r = withContext(io) { client.list(query, 0, kind = filter) }
             if (mine != generation) return@launch           // a newer search superseded this one
-            loading = false
-            refreshing = false
             when (r) {
                 is Outcome.Ok -> {
                     items = r.value.toys; hasMore = r.value.hasMore; skipped = r.value.skipped; offset = ToyGalleryClient.PAGE
-                    fetchFiles(mine)
                 }
-                is Outcome.Failed -> { items = emptyList(); hasMore = false; error = failureText(r) }
+                is Outcome.Failed -> { items = emptyList(); hasMore = false; skipped = 0; error = failureText(r) }
             }
+            hasListingResult = true
+            refreshing = false
+            loading = false
+            if (r is Outcome.Ok) fetchFiles(mine)
         }
     }
 
@@ -219,7 +232,7 @@ class CommunityController(
             if (ownerId == null) username = null
             if (account != null) {
                 syncOwner()
-                (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
+                loadUsername()
             }
         }
     }
@@ -231,11 +244,32 @@ class CommunityController(
             try {
                 if (!ensureIdentity()) return@launch
                 when (val r = withContext(io) { client.setUsername(name) }) {
-                    is Outcome.Ok -> { username = r.value; message = Say(R.string.community_msg_username_set, listOf(r.value)); onDone(); reload() }
+                    is Outcome.Ok -> {
+                        applyUsername(r.value, explicitlySaved = true)
+                        message = Say(R.string.community_msg_username_set, listOf(r.value))
+                        onDone()
+                        reload()
+                    }
                     is Outcome.Failed -> message = if (r.kind == Failure.REJECTED) Say(R.string.community_err_username_rules) else failureText(r)
                 }
             } finally { busy = false }
         }
+    }
+
+    private suspend fun loadUsername() {
+        val result = withContext(io) { client.myUsername() }
+        if (result is Outcome.Ok) applyUsername(result.value)
+    }
+
+    private fun applyUsername(name: String?, explicitlySaved: Boolean = false) {
+        username = name
+        val prefs = creatorPrefs ?: return
+        if (name == null || (!explicitlySaved && prefs.getBoolean(CREATOR_NAME_BACKFILLED, false))) return
+        if (prefs.getString(PrefKeys.CREATOR_NAME, PrefKeys.CREATOR_NAME_DEF).isBlank()) {
+            prefs.putString(PrefKeys.CREATOR_NAME, name)
+        }
+        // Loading the profile must not undo a later decision to clear the local credit.
+        prefs.putBoolean(CREATOR_NAME_BACKFILLED, true)
     }
 
     /**
@@ -289,7 +323,7 @@ class CommunityController(
                     is Outcome.Ok -> {
                         client.owners.save(OwnerRecord(code, r.value)); ownerId = r.value; recoveryCode = code
                         message = Say(R.string.community_msg_restored); onDone(); reload()
-                        (withContext(io) { client.myUsername() } as? Outcome.Ok)?.let { username = it.value }
+                        loadUsername()
                     }
                     is Outcome.Failed -> message = failureText(r)
                 }

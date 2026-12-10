@@ -23,9 +23,9 @@ sealed interface EditResult {
 }
 
 /**
- * Everything the editor does to a toy, with no UI in it. Every edit goes through [apply], which
- * re-serializes the tree, measures the real bytes and lets [ToyBudget] decide. A refused edit
- * leaves the toy exactly as it was.
+ * Everything the editor does to a toy, with no UI in it. [commit] re-serializes the tree,
+ * measures the real bytes and lets [ToyBudget] decide. A refused edit leaves the toy and
+ * its history exactly as they were.
  */
 class ToyEditorState(
     initial: Toy,
@@ -39,11 +39,14 @@ class ToyEditorState(
         private set
 
     private var nextId = 1 + maxId(tree)
-    private var lastKey: Any? = null
-    private val undoStack = ArrayDeque<Pair<Toy, ToyTree>>()
-    private val UNDO_LIMIT = 50
+    private data class Snapshot(val toy: Toy, val tree: ToyTree, val reading: ToyBudget.Reading)
+
+    private var lastKey: String? = null
+    private val undoStack = ArrayDeque<Snapshot>()
+    private val redoStack = ArrayDeque<Snapshot>()
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
     val code: String get() = toy.code
 
     private fun maxId(t: ToyTree): Int {
@@ -146,10 +149,7 @@ class ToyEditorState(
         val t = modifyContainerOf(tree, node.id) { l, i -> l.toMutableList().also { it[i] = node } }
             ?: return EditResult.Rejected("That step no longer exists.")
         // Typing into one field is many replaces of one node; they share a single undo step.
-        val key = "node:${node.id}"
-        val r = commit(tree = t, pushUndo = !(coalesce && lastKey == key && undoStack.isNotEmpty()))
-        if (r == EditResult.Applied) lastKey = key
-        return r
+        return commit(tree = t, key = "node:${node.id}", coalesce = coalesce)
     }
 
     fun delete(id: Int): EditResult {
@@ -166,11 +166,15 @@ class ToyEditorState(
     }
 
     fun move(id: Int, delta: Int): EditResult {
+        var moved = false
         val t = modifyContainerOf(tree, id) { l, i ->
             val j = i + delta
-            if (j !in l.indices) l else l.toMutableList().also { m -> val n = m.removeAt(i); m.add(j, n) }
+            if (j !in l.indices || i == j) l else {
+                moved = true
+                l.toMutableList().also { m -> val n = m.removeAt(i); m.add(j, n) }
+            }
         } ?: return EditResult.Rejected("That step no longer exists.")
-        return commit(tree = t)
+        return if (moved) commit(tree = t) else EditResult.Applied
     }
 
     fun canMove(id: Int, delta: Int): Boolean {
@@ -192,10 +196,7 @@ class ToyEditorState(
     fun setFrame(name: String, frame: ToyFrame, coalesce: Boolean = false): EditResult {
         if (!ToyJson.isValidName(name)) return EditResult.Rejected("Names use letters, digits, _ and -, up to ${ToyJson.MAX_NAME} characters.")
         if (name !in toy.framedata && toy.framedata.size >= ToyJson.MAX_FRAMES) return EditResult.Rejected("A toy can hold ${ToyJson.MAX_FRAMES} frames.")
-        val key = "frame:$name"
-        val r = commit(toy = toy.copy(framedata = toy.framedata + (name to frame)), pushUndo = !(coalesce && lastKey == key && undoStack.isNotEmpty()))
-        if (r == EditResult.Applied) lastKey = key
-        return r
+        return commit(toy = toy.copy(framedata = toy.framedata + (name to frame)), key = "frame:$name", coalesce = coalesce)
     }
 
     /** Adds or replaces several frames as one undo step; all of them go in or none do. */
@@ -216,10 +217,7 @@ class ToyEditorState(
         if (name !in toy.animation && toy.animation.size >= ToyJson.MAX_ANIMATIONS) return EditResult.Rejected("A toy can hold ${ToyJson.MAX_ANIMATIONS} animations.")
         if (anim.frames.any { it !in toy.framedata }) return EditResult.Rejected("An animation can only use frames that exist.")
         if (!(anim.dif > 0 && anim.dif <= 3600)) return EditResult.Rejected("The step delay must be above 0 seconds.")
-        val key = "anim:$name"
-        val r = commit(toy = toy.copy(animation = toy.animation + (name to anim)), pushUndo = !(coalesce && lastKey == key && undoStack.isNotEmpty()))
-        if (r == EditResult.Applied) lastKey = key
-        return r
+        return commit(toy = toy.copy(animation = toy.animation + (name to anim)), key = "anim:$name", coalesce = coalesce)
     }
 
     fun deleteAnimation(name: String): EditResult {
@@ -268,46 +266,64 @@ class ToyEditorState(
         }
         if (ToyCode.serialize(program) == toy.code) return EditResult.Applied      // nothing to change
         val newTree = ToyTree.from(program)
-        val saved = nextId
-        nextId = 1 + maxId(newTree)
-        val r = commit(tree = newTree)
-        if (r != EditResult.Applied) nextId = saved
-        return r
+        val result = commit(tree = newTree)
+        // History can restore a larger or older tree; editing code must keep the allocator above it.
+        if (result == EditResult.Applied) nextId = maxOf(nextId, 1 + maxId(newTree))
+        return result
     }
 
     fun setAuthor(author: String): EditResult =
         if (author.length > ToyJson.MAX_AUTHOR) EditResult.Rejected("The author name is too long.") else commit(toy = toy.copy(author = author))
 
-    // ---- undo and replacing the whole toy -----------------------------------------------------------
+    // ---- history and replacing the whole toy -------------------------------------------------------
 
-    fun undo(): Boolean {
-        val (t, tr) = undoStack.removeLastOrNull() ?: return false
+    fun undo(): Boolean = restore(from = undoStack, to = redoStack)
+
+    fun redo(): Boolean = restore(from = redoStack, to = undoStack)
+
+    private fun snapshot() = Snapshot(toy, tree, reading)
+
+    private fun restore(from: ArrayDeque<Snapshot>, to: ArrayDeque<Snapshot>): Boolean {
+        val previous = from.removeLastOrNull() ?: return false
+        to.addLast(snapshot())
         lastKey = null
-        toy = t; tree = tr; reading = ToyBudget.measure(t)
+        toy = previous.toy
+        tree = previous.tree
+        reading = previous.reading
         return true
     }
 
-    /** Swaps in a different toy (an import, an install). Undo history is cleared. */
+    /** Swaps in a different toy (an import, an install). Undo and redo history are cleared. */
     fun load(newToy: Toy) {
         toy = newToy
         tree = ToyTree.from(runCatching { ToyCode.parse(newToy.code) }.getOrDefault(ToyProgram()))
         nextId = 1 + maxId(tree)
-        undoStack.clear(); lastKey = null
+        undoStack.clear()
+        redoStack.clear()
+        lastKey = null
         reading = ToyBudget.measure(newToy)
     }
 
     // ---- commit ----------------------------------------------------------------------------------------
 
-    private fun commit(tree: ToyTree = this.tree, toy: Toy = this.toy, pushUndo: Boolean = true): EditResult {
+    private fun commit(
+        tree: ToyTree = this.tree,
+        toy: Toy = this.toy,
+        key: String? = null,
+        coalesce: Boolean = false,
+    ): EditResult {
         val code = ToyCode.serialize(tree.toProgram())
+        if (tree === this.tree && toy == this.toy && code == toy.code) return EditResult.Applied
         val proposed = toy.copy(code = code, modified = nowSec())
         return when (val v = ToyBudget.judge(this.toy, proposed)) {
             is ToyBudget.Verdict.Blocked -> EditResult.Blocked(v.message)
             is ToyBudget.Verdict.Allowed -> {
-                if (pushUndo) {
-                    undoStack.addLast(this.toy to this.tree)
-                    if (undoStack.size > UNDO_LIMIT) undoStack.removeFirst()
+                if (!coalesce || key != lastKey) {
+                    undoStack.addLast(snapshot())
+                    if (undoStack.size > HISTORY_LIMIT) undoStack.removeFirst()
                 }
+                redoStack.clear()
+                lastKey = key
                 this.toy = proposed; this.tree = tree; reading = v.reading
                 EditResult.Applied
             }
@@ -315,6 +331,8 @@ class ToyEditorState(
     }
 
     companion object {
+        private const val HISTORY_LIMIT = 50
+
         fun children(n: TNode): List<TNode> = when (n) {
             is TIf -> n.branches.flatMap { it.body } + n.orelse.orEmpty()
             is TFor -> n.body

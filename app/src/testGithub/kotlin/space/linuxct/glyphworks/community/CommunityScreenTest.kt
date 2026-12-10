@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawWithCache
@@ -50,6 +51,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.ui.MainTabHeader
+import space.linuxct.glyphworks.ui.theme.LocalLucent
 import space.linuxct.glyphworks.ui.theme.lucentColorScheme
 import space.linuxct.glyphworks.ui.CommunityTabState
 import space.linuxct.glyphworks.ui.animationPreviewToy
@@ -113,6 +115,7 @@ class CommunityScreenTest {
         dark: Boolean = false,
         io: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined,
         pageArtwork: Modifier = Modifier,
+        lucentHeader: () -> Boolean = { false },
     ): CommunityController {
         val c = CommunityController(client, auth, store, CoroutineScope(Dispatchers.Unconfined), io, configured, gate, needsCaptcha = true, saveDesign = { savedDesigns.add(it); true })
         val a = Robolectric.buildActivity(ComponentActivity::class.java)
@@ -133,10 +136,12 @@ class CommunityScreenTest {
                     val listState = rememberLazyListState()
                     val pager = if (withPager) rememberPagerState(initialPage = 1) { 3 } else null
                     Column(pageArtwork.nestedScroll(bar.nestedScrollConnection)) {
-                        when (pager?.currentPage) {
-                            0 -> MainTabHeader(R.string.create_title, bar)
-                            2 -> MainTabHeader(R.string.settings, bar)
-                            else -> MainTabHeader(R.string.community_title, bar) { page.ProfileAction() }
+                        CompositionLocalProvider(LocalLucent provides lucentHeader()) {
+                            when (pager?.currentPage) {
+                                0 -> MainTabHeader(R.string.create_title, bar)
+                                2 -> MainTabHeader(R.string.settings, bar)
+                                else -> MainTabHeader(R.string.community_title, bar) { page.ProfileAction() }
+                            }
                         }
                         if (pager != null) {
                             HorizontalPager(pager, Modifier.weight(1f).fillMaxSize(), beyondViewportPageCount = 2) { index ->
@@ -159,10 +164,21 @@ class CommunityScreenTest {
 
     @Test fun communityTitleMatchesOtherTabsWhenExpandedAndCollapsed() {
         listing(*(1..18).toList().toIntArray())
-        show(withPager = true)
+        val lucent = androidx.compose.runtime.mutableStateOf(false)
+        show(withPager = true, lucentHeader = { lucent.value })
         val list = compose.onNodeWithTag("community-list")
         val title = compose.onNodeWithText("Community")
+        val standardTitle = title.getUnclippedBoundsInRoot()
+        val avatar = compose.onNodeWithTag("community-profile")
+        val standardAvatar = avatar.getUnclippedBoundsInRoot()
+        compose.runOnIdle { lucent.value = true }
         val expanded = title.getUnclippedBoundsInRoot()
+        val expandedAvatar = avatar.getUnclippedBoundsInRoot()
+        val titleRise = standardTitle.top - expanded.top
+        assertTrue("Expanded Lucent title rose $titleRise", titleRise in 32.dp..36.dp)
+        assertEquals(standardAvatar, expandedAvatar)
+        assertTrue(expandedAvatar.bottom <= expanded.top)
+        assertTrue(expandedAvatar.left > expanded.right)
         list.performTouchInput { swipeRight() }
         val otherExpanded = compose.onNodeWithText("Your toys and designs").getUnclippedBoundsInRoot()
         assertEquals(otherExpanded.left, expanded.left)
@@ -171,8 +187,9 @@ class CommunityScreenTest {
         list.performTouchInput { swipeUp() }
         val collapsed = title.getUnclippedBoundsInRoot()
         assertTrue(collapsed.top < expanded.top)
-        val avatar = compose.onNodeWithTag("community-profile").getUnclippedBoundsInRoot()
-        assertTrue((avatar.top + avatar.bottom) / 2 in collapsed.top..collapsed.bottom)
+        val collapsedAvatar = avatar.getUnclippedBoundsInRoot()
+        assertEquals(expandedAvatar, collapsedAvatar)
+        assertTrue((collapsedAvatar.top + collapsedAvatar.bottom) / 2 in collapsed.top..collapsed.bottom)
         capture(compose.onRoot(), "collapsed-community")
         list.performTouchInput { swipeLeft() }
         val otherCollapsed = compose.onNodeWithText("Settings").getUnclippedBoundsInRoot()
@@ -187,7 +204,8 @@ class CommunityScreenTest {
     @Test fun verticalDragsFromFiltersAndSearchMoveTheTitleAndGallery() {
         listing(*(1..18).toList().toIntArray())
         show(withPager = true)
-        val chip = compose.onNodeWithTag("filter-toys")
+        val filter = compose.onNodeWithTag("filter-toys")
+        val toggle = compose.onNodeWithTag("community-search-toggle")
         val search = compose.onNodeWithTag("community-search")
         val title = compose.onNodeWithText("Community")
         val list = compose.onNodeWithTag("community-list")
@@ -197,16 +215,19 @@ class CommunityScreenTest {
         val initialOffset = cardOffset()
         val requests = http.requests.count { "/v1/toys?" in it.url }
 
-        chip.dragVertically((-120).dp)
+        filter.dragVertically((-120).dp)
         assertTrue(title.getUnclippedBoundsInRoot().top < expanded)
-        val afterChip = cardOffset()
+        val afterFilter = cardOffset()
+        toggle.performClick()
+        filter.assertDoesNotExist()
         search.dragVertically((-110).dp)
-        assertTrue(cardOffset() < afterChip)
-        chip.dragVertically(420.dp)
+        assertTrue(cardOffset() < afterFilter)
+        toggle.performClick()
+        search.assertDoesNotExist()
+        filter.dragVertically(420.dp)
         assertEquals(initialOffset, cardOffset())
         assertEquals(expanded, title.getUnclippedBoundsInRoot().top)
         assertEquals(requests, http.requests.count { "/v1/toys?" in it.url })
-        search.assertIsNotFocused()
     }
 
     private fun rows(vararg ids: Int) = ids.joinToString(",", "[", "]") { rowJson(id = idOf(it), title = "Toy $it", user = if (it == 1) USER else OTHER) }
@@ -227,9 +248,49 @@ class CommunityScreenTest {
         assertEquals("browsing and installing never show the check", 0, checksShown)
     }
 
-    @Test fun anEmptyGalleryAndErrorsAreExplained() {
-        http.on("/v1/toys?", 200, "[]")
-        show(); compose.onNodeWithText("Nothing here yet.").assertIsDisplayed()
+    @Test fun anEmptyGalleryIsOnlyAnnouncedAfterTheCurrentRequestFinishes() {
+        listing()
+        val active = androidx.compose.runtime.mutableStateOf(false)
+        val io = StandardTestDispatcher(TestCoroutineScheduler())
+        val controller = show(active = active, io = io)
+        val empty = compose.onNodeWithText("Nothing here yet.")
+        val skeletons = compose.onAllNodesWithTag("community-skeleton")
+        empty.assertDoesNotExist()
+        assertTrue(http.requests.isEmpty())
+        compose.runOnIdle { active.value = true }
+        skeletons.assertCountEquals(4)
+        empty.assertDoesNotExist()
+
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        empty.assertIsDisplayed()
+        skeletons.assertCountEquals(0)
+        assertEmptyMessageCentered()
+        capture(compose.onRoot(), "empty-gallery-light")
+
+        compose.onNodeWithTag("filter-toys").performClick()
+        skeletons.assertCountEquals(4)
+        empty.assertDoesNotExist()
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        empty.assertIsDisplayed()
+
+        compose.runOnIdle { controller.refresh() }
+        empty.assertDoesNotExist()
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        empty.assertIsDisplayed()
+    }
+
+    @Test fun anEmptyDarkGalleryCentersItsMessage() {
+        listing()
+        show(dark = true)
+        assertEmptyMessageCentered()
+        capture(compose.onRoot(), "empty-gallery-dark")
+    }
+
+    private fun assertEmptyMessageCentered() {
+        val text = compose.onNodeWithText("Nothing here yet.").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val window = compose.onRoot().getUnclippedBoundsInRoot()
+        assertEquals((window.left + window.right).value, (text.left + text.right).value, 1f)
+        assertEquals((window.top + window.bottom).value, (text.top + text.bottom).value, 1f)
     }
 
     @Test fun anOfflineGalleryOffersARetry() {
@@ -272,18 +333,37 @@ class CommunityScreenTest {
         assertTrue(store.list().isEmpty())
     }
 
-    @Test fun aToyWhoseFileHasNotArrivedShowsLoadingAndThenThePreview() {
-        http.on("/v1/toys?", 200, rows(2))
+    @Test fun aLoadingToyKeepsTheDialogInPlaceWhenThePreviewStarts() = checkStableDetailDialog("toy")
+
+    @Test fun aLoadingAnimationKeepsTheDialogInPlaceWhenThePreviewStarts() = checkStableDetailDialog("animation")
+
+    private fun checkStableDetailDialog(kind: String) {
+        val id = idOf(2)
+        http.on("/v1/toys?", 200, "[${rowJson(id = id, title = "Delayed preview", kind = kind)}]")
         http.on({ it.url.contains("/v1/toys/") }) { HttpResponse(500, "") }
         val io = StandardTestDispatcher(TestCoroutineScheduler())
         show(io = io)
         compose.runOnIdle { io.scheduler.runCurrent() }
-        http.on(fileFor(idOf(2)), 200, ToyJson.encode(SAMPLE_TOY))
-        compose.onNodeWithTag("gallery-${idOf(2)}").performClick()
-        compose.onNodeWithTag("community-loading").assertIsDisplayed()
+        http.on(fileFor(id), 200, ToyJson.encode(SAMPLE_TOY))
+        compose.onNodeWithTag("gallery-$id").performClick()
+        val loading = compose.onNodeWithTag("community-loading").assertIsDisplayed()
+        val title = compose.onNode(hasText("Delayed preview") and hasAnyAncestor(isDialog()))
+        val install = compose.onNodeWithTag("detail-install")
+        val report = compose.onNodeWithTag("detail-report")
+        val close = compose.onNodeWithText("Close")
+        assertTrue(report.getUnclippedBoundsInRoot().right <= close.getUnclippedBoundsInRoot().left)
+        assertTrue(close.getUnclippedBoundsInRoot().right <= install.getUnclippedBoundsInRoot().left)
+        val titleWhileLoading = title.fetchSemanticsNode().positionOnScreen
+        val installWhileLoading = install.fetchSemanticsNode().positionOnScreen
+        capture(compose.onNode(isDialog()), "$kind-detail-loading")
         compose.runOnIdle { io.scheduler.runCurrent() }
+        loading.assertDoesNotExist()
         compose.onNodeWithTag("community-preview").assertIsDisplayed()
-        compose.onNodeWithText("Press").assertIsDisplayed()
+        assertEquals(titleWhileLoading, title.fetchSemanticsNode().positionOnScreen)
+        assertEquals(installWhileLoading, install.fetchSemanticsNode().positionOnScreen)
+        capture(compose.onNode(isDialog()), "$kind-detail-loaded")
+        if (kind == "toy") compose.onNodeWithText("Press").assertIsDisplayed()
+        else compose.onNodeWithText("Press").assertDoesNotExist()
         assertTrue(store.list().isEmpty())
     }
 
@@ -379,13 +459,34 @@ class CommunityScreenTest {
     }
 
     @Test fun theFilterShowsOnlyToysOrOnlyAnimations() {
-        mixed(); show()
-        compose.onNodeWithTag("filter-animations").performTouchInput { click() }
-        assertTrue(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind=animation"))
-        compose.onNodeWithTag("filter-toys").performClick(); compose.waitForIdle()
-        assertTrue(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind=toy"))
-        compose.onNodeWithTag("filter-all").performClick(); compose.waitForIdle()
-        assertFalse(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("kind="))
+        mixed()
+        http.on("kind=toy", 200, "[${rowJson(id = idOf(1), title = "Dino")}]")
+        http.on("kind=animation", 200, "[${rowJson(id = idOf(2), title = "Sunrise", kind = "animation")}]")
+        show()
+        val all = compose.onNodeWithTag("filter-all")
+        val toys = compose.onNodeWithTag("filter-toys")
+        val animations = compose.onNodeWithTag("filter-animations")
+        val toy = compose.onNodeWithTag("gallery-${idOf(1)}")
+        val animation = compose.onNodeWithTag("gallery-${idOf(2)}")
+
+        all.assertIsSelected()
+        animations.assertIsNotSelected().performTouchInput { click() }
+        animations.assertIsSelected()
+        all.assertIsNotSelected()
+        toy.assertDoesNotExist()
+        animation.assertIsDisplayed()
+
+        toys.assertIsNotSelected().performClick()
+        toys.assertIsSelected()
+        animations.assertIsNotSelected()
+        animation.assertDoesNotExist()
+        toy.assertIsDisplayed()
+
+        all.performClick()
+        all.assertIsSelected()
+        toys.assertIsNotSelected()
+        toy.assertIsDisplayed()
+        animation.assertIsDisplayed()
     }
 
     @Test fun installingAnAnimationPutsADesignInCreate() {
@@ -557,7 +658,8 @@ class CommunityScreenTest {
         compose.onNodeWithTag("community-username").assertDoesNotExist()
         compose.onNodeWithTag("community-profile").performClick()
         compose.onNodeWithTag("community-username").assertIsDisplayed()
-        compose.onNodeWithText("Choose a username").assertIsDisplayed()          // no identity yet: nothing to look up
+            .assertContentDescriptionEquals("Choose a username").performClick()
+        compose.onNodeWithTag("username-field").assertIsDisplayed()
         assertTrue(http.requests.none { it.url.contains("/v1/profile") })
     }
 
@@ -566,32 +668,42 @@ class CommunityScreenTest {
         val c = show(); until { c.username == "Hari_7" }
         compose.onNodeWithTag("community-profile").assertTextContains("H").performClick()
         compose.onNodeWithText("Hari_7").assertIsDisplayed()
-        compose.onNodeWithText("Change username").performClick()
+        compose.onNodeWithTag("community-username").assertContentDescriptionEquals("Change username").performClick()
         compose.onNodeWithTag("username-field").assertTextContains("Hari_7")
         compose.onNodeWithText("Cancel").performClick()
-        compose.onNodeWithTag("community-recovery").performClick()
+        compose.onNodeWithTag("community-recovery").assertContentDescriptionEquals("Recovery code").performClick()
         compose.onNodeWithTag("recovery-code").assertIsDisplayed()
+        val code = compose.onNodeWithTag("recovery-code").getUnclippedBoundsInRoot()
+        val copy = compose.onNodeWithTag("recovery-copy")
+            .assertIsDisplayed().assertContentDescriptionEquals("Copy code").assertHasClickAction()
+            .getUnclippedBoundsInRoot()
+        assertTrue(code.right <= copy.left)
+        assertEquals((code.top.value + code.bottom.value) / 2f, (copy.top.value + copy.bottom.value) / 2f, 1f)
     }
 
     @Test fun pullsOnlyBelowSearchRefreshEmptyAndPopulatedListsAndLeaveHorizontalPagingAlone() {
         listing()
         show(withPager = true)
+        val toggle = compose.onNodeWithTag("community-search-toggle")
         val list = compose.onNodeWithTag("community-list")
-        val chip = compose.onNodeWithTag("filter-toys")
+        val filter = compose.onNodeWithTag("filter-toys")
         val search = compose.onNodeWithTag("community-search")
         val title = compose.onNodeWithText("Community")
         val expanded = title.getUnclippedBoundsInRoot().top
-        capture(compose.onRoot(), "guest-light")
         val initialRequests = http.requests.count { "/v1/toys?" in it.url }
-        chip.dragVertically((-120).dp)
+        filter.dragVertically((-120).dp)
         assertTrue(title.getUnclippedBoundsInRoot().top < expanded)
+        toggle.performClick()
         search.dragVertically(320.dp)
         assertEquals(expanded, title.getUnclippedBoundsInRoot().top)
-        chip.dragVertically(320.dp)
+        capture(compose.onRoot(), "guest-light")
+        search.dragVertically(320.dp)
         assertEquals(initialRequests, http.requests.count { "/v1/toys?" in it.url })
         search.performTouchInput { swipeLeft() }
         compose.onNodeWithText("Next page").assertIsDisplayed().performTouchInput { swipeRight() }
-        chip.performTouchInput { swipe(center, center + Offset(250.dp.toPx(), 0f)) }
+        toggle.performClick()
+        filter.dragVertically(320.dp)
+        compose.onNodeWithTag("filter-all").performTouchInput { swipe(center, center + Offset(250.dp.toPx(), 0f)) }
         compose.onNodeWithText("Previous page").assertIsDisplayed().performTouchInput { swipeLeft() }
         list.performTouchInput { swipeLeft() }
         compose.onNodeWithText("Next page").assertIsDisplayed().performTouchInput { swipeRight() }
@@ -607,6 +719,31 @@ class CommunityScreenTest {
         compose.onNodeWithTag("gallery-${idOf(7)}").assertIsDisplayed()
         compose.onNodeWithTag("gallery-${idOf(6)}").assertDoesNotExist()
         assertEquals(initialRequests + 2, http.requests.count { "/v1/toys?" in it.url })
+    }
+
+    @Test fun galleryShowsNonInteractiveTemplatesUntilTheFirstPageArrives() {
+        listing(6)
+        val io = StandardTestDispatcher(TestCoroutineScheduler())
+        val controller = show(io = io)
+        val skeletons = compose.onAllNodesWithTag("community-skeleton")
+        val card = compose.onNodeWithTag("gallery-${idOf(6)}")
+        skeletons.assertCountEquals(4)
+        skeletons[0].assertIsDisplayed().assert(hasClickAction().not())
+        card.assertDoesNotExist()
+        compose.onNodeWithText("Nothing here yet.").assertDoesNotExist()
+        capture(compose.onNodeWithTag("community-list"), "gallery-loading")
+
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        card.assertIsDisplayed()
+        skeletons.assertCountEquals(0)
+
+        listing(7)
+        compose.runOnIdle { controller.refresh() }
+        card.assertIsDisplayed()
+        skeletons.assertCountEquals(0)
+        compose.runOnIdle { io.scheduler.runCurrent() }
+        compose.onNodeWithTag("gallery-${idOf(7)}").assertIsDisplayed()
+        card.assertDoesNotExist()
     }
 
     @Test fun pullAndRefreshDrawOneOpaqueDiscAndLeaveArtworkSharpAtItsEdges() {
@@ -689,15 +826,20 @@ class CommunityScreenTest {
         val avatar = compose.onNodeWithTag("community-profile").assertTextContains("L")
         val title = compose.onNodeWithText("Community").getUnclippedBoundsInRoot()
         val avatarBounds = avatar.getUnclippedBoundsInRoot()
-        assertTrue((avatarBounds.top + avatarBounds.bottom) / 2 in title.top..title.bottom)
+        assertTrue(avatarBounds.bottom <= title.top)
         capture(compose.onRoot(), "avatar-dark")
         avatar.performClick()
-        val username = compose.onNodeWithTag("community-username")
-        val recovery = compose.onNodeWithTag("community-recovery")
-        assertEquals(username.getUnclippedBoundsInRoot().top, recovery.getUnclippedBoundsInRoot().top)
+        val username = compose.onNodeWithText("Lucent").getUnclippedBoundsInRoot()
+        val edit = compose.onNodeWithTag("community-username").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val recovery = compose.onNodeWithTag("community-recovery").assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val editBounds = edit.getUnclippedBoundsInRoot()
+        val recoveryBounds = recovery.getUnclippedBoundsInRoot()
+        assertTrue(username.right < editBounds.left && editBounds.right < recoveryBounds.left)
+        assertTrue(abs(((username.top + username.bottom) - (editBounds.top + editBounds.bottom)).value / 2f) < 1f)
+        assertEquals(editBounds.top, recoveryBounds.top)
         compose.onNodeWithTag("community-submissions").performScrollToIndex(29)
         compose.onNodeWithText("Submission 30", substring = true).assertIsDisplayed()
-        username.assertIsDisplayed(); recovery.assertIsDisplayed()
+        edit.assertIsDisplayed(); recovery.assertIsDisplayed()
         compose.onNodeWithText("Close").assertIsDisplayed()
         capture(compose.onNode(isDialog()), "scrollable-profile")
     }
@@ -762,12 +904,77 @@ class CommunityScreenTest {
         compose.onNodeWithTag("share-note").assertIsDisplayed()
     }
 
+    @Test fun searchReplacesTheFiltersWithoutMovingTheToggleOrList() {
+        listing(2)
+        show()
+        val toggle = compose.onNodeWithTag("community-search-toggle")
+        val filter = compose.onNodeWithTag("filter-toys")
+        val search = compose.onNodeWithTag("community-search")
+        val searchFill = compose.onNodeWithTag("community-search-fill")
+        val list = compose.onNodeWithTag("community-list")
+        filter.performClick().assertIsSelected()
+        val closed = toggle.getUnclippedBoundsInRoot()
+        val filtered = filter.getUnclippedBoundsInRoot()
+        val gallery = list.getUnclippedBoundsInRoot()
+        assertTrue(filtered.right < closed.left)
+        assertEquals(gallery.right, closed.right)
+
+        fun advanceToMovingSearch() {
+            val margin = (closed.left - gallery.left) * 0.1f
+            repeat(30) {
+                compose.mainClock.advanceTimeByFrame()
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
+                val fill = searchFill.getUnclippedBoundsInRoot()
+                if (gallery.left + margin < fill.left && fill.left < fill.right - margin) return
+            }
+            fail("No rendered frame showed the search field partially expanded")
+        }
+
+        compose.mainClock.autoAdvance = false
+        toggle.performClick()
+        advanceToMovingSearch()
+        assertEquals(closed, toggle.getUnclippedBoundsInRoot())
+        val expanding = searchFill.getUnclippedBoundsInRoot()
+        compose.onAllNodesWithTag("community-search-toggle").assertCountEquals(1)
+        assertEquals(gallery, list.getUnclippedBoundsInRoot())
+
+        compose.mainClock.autoAdvance = true
+        val opened = toggle.assertContentDescriptionEquals("Close search").getUnclippedBoundsInRoot()
+        val field = search.assertIsFocused().getUnclippedBoundsInRoot()
+        assertEquals(closed, opened)
+        assertEquals(gallery.left, field.left)
+        assertEquals(opened.top, field.top)
+        assertTrue(field.right < opened.left)
+        assertTrue(field.left < expanding.left && expanding.left < field.right)
+        assertEquals(field.right, expanding.right)
+        assertEquals(gallery, list.getUnclippedBoundsInRoot())
+        compose.onNodeWithTag("filter-all").assertDoesNotExist()
+        compose.onNodeWithTag("filter-animations").assertDoesNotExist()
+        capture(compose.onRoot(), "search-inline")
+
+        compose.mainClock.autoAdvance = false
+        toggle.performClick()
+        advanceToMovingSearch()
+        assertEquals(closed, toggle.getUnclippedBoundsInRoot())
+        search.assertDoesNotExist()
+        compose.onAllNodesWithTag("community-search-toggle").assertCountEquals(1)
+        assertEquals(gallery, list.getUnclippedBoundsInRoot())
+
+        compose.mainClock.autoAdvance = true
+        assertEquals(closed, toggle.assertContentDescriptionEquals("Search toys").getUnclippedBoundsInRoot())
+        assertEquals(filtered, filter.assertIsSelected().getUnclippedBoundsInRoot())
+        assertEquals(gallery, list.getUnclippedBoundsInRoot())
+    }
+
     @Test fun searchWaitsForAPauseInTyping() {
         listing(2)
         show(); compose.waitForIdle()
         val before = http.requests.size
         val search = compose.onNodeWithTag("community-search")
-        search.performTouchInput { click() }
+        search.assertDoesNotExist()
+        val toggle = compose.onNodeWithTag("community-search-toggle")
+        toggle.assertContentDescriptionEquals("Search toys").performClick()
+        toggle.assertContentDescriptionEquals("Close search")
         search.assertIsFocused()
         compose.mainClock.autoAdvance = false
         search.performTextInput("din")
@@ -775,5 +982,17 @@ class CommunityScreenTest {
         compose.mainClock.advanceTimeBy(400)
         compose.mainClock.autoAdvance = true; compose.waitForIdle()
         assertTrue(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("q=din"))
+        compose.runOnIdle { activity!!.get().onBackPressedDispatcher.onBackPressed() }
+        search.assertDoesNotExist()
+        toggle.assertContentDescriptionEquals("Search toys")
+        compose.onNodeWithTag("community-list").assertIsDisplayed()
+        assertFalse(http.requests.last { it.url.contains("/v1/toys?") }.url.contains("q="))
+
+        toggle.performClick()
+        search.assertIsFocused()
+        search.performTextInput("unsent")
+        toggle.performClick()
+        search.assertDoesNotExist()
+        assertTrue(http.requests.none { it.url.contains("q=unsent") })
     }
 }

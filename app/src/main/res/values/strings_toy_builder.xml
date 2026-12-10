@@ -4,18 +4,16 @@
     <string name="toy_builder_name">Name</string>
     <string name="toy_builder_open_failed">That toy could not be opened.</string>
     <string name="toy_save_failed">That toy could not be saved.</string>
-    <string name="toy_undo">Undo</string>
-    <string name="toy_view_blocks">Blocks</string>
-    <string name="toy_view_code">Code</string>
-    <string name="toy_view_preview">Preview</string>
-    <string name="toy_copy_code">Copy code</string>
-    <string name="toy_copied">Code copied</string>
-    <string name="toy_close">Close</string>
+    <string name="toy_switch_to_blocks">Switch to blocks</string>
+    <string name="toy_switch_to_code">Switch to code</string>
     <string name="toy_ok">OK</string>
     <string name="toy_done">Done</string>
     <string name="toy_limit_title">5.0 KB limit reached</string>
     <string name="toy_cannot_do_title">Can’t do that</string>
     <string name="toy_budget_a11y">Toy size %1$s</string>
+    <string name="toy_budget_percent">%1$d%%</string>
+    <string name="toy_size_title">Toy size</string>
+    <string name="toy_size_summary">Frames, animations and code share the toy’s size limit. Remove something if you need more room.</string>
 
     <string name="toy_hook_start">On Start</string>
     <string name="toy_hook_press">On Button Press</string>
@@ -123,7 +121,10 @@
     <string name="toy_touching_a">This polygon</string>
     <string name="toy_touching_b">touches</string>
 
-    <string name="toy_frames_title">Frames and animations</string>
+    <string name="toy_custom_frames">Custom frames</string>
+    <string name="toy_custom_frames_a11y">Custom frames: frames and animations</string>
+    <string name="toy_delete_frame_title">Delete frame “%1$s”?</string>
+    <string name="toy_delete_animation_title">Delete animation “%1$s”?</string>
     <string name="toy_frames">Frames</string>
     <string name="toy_animations">Animations</string>
     <string name="toy_new_frame">+ New frame</string>
@@ -135,13 +136,15 @@
     <string name="toy_anim_remove_last">Remove last</string>
     <string name="toy_anim_loop">Loop</string>
 
+    <string name="toy_preview_title">Toy preview</string>
+    <string name="toy_preview_expand">Preview of the toy. Tap to enlarge it.</string>
+    <string name="toy_preview_close">Close preview</string>
     <string name="toy_preview_press">Press</string>
     <string name="toy_preview_stopped">Stopped</string>
-    <string name="toy_preview_errors">Problems</string>
+    <string name="toy_preview_errors">Problems: %1$s</string>
     <string name="toy_preview_restart">Restart</string>
     <string name="toy_builder_rename">Rename</string>
     <string name="toy_builder_cancel">Cancel</string>
-    <string name="toy_show_on_matrix">Play now</string>
     <string name="toy_builder_show_hint">Plays on your Glyph Matrix. Press the Essential Key to use the toy\u2019s button.</string>
     <string name="toy_edit_frames">Open frame editor</string>
     <string name="toy_frame_editor_hint">The same editor you use for designs: draw, copy, reorder and time frames. Close it to bring your changes back here.</string>
@@ -157,11 +160,12 @@
     <string name="toy_game_on">On</string>
     <string name="toy_game_off">Off</string>
     <string name="toy_game_hint">On: every press of the Essential Key goes to this toy, as fast as you can press. To change toy, hold the key twice.</string>
-    <string name="toy_edit_code">Edit code</string>
     <string name="toy_code_apply">Apply</string>
-    <string name="toy_code_cancel">Cancel</string>
-    <string name="toy_code_hint">Python-style. Tap Apply to check it and use it. Nothing changes if it has a mistake.</string>
-    <string name="toy_code_title">Edit code</string>
+    <string name="toy_code_hint">Toy code uses Python-style syntax. Tap Apply to check it now, or leave Code to save automatically.</string>
+    <string name="toy_code_unsaved_title">Code changes not saved</string>
+    <string name="toy_code_unsaved_message">Fix the error to save your changes. If you exit without saving, the toy will keep its last valid code.</string>
+    <string name="toy_code_edit_error">Edit</string>
+    <string name="toy_code_exit_without_saving">Exit without saving</string>
     <string name="toy_feed_play_hint">Play now just plays it. Add to feed keeps it in your rotation.</string>
     <string name="toy_share">Share</string>
     <string name="toy_share_dropped">%1$d frames didn\u2019t fit in 5 KB and were left out of the shared copy.</string>

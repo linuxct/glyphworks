@@ -15,8 +15,6 @@ sealed interface Selection {
     data object Frames : Selection
 }
 
-enum class TopView { BLOCKS, CODE, PREVIEW }
-
 /**
  * Makes the plain [ToyEditorState] observable. Every edit goes through [run], which bumps [rev];
  * composables read [rev] so they redraw, and a blocked or rejected edit lands in [alert].
@@ -25,9 +23,7 @@ class EditorHolder(val state: ToyEditorState, private val onChanged: (Toy) -> Un
     var rev by mutableIntStateOf(0)
         private set
     var selection by mutableStateOf<Selection>(Selection.None)
-    var view by mutableStateOf(TopView.BLOCKS)
     var alert by mutableStateOf<Alert?>(null)
-    var codeEditing by mutableStateOf(false)
 
     /** Opens the app's frame editor on animation [name] (set by the screen's host). */
     var editArtwork: (String) -> Unit = {}
@@ -65,10 +61,16 @@ class EditorHolder(val state: ToyEditorState, private val onChanged: (Toy) -> Un
         if (run { state.delete(id) } == EditResult.Applied && (selection as? Selection.Edit)?.nodeId == id) selection = Selection.None
     }
 
-    fun undo() {
-        if (state.undo()) { onChanged(state.toy); rev++ }
+    fun undo() = navigateHistory(state::undo)
+
+    fun redo() = navigateHistory(state::redo)
+
+    private fun navigateHistory(restore: () -> Boolean) {
+        if (!restore()) return
         val sel = selection
         if (sel is Selection.Edit && state.find(sel.nodeId) == null) selection = Selection.None
+        onChanged(state.toy)
+        rev++
     }
 
     fun dismissAlert() { alert = null }

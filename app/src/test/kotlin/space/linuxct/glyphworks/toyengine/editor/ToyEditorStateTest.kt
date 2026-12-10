@@ -91,16 +91,92 @@ class ToyEditorStateTest {
         assertTrue(s.replace(TSet(31337, Name("q"), IntLit(1))) is EditResult.Rejected)
     }
 
-    @Test fun undoRestoresEverything() {
+    @Test fun historyRestoresWholeToysAndTheirBlockIdentities() {
         val s = state("def on_start():\n a=1")
-        val code0 = s.code
-        s.ok(s.delete(s.tree.start[0].id))
-        s.add(Slot.Root(Hook.TICK), Action.STOP)
-        assertTrue(s.canUndo)
-        assertTrue(s.undo()); assertTrue(s.undo())
-        assertEquals(code0, s.code); assertEquals(1, s.tree.start.size)
+        val versions = buildList {
+            fun capture() { add(Triple(s.toy, s.tree, s.reading)) }
+            capture()
+            s.ok(s.setFrames(frames)); capture()
+            s.ok(s.setAnimation("run", ToyAnimation(listOf("a", "b"), 0.2))); capture()
+            s.ok(s.setArtwork("run", mapOf("c" to ToyFrame(listOf(3))), ToyAnimation(listOf("c"), 0.1), setOf("b"))); capture()
+            s.add(Slot.Root(Hook.TICK), Action.PLAY_ANIM); capture()
+            s.ok(s.setCode("def on_press():\n stop()")); capture()
+            s.ok(s.deleteAnimation("run")); capture()
+            s.ok(s.deleteFrame("c")); capture()
+            s.ok(s.setAuthor("Author")); capture()
+        }
+        fun assertVersion(index: Int) {
+            val (toy, tree, reading) = versions[index]
+            assertEquals(toy, s.toy)
+            assertSame(tree, s.tree)
+            assertEquals(reading, s.reading)
+        }
+        assertFalse(s.canRedo)
+        for (i in versions.lastIndex - 1 downTo 0) {
+            assertTrue(s.canUndo)
+            assertTrue(s.undo())
+            assertVersion(i)
+        }
+        assertFalse(s.canUndo)
         assertFalse(s.undo())
-        assertEquals(ToyBudget.measure(s.toy), s.reading)
+        for (i in 1..versions.lastIndex) {
+            assertTrue(s.canRedo)
+            assertTrue(s.redo())
+            assertVersion(i)
+        }
+        assertFalse(s.canRedo)
+        assertFalse(s.redo())
+    }
+
+    @Test fun blockedAndUnchangedEditsPreserveRedoButANewEditDiscardsIt() {
+        val s = state("def on_start():\n a=1")
+        s.ok(s.setFrame("a", frames.getValue("a")))
+        assertTrue(s.undo())
+        assertTrue(s.setAnimation("run", ToyAnimation(listOf("a"), 0.2)) is EditResult.Rejected)
+        assertTrue(s.setCode("def on_start():\n s=\"" + "x".repeat(ToyBudget.MAX_BYTES) + "\"") is EditResult.Blocked)
+        s.ok(s.setCode(s.code))
+        s.ok(s.move(s.tree.start[0].id, -1))
+        assertTrue(s.redo())
+        assertEquals(frames.getValue("a"), s.toy.framedata["a"])
+
+        assertTrue(s.undo())
+        s.ok(s.setFrame("b", frames.getValue("b")))
+        assertFalse(s.canRedo)
+        assertFalse(s.redo())
+        assertEquals(setOf("b"), s.toy.framedata.keys)
+    }
+
+    @Test fun typingCoalescesOnlyUntilAnotherEditOrHistoryNavigation() {
+        val s = state("def on_start():\n a=1")
+        val id = s.tree.start[0].id
+        fun type(value: Long) = s.ok(s.replace(TSet(id, Name("a"), IntLit(value)), coalesce = true))
+        type(2)
+        type(3)
+        s.ok(s.setAuthor("Author"))
+        type(4)
+        assertTrue(s.undo())
+        assertEquals("def on_start():\n a=3", s.code)
+        assertEquals("Author", s.toy.author)
+        assertTrue(s.redo())
+        type(5)
+        assertTrue(s.undo())
+        assertEquals("def on_start():\n a=4", s.code)
+        assertTrue(s.undo())
+        assertTrue(s.undo())
+        assertEquals("", s.toy.author)
+        assertTrue(s.undo())
+        assertEquals("def on_start():\n a=1", s.code)
+        assertFalse(s.canUndo)
+    }
+
+    @Test fun addingBlocksAfterUndoingRawCodeCannotReuseRestoredIds() {
+        val s = state("def on_start():\n a=1\n b=2\n c=3")
+        s.ok(s.setCode("def on_start():\n a=1"))
+        assertTrue(s.undo())
+        val n = s.add(Slot.Root(Hook.START), Action.SET_VAR)
+        assertSame(n, s.find(n.id))
+        assertEquals(4, s.tree.start.map { it.id }.toSet().size)
+        assertFalse(s.canRedo)
     }
 
     @Test fun modifiedIsStampedOnEdit() {
@@ -159,8 +235,12 @@ class ToyEditorStateTest {
     @Test fun loadReplacesTheToyAndClearsHistory() {
         val s = state("def on_start():\n a=1")
         s.add(Slot.Root(Hook.TICK), Action.STOP)
+        s.add(Slot.Root(Hook.PRESS), Action.STOP)
+        assertTrue(s.undo())
         s.load(Toy(code = "def on_press():\n b=2\n c=3"))
-        assertFalse(s.canUndo); assertEquals(2, s.tree.press.size)
+        assertFalse(s.canUndo)
+        assertFalse(s.canRedo)
+        assertEquals(2, s.tree.press.size)
         val n = s.add(Slot.Root(Hook.PRESS), Action.SET_VAR)
         assertTrue(n.id > s.tree.press[1].id)
     }

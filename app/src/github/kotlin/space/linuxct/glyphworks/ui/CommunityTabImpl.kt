@@ -3,34 +3,50 @@ package space.linuxct.glyphworks.ui
 import android.text.format.DateUtils
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -42,6 +58,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,16 +73,35 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignFrames
@@ -79,6 +116,11 @@ import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.toyengine.ToyStill
 import space.linuxct.glyphworks.toyengine.ui.MatrixDisc
 import space.linuxct.glyphworks.toyengine.ui.ToyPreviewPanel
+import space.linuxct.glyphworks.ui.theme.GlyphSelectorAction
+import space.linuxct.glyphworks.ui.theme.GlyphSegmentedRow
+import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
+import space.linuxct.glyphworks.ui.theme.glyphSegmentedIcon
+import space.linuxct.glyphworks.ui.theme.glyphSegmentedShape
 
 private sealed interface Panel {
     data object Profile : Panel
@@ -121,7 +163,7 @@ internal class CommunityTabState(
         ) {
             val initial = controller.username?.takeIf { controller.account != null }?.firstOrNull()
             if (initial == null) Icon(Icons.Outlined.Person, contentDescription = null)
-            else Text(initial.uppercase(), style = MaterialTheme.typography.titleLarge)
+            else Text(initial.uppercase(), Modifier.offset(y = 2.dp), style = MaterialTheme.typography.titleLarge)
         }
     }
 
@@ -168,7 +210,7 @@ internal class CommunityTabState(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CommunityBrowser(
     controller: CommunityController, active: Boolean, onInstalled: () -> Unit, modifier: Modifier, listState: LazyListState, say: Say?,
@@ -176,16 +218,33 @@ private fun CommunityBrowser(
     val context = LocalContext.current
     var selectedId by remember { mutableStateOf<String?>(null) }
     var reporting by remember { mutableStateOf<GalleryToy?>(null) }
-    var typed by remember { mutableStateOf(controller.query) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var typed by rememberSaveable { mutableStateOf(controller.query) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun submitSearch() {
+        if (typed != controller.query) controller.search(typed)
+    }
+    fun closeSearch() {
+        focusManager.clearFocus()
+        keyboard?.hide()
+        searchOpen = false
+        typed = ""
+        submitSearch()
+    }
+    // Let Android dismiss the IME first; only the next Back collapses the search UI.
+    BackHandler(enabled = active && searchOpen && !WindowInsets.isImeVisible, onBack = ::closeSearch)
     // always the current copy of the toy, so a file that arrives while the card is open shows up
     val selected = controller.items.firstOrNull { it.id == selectedId }
 
-    // Nothing leaves the phone until the tab has actually been opened, once; after that it stays loaded.
-    var opened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(active) { if (active) opened = true }
-    LaunchedEffect(opened) { if (opened) controller.reload() }
+    LaunchedEffect(controller, active) { if (active) controller.openGallery() }
     LifecycleResumeEffect(active) { if (active) controller.refreshAccount(); onPauseOrDispose { } }
-    LaunchedEffect(typed) { if (typed != controller.query) { delay(400); controller.search(typed) } }
+    LaunchedEffect(searchOpen, typed) {
+        if (searchOpen && typed != controller.query) {
+            delay(400)
+            submitSearch()
+        }
+    }
     LaunchedEffect(selectedId, selected?.toy == null) { selected?.let(controller::load) }
     LaunchedEffect(say) {
         say?.let {
@@ -207,13 +266,21 @@ private fun CommunityBrowser(
             Modifier.fillMaxWidth().then(controlsScroll).padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterRow(controller)
             if (controller.configured) {
-                OutlinedTextField(
-                    typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("community-search"),
-                    label = { Text(stringResource(R.string.community_search)) },
+                GallerySearchControls(
+                    controller = controller,
+                    open = searchOpen,
+                    active = active,
+                    query = typed,
+                    onQueryChange = { typed = it.take(40) },
+                    onToggle = { if (searchOpen) closeSearch() else searchOpen = true },
+                    onSearch = {
+                        submitSearch()
+                        keyboard?.hide()
+                    },
                 )
             } else {
+                FilterRow(controller, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
             }
         }
@@ -234,15 +301,16 @@ private fun CommunityBrowser(
                 )
             },
         ) {
+            val busy = !controller.hasListingResult || controller.loading
+            val error = controller.error
             LazyColumn(Modifier.fillMaxSize().testTag("community-list"), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                controller.error?.let { e ->
-                    item {
-                        Text(stringResource(e.res), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("community-error"))
+                when {
+                    busy && controller.items.isEmpty() && !controller.refreshing ->
+                        items(4) { index -> GallerySkeletonRow(announceLoading = index == 0) }
+                    !busy && error != null -> item {
+                        Text(stringResource(error.res), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("community-error"))
                         OutlinedButton(onClick = controller::reload) { Text(stringResource(R.string.community_retry)) }
                     }
-                }
-                if (controller.items.isEmpty() && !controller.loading && controller.error == null) {
-                    item { Text(stringResource(R.string.community_empty), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 items(controller.items, key = { it.id }) { t ->
                     GalleryCard(t, installed = t.id in controller.installed, onOpen = { selectedId = t.id }, onInstall = { controller.install(t) })
@@ -251,6 +319,9 @@ private fun CommunityBrowser(
                 if (controller.hasMore) item {
                     OutlinedButton(onClick = controller::loadMore, enabled = !controller.loading, modifier = Modifier.testTag("community-more")) { Text(stringResource(R.string.community_load_more)) }
                 }
+            }
+            if (!busy && error == null && controller.items.isEmpty() && !controller.hasMore) {
+                GalleryEmptyMessage(Modifier.matchParentSize())
             }
         }
     }
@@ -265,6 +336,29 @@ private fun CommunityBrowser(
         )
     }
     reporting?.let { t -> ReportDialog(t, controller) { reporting = null; selectedId = null } }
+}
+
+@Composable
+private fun GalleryEmptyMessage(modifier: Modifier) {
+    var windowCenterY by remember { mutableIntStateOf(Int.MIN_VALUE) }
+    Box(
+        modifier.onGloballyPositioned { coordinates ->
+            windowCenterY = (coordinates.findRootCoordinates().size.height / 2f - coordinates.positionInRoot().y).roundToInt()
+        },
+        contentAlignment = Alignment { child, space, _ ->
+            IntOffset(
+                (space.width - child.width) / 2,
+                (windowCenterY - child.height / 2).coerceIn(0, (space.height - child.height).coerceAtLeast(0)),
+            )
+        },
+    ) {
+        if (windowCenterY != Int.MIN_VALUE) Text(
+            stringResource(R.string.community_empty),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 private sealed interface Prepared {
@@ -301,18 +395,36 @@ private fun ProfileDialog(controller: CommunityController, open: (Panel?) -> Uni
         title = { Text(stringResource(R.string.community_profile)) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                controller.username?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
-                        onClick = { open(Panel.Username) }, modifier = Modifier.weight(1f).testTag("community-username"),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                val username = controller.username
+                val chooseUsername = stringResource(R.string.community_username_choose)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        username ?: chooseUsername,
+                        modifier = Modifier.weight(1f).then(
+                            // The pencil already announces this prompt when no username is set.
+                            if (username == null) Modifier.clearAndSetSemantics { } else Modifier,
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    IconButton(
+                        onClick = { open(Panel.Username) },
+                        modifier = Modifier.size(48.dp).testTag("community-username"),
                     ) {
-                        Text(stringResource(if (controller.username == null) R.string.community_username_choose else R.string.community_username_change))
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = if (username == null) chooseUsername else stringResource(R.string.community_username_change),
+                        )
                     }
-                    OutlinedButton(
-                        onClick = { open(Panel.Recovery) }, modifier = Modifier.weight(1f).testTag("community-recovery"),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                    ) { Text(stringResource(R.string.community_recovery_button)) }
+                    IconButton(
+                        onClick = { open(Panel.Recovery) },
+                        modifier = Modifier.size(48.dp).testTag("community-recovery"),
+                    ) {
+                        Icon(Icons.Outlined.LockReset, contentDescription = stringResource(R.string.community_recovery_button))
+                    }
                 }
                 HorizontalDivider()
                 Text(stringResource(R.string.community_submissions), style = MaterialTheme.typography.titleMedium)
@@ -373,15 +485,23 @@ private fun RecoveryDialog(controller: CommunityController, destination: String,
 @Composable
 private fun DisplayRecoveryCode(code: String) {
     val context = LocalContext.current
-    Text(RecoveryCode.display(code), style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("recovery-code"))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            RecoveryCode.display(code),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f).testTag("recovery-code"),
+        )
+        IconButton(onClick = {
+            val clip = android.content.ClipData.newPlainText("", code)
+            // Keep it out of the clipboard preview and history where the system allows.
+            if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+            context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
+            Toast.makeText(context, R.string.community_recovery_copied, Toast.LENGTH_SHORT).show()
+        }, modifier = Modifier.testTag("recovery-copy")) {
+            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.community_recovery_copy))
+        }
+    }
     Text(stringResource(R.string.community_recovery_warning), style = MaterialTheme.typography.bodySmall)
-    OutlinedButton(onClick = {
-        val clip = android.content.ClipData.newPlainText("", code)
-        // Keep it out of the clipboard preview and history where the system allows.
-        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras = android.os.PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-        context.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(clip)
-        Toast.makeText(context, R.string.community_recovery_copied, Toast.LENGTH_SHORT).show()
-    }, modifier = Modifier.testTag("recovery-copy")) { Text(stringResource(R.string.community_recovery_copy)) }
 }
 
 @Composable
@@ -412,12 +532,148 @@ private fun UsernameDialog(controller: CommunityController, onClose: () -> Unit)
     )
 }
 
+private enum class GalleryFilter(val kind: CommunityKind?, val label: Int, val tag: String) {
+    ALL(null, R.string.community_filter_all, "filter-all"),
+    TOYS(CommunityKind.TOY, R.string.community_filter_toys, "filter-toys"),
+    ANIMATIONS(CommunityKind.ANIMATION, R.string.community_filter_animations, "filter-animations"),
+}
+
 @Composable
-private fun FilterRow(controller: CommunityController) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(controller.filter == null, { controller.showOnly(null) }, { Text(stringResource(R.string.community_filter_all)) }, modifier = Modifier.testTag("filter-all"))
-        FilterChip(controller.filter == CommunityKind.TOY, { controller.showOnly(CommunityKind.TOY) }, { Text(stringResource(R.string.community_filter_toys)) }, modifier = Modifier.testTag("filter-toys"))
-        FilterChip(controller.filter == CommunityKind.ANIMATION, { controller.showOnly(CommunityKind.ANIMATION) }, { Text(stringResource(R.string.community_filter_animations)) }, modifier = Modifier.testTag("filter-animations"))
+private fun GallerySearchControls(
+    controller: CommunityController,
+    open: Boolean,
+    active: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onToggle: () -> Unit,
+    onSearch: () -> Unit,
+) {
+    val motion = MaterialTheme.motionScheme
+    val transition = updateTransition(open, label = "gallerySearch")
+    val expansion = transition.animateFloat({ motion.defaultSpatialSpec() }, label = "width") {
+        if (it) 1f else 0f
+    }
+    val fade = transition.animateFloat({ motion.defaultEffectsSpec() }, label = "opacity") {
+        if (it) 1f else 0f
+    }
+    val moving = transition.isRunning || transition.currentState != open
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(open) { if (open && active) focusRequester.requestFocus() }
+
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            Box(
+                // Reveal from the original start edge without reflowing the segment labels.
+                Modifier.graphicsLayer {
+                    clip = true
+                    alpha = 1f - fade.value.coerceIn(0f, 1f)
+                }.layout { measurable, constraints ->
+                    val controls = measurable.measure(constraints.copy(minWidth = constraints.maxWidth))
+                    val width = (controls.width * (1f - expansion.value.coerceIn(0f, 1f))).roundToInt()
+                    layout(width, controls.height) { controls.placeRelative(0, 0) }
+                }.then(if (open) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
+                propagateMinConstraints = true,
+            ) {
+                if (!open || moving) FilterRow(controller, Modifier.fillMaxWidth(), enabled = !open)
+            }
+            GlyphSelectorAction(
+                icon = if (open) Icons.Outlined.Close else Icons.Outlined.Search,
+                label = stringResource(if (open) R.string.community_search_close else R.string.community_search),
+                onClick = onToggle,
+                modifier = Modifier.testTag("community-search-toggle"),
+            )
+            Box(Modifier.testTag("community-search-fill").graphicsLayer {
+                clip = true
+                alpha = fade.value.coerceIn(0f, 1f)
+            }) {
+                if (open || moving) GallerySearchField(query, onQueryChange, focusRequester, open, onSearch)
+            }
+        },
+    ) { (filters, toggle, search), constraints ->
+        val button = toggle.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val remaining = constraints.maxWidth - button.width
+        val gap = 8.dp.roundToPx().coerceAtMost(remaining)
+        val slotWidth = remaining - gap
+        val filter = filters.measure(Constraints(maxWidth = slotWidth, maxHeight = constraints.maxHeight))
+        val fieldWidth = slotWidth - filter.width
+        val field = search.measure(Constraints.fixedWidth(fieldWidth).copy(maxHeight = constraints.maxHeight))
+        val height = maxOf(constraints.minHeight, filter.height, button.height, field.height)
+        layout(constraints.maxWidth, height) {
+            filter.placeRelative(0, (height - filter.height) / 2)
+            field.placeRelative(filter.width, (height - field.height) / 2)
+            button.placeRelative(slotWidth + gap, (height - button.height) / 2)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GallerySearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    focusRequester: FocusRequester,
+    enabled: Boolean,
+    onSearch: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodyLarge
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth().then(
+            if (enabled) Modifier.focusRequester(focusRequester).testTag("community-search")
+            else Modifier.clearAndSetSemantics { hideFromAccessibility() },
+        ),
+        enabled = enabled,
+        textStyle = textStyle.copy(color = colors.onSurface),
+        cursorBrush = SolidColor(colors.primary),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        decorationBox = { input ->
+            Box(
+                Modifier.fillMaxWidth().height(48.dp)
+                    .background(colors.surfaceContainerHigh, SearchBarDefaults.inputFieldShape)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) Text(
+                    stringResource(R.string.community_search),
+                    color = colors.onSurfaceVariant,
+                    style = textStyle,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                input()
+            }
+        },
+    )
+}
+
+@Composable
+private fun FilterRow(controller: CommunityController, modifier: Modifier, enabled: Boolean = true) {
+    val filters = GalleryFilter.entries
+    val current = controller.filter
+    NoRipple {
+        GlyphSegmentedRow(
+            selected = filters.indexOfFirst { it.kind == current },
+            count = filters.size,
+            modifier = modifier,
+        ) {
+            for (filter in filters) {
+                val selected = filter.kind == current
+                SegmentedButton(
+                    selected = selected,
+                    onClick = { controller.showOnly(filter.kind) },
+                    modifier = if (enabled) Modifier.testTag(filter.tag) else Modifier,
+                    enabled = enabled,
+                    shape = glyphSegmentedShape(index = filter.ordinal, count = filters.size),
+                    colors = glyphSegmentedColors(selected),
+                    icon = glyphSegmentedIcon(selected),
+                ) { Text(stringResource(filter.label), maxLines = 1) }
+            }
+        }
     }
 }
 
@@ -506,19 +762,40 @@ private fun SharePickerRow(name: String, tag: String, checked: Boolean, alreadyU
 }
 
 @Composable
+private fun GallerySkeletonRow(announceLoading: Boolean) {
+    val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val loading = if (announceLoading) stringResource(R.string.community_loading) else null
+    Card(Modifier.fillMaxWidth().testTag("community-skeleton").then(
+        if (loading != null) Modifier.semantics { contentDescription = loading } else Modifier,
+    )) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(64.dp).background(tint, CircleShape))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.fillMaxWidth(0.65f).height(14.dp).background(tint, CircleShape))
+                Box(Modifier.fillMaxWidth(0.88f).height(9.dp).background(tint, CircleShape))
+                Box(Modifier.fillMaxWidth(0.54f).height(9.dp).background(tint, CircleShape))
+            }
+            Box(Modifier.size(width = 82.dp, height = 38.dp).background(tint, CircleShape))
+        }
+    }
+}
+
+@Composable
 private fun GalleryCard(t: GalleryToy, installed: Boolean, onOpen: () -> Unit, onInstall: () -> Unit) {
     // The feed only reads stored frames. Code-only toys stay blank here until their detail opens.
-    val thumb = remember(t.id, t.toy) { t.toy?.let { ToyStill.cells(it) } ?: IntArray(CELLS) }
+    val toy = t.toy
+    val thumb = remember(toy) { toy?.let { ToyStill.cells(it) ?: IntArray(CELLS) } }
     val by = stringResource(R.string.community_by, t.author.ifBlank { stringResource(R.string.community_anonymous) })
     Card(Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("gallery-${t.id}")) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MatrixDisc(thumb, Modifier.size(64.dp))
+            if (thumb == null) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), CircleShape))
+            else MatrixDisc(thumb, Modifier.size(64.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 Text(by + dateSuffix(t.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Text(
                     stringResource(if (t.kind == CommunityKind.ANIMATION) R.string.community_kind_animation else R.string.community_kind_toy) +
-                        " \u00b7 " + (t.toy?.let { ToyBudget.measure(it).label } ?: stringResource(R.string.community_loading)),
+                        " \u00b7 " + (toy?.let { ToyBudget.measure(it).label } ?: stringResource(R.string.community_loading)),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -550,24 +827,29 @@ private fun DetailDialog(t: GalleryToy, controller: CommunityController, install
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.community_by, t.author.ifBlank { stringResource(R.string.community_anonymous) }), style = MaterialTheme.typography.bodySmall)
                 val toy = t.toy
-                if (toy == null) Text(stringResource(R.string.community_loading), modifier = Modifier.testTag("community-loading"))
-                else key(t.id, toy) {
-                    val interactive = t.kind == CommunityKind.TOY
-                    val preview = remember(toy, interactive) { if (interactive) toy else animationPreviewToy(toy) }
-                    ToyPreviewPanel(preview, Modifier.height(300.dp).testTag("community-preview"), interactive = interactive)
+                // Size the dialog for the preview from its first frame, so the Android window
+                // does not have to resize and recenter as soon as the download finishes.
+                Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                    if (toy == null) {
+                        Text(stringResource(R.string.community_loading), modifier = Modifier.testTag("community-loading"))
+                    } else key(t.id, toy) {
+                        val interactive = t.kind == CommunityKind.TOY
+                        val preview = remember(toy, interactive) { if (interactive) toy else animationPreviewToy(toy) }
+                        ToyPreviewPanel(preview, Modifier.fillMaxSize().testTag("community-preview"), interactive = interactive)
+                    }
                 }
             }
         },
         confirmButton = {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (mine) TextButton(onClick = { controller.deleteMine(t, onClose) }, modifier = Modifier.testTag("detail-delete")) { Text(stringResource(R.string.community_delete_mine)) }
+                else TextButton(onClick = onReport, modifier = Modifier.testTag("detail-report")) { Text(stringResource(R.string.community_report)) }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.community_close)) }
                 TextButton(onClick = { controller.install(t) }, enabled = !installed, modifier = Modifier.testTag("detail-install")) {
                     Text(stringResource(if (installed) R.string.community_installed else R.string.community_install))
                 }
-                if (mine) TextButton(onClick = { controller.deleteMine(t, onClose) }, modifier = Modifier.testTag("detail-delete")) { Text(stringResource(R.string.community_delete_mine)) }
-                else TextButton(onClick = onReport, modifier = Modifier.testTag("detail-report")) { Text(stringResource(R.string.community_report)) }
             }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.community_close)) } },
     )
 }
 
