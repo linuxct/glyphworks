@@ -1,7 +1,4 @@
-How do you make a spaceship fly on the Glyph Matrix?
-
-Head over to Tutorials → Build your first Glyph Toy and I’ll show you! You’ll draw the ship by joining a few dots, then make it move up one row with each button press. No code needed.
-
-I’ve also tidied up the settings for Ambient, Weather and Notifications. You can now preview the backgrounds and icons before you pick them.
-
-And while I was at it, I had another go at drawing the Claude icon. 😉
+• Draw a spaceship and make it fly with a button press in the new interactive Toy Builder tutorial.
+• Ambient now has separate menus for background displays, visibility, phone status indicators and AI app icons.
+• Preview Ambient backgrounds, weather icons and notification styles as they’ll appear on your Glyph Matrix.
+• Redesigned the Claude icon for the Phone (4a) Pro and Phone (3).

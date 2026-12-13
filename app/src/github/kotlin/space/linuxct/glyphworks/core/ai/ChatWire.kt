@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 /** The Responses API wire format and the SSE parse, over plain strings. Never throws. */
 object ChatWire {
 
-    const val MODEL = "gpt-5.6-sol"
+    const val MODEL = "gpt-6.3-astra"
 
     fun resolveModel(stored: String?): String {
         val trimmed = stored?.trim().orEmpty()
