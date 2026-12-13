@@ -296,6 +296,9 @@ class CommunityScreenTest {
     @Test fun anOfflineGalleryOffersARetry() {
         http.offline = true
         show(); compose.onNodeWithTag("community-error").assertIsDisplayed()
+        compose.onNodeWithTag("filter-all").assertIsDisplayed()
+        compose.onNodeWithTag("filter-toys").assertIsDisplayed()
+        compose.onNodeWithTag("filter-animations").assertIsDisplayed()
         http.offline = false; listing(2)
         compose.onNodeWithText("Try again").performClick()
         compose.onNodeWithText("Toy 2").assertIsDisplayed()
@@ -304,6 +307,9 @@ class CommunityScreenTest {
     @Test fun unconfiguredBuildsSayTheGalleryIsNotSetUp() {
         show(configured = false)
         compose.onNodeWithTag("community-unconfigured").assertIsDisplayed()
+        compose.onNodeWithTag("filter-all").assertDoesNotExist()
+        compose.onNodeWithTag("filter-toys").assertDoesNotExist()
+        compose.onNodeWithTag("filter-animations").assertDoesNotExist()
         assertTrue(http.requests.isEmpty())
     }
 

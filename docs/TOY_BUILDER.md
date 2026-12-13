@@ -4,6 +4,10 @@ The Toy builder makes small interactive toys for the 13×13 matrix: pixels, anim
 logic ("when the button is pressed, move the cactus"). Toys are files on the phone and play on the
 Glyph Matrix as entries in the toy feed.
 
+The first time you open Toy Builder, tap **Start tutorial** to draw a spaceship and make it move
+with a button press. You’ll practise on a temporary toy. You can run it again from
+**Tutorials → Build your first Glyph Toy**.
+
 - **Build:** Open **Your toys and designs**, tap **+**, choose **Toy** in **New design**, enter a name and tap **Create**. To edit an existing toy, tap its preview.
 - **Edit:** Use **Switch to code** or **Switch to blocks** to change views. **Custom frames** opens the
   frames and animations sheet. Press and hold a frame or animation to delete it. Artwork still in
@@ -15,6 +19,20 @@ Glyph Matrix as entries in the toy feed.
 - **Play:** In the library menu, **Add to Glyph Toys** puts the toy at the end of the rotation. On its Glyph Toys card, tap **Play on Glyph** to select it. Switching it off skips it in the rotation; **Remove** takes it out of Glyph Toys but keeps the original in your library.
 - **Where the code is:** `toyengine/` (engine, format, editor state, UI). It uses no network and is the
   same in both builds.
+
+## Build a toy with the assistant (GitHub version)
+
+Tap the sparkles to the right of the eye icon in the top bar. The first time you use the assistant, review
+what goes to OpenAI and sign in. It uses the same account and model as the design editor.
+
+Try “Draw the phases of the Moon. Show the next one on each press.” Tap the preview in
+the chat and use **Press** to try it. Want to change the order? Ask in the same chat.
+You can also attach a picture for the assistant to turn into a frame.
+
+The assistant can change the code, frames and animations in one edit. It checks the size
+and runs a short simulation with a button press before applying the edit. Use **Undo AI
+change** in chat or **Undo** in the builder to go back one edit. **Redo** brings it back.
+Resetting the conversation leaves the toy as it is.
 
 ## The toy format
 

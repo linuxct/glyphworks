@@ -81,6 +81,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".toyengine.ui.ToyDemoActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".toyengine.ui.ToyBuilderActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

@@ -12,6 +12,17 @@ import space.linuxct.glyphworks.core.ai.ChatTranscriptCodec
 import java.io.File
 
 class ChatStoreTest {
+    @Test
+    fun `toys have independent transcripts even when the design has the same raw id`() {
+        val id = "a".repeat(32)
+        assertEquals("toy:$id.json", chatFileName("toy:$id"))
+        assertNull(chatFileName("toy:../$id"))
+        assertNull(chatFileName("toy:bogus"))
+        val files = listOf("toy:$id.json", "$id.json")
+        assertEquals(listOf("$id.json"), orphanChats(files, setOf("toy:$id")))
+        assertEquals(listOf("toy:$id.json"), orphanChats(files, setOf(id)))
+    }
+
 
     @Test
     fun `an ordinary design id names a json file beside the others`() {

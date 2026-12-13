@@ -180,4 +180,8 @@ object PrefKeys {
     // It records that the dialog was shown, not the answer.
     const val CREATE_TOUR_PROMPTED = "createTourPrompted"
     const val CREATE_TOUR_PROMPTED_DEF = false
+
+    // Opening the toy tutorial directly also counts, so the builder won't offer it again.
+    const val TOY_TOUR_PROMPTED = "toyTourPrompted"
+    const val TOY_TOUR_PROMPTED_DEF = false
 }

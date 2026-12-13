@@ -10,19 +10,26 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.ai.AiGate
 import space.linuxct.glyphworks.ai.GlyphApplyResult
 import space.linuxct.glyphworks.ai.GlyphEditorBridge
+import space.linuxct.glyphworks.ai.ToyEditorBridge
 import space.linuxct.glyphworks.ai.aiGate
 import space.linuxct.glyphworks.core.ai.GlyphToolContext
 import space.linuxct.glyphworks.core.design.Design
+import space.linuxct.glyphworks.toyengine.Toy
+import space.linuxct.glyphworks.toyengine.ui.EditorHolder
 import space.linuxct.glyphworks.ui.design.EditorState
 import space.linuxct.glyphworks.ui.design.GlyphAiChatSheet
+import space.linuxct.glyphworks.ui.design.LocalDemoTargets
 import space.linuxct.glyphworks.ui.design.GlyphAiConsentDialog
 import space.linuxct.glyphworks.ui.design.GlyphAiSignInDialog
 import space.linuxct.glyphworks.ui.design.glyphAiViewModel
@@ -38,10 +45,6 @@ internal fun RowScope.AssistantActionImpl(state: EditorState, onEdit: () -> Unit
     // `rememberSaveable`: a sign-in leaves for the browser and comes back minutes later,
     // quite possibly after a rotation.
     var aiOpen by rememberSaveable { mutableStateOf(false) }
-
-    // Outside the chat modal, so a turn survives it closing.
-    val ai = glyphAiViewModel()
-    val aiState by ai.state.collectAsStateWithLifecycle()
 
     // Registered, not injected: a turn started before a rotation must apply to the editor
     // that exists after it. `clearEditor` is identity-checked for the frame where both do.
@@ -66,31 +69,57 @@ internal fun RowScope.AssistantActionImpl(state: EditorState, onEdit: () -> Unit
             }
         }
     }
+    AssistantButton(bridge, state.design.id, null, aiOpen, { aiOpen = true }, { aiOpen = false })
+}
+
+@Composable
+internal fun ToyAssistantAction(
+    id: String,
+    title: String,
+    holder: EditorHolder,
+    hasDraft: () -> Boolean,
+    open: Boolean,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val currentTitle by rememberUpdatedState(title)
+    val dirty by rememberUpdatedState(hasDraft)
+    val bridge = remember(id, holder) { ToyEditorBridge(id, { currentTitle }, holder) { dirty() } }
+    val toy = remember(holder, holder.rev) { holder.state.toy }
+    AssistantButton(bridge, bridge.chatId, toy, open, onOpen, onDismiss)
+}
+
+@Composable
+private fun AssistantButton(
+    bridge: GlyphEditorBridge,
+    chatId: String,
+    toy: Toy?,
+    open: Boolean,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    if (LocalDemoTargets.current != null) {
+        // A walkthrough must never register its throwaway document as the live editor.
+        IconButton(onClick = {}) { Icon(Icons.Outlined.AutoAwesome, contentDescription = null) }
+        return
+    }
+    val ai = glyphAiViewModel()
+    val aiState by ai.state.collectAsStateWithLifecycle()
     DisposableEffect(bridge) {
         ai.setEditor(bridge)
         onDispose { ai.clearEditor(bridge) }
     }
-
-    IconButton(onClick = { aiOpen = true }) {
+    IconButton(onClick = onOpen, modifier = Modifier.testTag("assistant-action")) {
         Icon(
             Icons.Outlined.AutoAwesome,
-            contentDescription = stringResource(R.string.ai_action),
+            contentDescription = stringResource(if (toy != null) R.string.ai_toy_title else R.string.ai_action),
         )
     }
-
-    if (aiOpen) {
+    if (open) {
         when (aiGate(consented = aiState.consented, signedIn = aiState.signedIn)) {
-            AiGate.CONSENT -> GlyphAiConsentDialog(
-                onAccept = { ai.acceptConsent() },
-                onDismiss = { aiOpen = false },
-            )
-
-            AiGate.SIGN_IN -> GlyphAiSignInDialog(onDismiss = { aiOpen = false })
-
-            AiGate.CHAT -> GlyphAiChatSheet(
-                designId = state.design.id,
-                onDismiss = { aiOpen = false },
-            )
+            AiGate.CONSENT -> GlyphAiConsentDialog(onAccept = { ai.acceptConsent() }, onDismiss = onDismiss)
+            AiGate.SIGN_IN -> GlyphAiSignInDialog(forToy = toy != null, onDismiss = onDismiss)
+            AiGate.CHAT -> GlyphAiChatSheet(designId = chatId, toy = toy, onDismiss = onDismiss)
         }
     }
 }

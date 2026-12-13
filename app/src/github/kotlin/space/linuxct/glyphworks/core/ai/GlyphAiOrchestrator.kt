@@ -1,6 +1,9 @@
 package space.linuxct.glyphworks.core.ai
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.core.design.Design
 
 /** Nothing else in `core/` knows HTTP exists. `ai/GlyphAiClient` implements this. */
@@ -46,6 +49,7 @@ class GlyphAiOrchestrator(
     private val reasoningEffort: String? = ChatWire.DEFAULT_REASONING_EFFORT,
     // Returns null on success, or the reason, which is then what the model is told.
     private val applyDesign: (Design) -> String? = { null },
+    private val applyToy: (Toy) -> String? = { "No toy editor is open." },
     private val onTrace: (ChatTrace) -> Unit = {},
     private val onToolNote: (ChatToolNote) -> Unit = {},
 ) {
@@ -118,22 +122,30 @@ class GlyphAiOrchestrator(
 
             for (call in response.functionCalls) {
                 onTrace(ChatTrace.RunningTool(call.name))
-                var result = runTool(byName[call.name], call, ctx)
+                // Toy checks run the interpreter on a simulated clock. Only the commit needs the UI thread.
+                val tool = byName[call.name]
+                var result = if (ctx.toy == null) runTool(tool, call, ctx)
+                else withContext(Dispatchers.Default) { runTool(tool, call, ctx) }
 
                 result.validated?.let { lastValidatedDraft = it }
 
                 val produced = result.design
-                if (produced != null) {
+                val toy = result.toy
+                if (produced != null || toy != null) {
                     // The tool's JSON already claims the canvas changed, so apply first and
                     // rewrite the result if it did not.
                     val problem = try {
-                        applyDesign(produced)
+                        if (toy != null) applyToy(toy) else applyDesign(requireNotNull(produced))
                     } catch (e: Exception) {
                         e.message ?: e.javaClass.simpleName
                     }
                     if (problem == null) {
-                        applied = produced
-                        ctx = ctx.copy(design = produced)
+                        if (produced != null) {
+                            applied = produced
+                            ctx = ctx.copy(design = produced)
+                        } else {
+                            ctx = ctx.copy(toy = toy)
+                        }
                     } else {
                         result = GlyphToolResult(
                             json = APPLY_FAILED_JSON.format(problem.replace('"', '\'')),
@@ -146,7 +158,7 @@ class GlyphAiOrchestrator(
                     name = call.name,
                     label = ChatToolNote.labelFor(call.name),
                     ok = !result.isError,
-                    changedDesign = produced != null && !result.isError,
+                    changedDesign = (produced != null || toy != null) && !result.isError,
                 )
                 notes += note
                 onToolNote(note)

@@ -21,6 +21,9 @@ import space.linuxct.glyphworks.core.ai.PendingApplyVerdict
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.design.DesignVariant
 import space.linuxct.glyphworks.core.design.PokemonCodename
+import space.linuxct.glyphworks.toyengine.*
+import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
+import space.linuxct.glyphworks.toyengine.ui.EditorHolder
 
 class GlyphAiSessionTest {
 
@@ -506,6 +509,70 @@ class GlyphAiSessionTest {
 
         assertFalse(fixture.session.resetChat())
         assertTrue(fixture.transcripts.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a toy turn is one autosaved undoable change including art and code`() {
+        val fixture = Fixture()
+        val before = Toy(author = "Owner", code = "def on_start():\n x=1")
+        val saved = mutableListOf<Toy>()
+        val holder = EditorHolder(ToyEditorState(before) { 123L }) { saved.add(it) }
+        val editor = ToyEditorBridge("a".repeat(32), { "Spark" }, holder) { false }
+        fixture.session.setEditor(editor)
+        fixture.session.openChat(editor.chatId)
+        assertTrue(fixture.session.send("make it flash"))
+        assertEquals("Spark", fixture.foreground.lastName)
+        val request = fixture.runner.request!!
+        assertEquals(before, request.context.toy)
+        val change = Toy(
+            code = "def on_press():\n play_anim(\"flash\")",
+            framedata = mapOf("dot" to ToyFrame(listOf(84))),
+            animation = mapOf("flash" to ToyAnimation(listOf("dot"), loop = false)),
+        )
+        assertNull(request.applyToy(change))
+        fixture.runner.awaiting.complete(success("Press to flash"))
+        val applied = change.copy(author = before.author, modified = 123L)
+        assertEquals(applied, saved.single())
+        assertEquals(1, holder.state.tree.press.size)
+        assertTrue(fixture.session.chat.value.canRevert)
+        fixture.session.revertLastChange()
+        assertFalse(fixture.session.chat.value.canRevert)
+        assertEquals(before, holder.state.toy)
+        assertEquals(before, saved.last())
+        assertFalse(holder.state.canUndo)
+        holder.redo()
+        assertEquals(applied, saved.last())
+        assertEquals(applied, holder.state.toy)
+        holder.undo()
+        assertEquals(before, holder.state.toy)
+    }
+
+    @Test
+    fun `late toy edits respect drafts the art editor and a change of toy`() {
+        val fixture = Fixture()
+        val holder = EditorHolder(ToyEditorState(Toy()))
+        var dirty = true
+        val editor = ToyEditorBridge("b".repeat(32), { "Bounce" }, holder) { dirty }
+        fixture.session.setEditor(editor)
+        fixture.session.openChat(editor.chatId)
+        assertTrue(fixture.session.send("draw a dot"))
+        val request = fixture.runner.request!!
+        val change = Toy(code = "def on_start():\n p=poly((6,6))")
+        assertNotNull(request.applyToy(change))
+        dirty = false
+        val other = FakeEditor(design())
+        fixture.session.setEditor(other)
+        assertNotNull(request.applyToy(change))
+        fixture.session.clearEditor(other)
+        holder.run { holder.state.setCode("def on_press():\n stop()") }
+        val manual = holder.state.toy
+        assertNotNull(request.applyToy(change))
+        assertEquals(manual, holder.state.toy)
+        fixture.session.clearEditor(editor)
+        assertNotNull(request.applyToy(change))
+        assertTrue(fixture.pending.records.isEmpty())
+        assertTrue(other.applied.isEmpty())
+        fixture.runner.awaiting.complete(success("Kept your edit"))
     }
 
     private companion object {

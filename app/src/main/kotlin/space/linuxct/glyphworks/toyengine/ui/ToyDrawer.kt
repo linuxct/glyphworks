@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.ui.design.DemoTarget
+import space.linuxct.glyphworks.ui.design.demoTarget
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.*
 import space.linuxct.glyphworks.ui.theme.GlyphSlider
@@ -43,10 +46,10 @@ private val AMBER_INK = Color(0xFF3A2A00)
 
 /** The bottom half: pick an action to add, or edit the parameters of the selected step. */
 @Composable
-fun ToyDrawer(holder: EditorHolder, modifier: Modifier = Modifier) {
+fun ToyDrawer(holder: EditorHolder, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState()) {
     @Suppress("UNUSED_VARIABLE") val rev = holder.rev
     val state = holder.state
-    Column(modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier.verticalScroll(scroll).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (val sel = holder.selection) {
             Selection.None -> Text(stringResource(R.string.toy_drawer_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             is Selection.AddAt -> ActionChips(holder, sel.slot)
@@ -72,7 +75,7 @@ private fun ActionChips(holder: EditorHolder, slot: Slot) {
             AssistChip(
                 onClick = { if (node != null) holder.add(slot, node) else hint = why },
                 label = { Text(stringResource(titleRes(a))) },
-                modifier = Modifier.testTag("chip-${a.name}"),
+                modifier = Modifier.testTag("chip-${a.name}").demoTarget(DemoTarget.TOY_ACTION, a.ordinal),
             )
         }
     }
@@ -208,7 +211,10 @@ private fun PolyEditor(node: TSet, ctx: EditorContext, commit: (TNode) -> Unit) 
     GlyphSlider(value = brightness.toFloat(), onValueChange = { with(brightness = it.toInt().coerceIn(0, 100)) }, valueRange = 0f..100f)
     call.args.forEachIndexed { i, p ->
         val pt = p as? Point ?: return@forEachIndexed
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = if (i == call.args.lastIndex) Modifier.demoTarget(DemoTarget.TOY_POINT, 0) else Modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(stringResource(R.string.toy_point_n, i + 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (call.args.size > 1) TextButton(onClick = { with(points = call.args.filterIndexed { j, _ -> j != i }) }) { Text(stringResource(R.string.toy_remove_point)) }
         }
@@ -217,7 +223,10 @@ private fun PolyEditor(node: TSet, ctx: EditorContext, commit: (TNode) -> Unit) 
         Label(R.string.toy_coord_y)
         ExprEditor(pt.y, ctx, COORD_KINDS, { y -> with(points = call.args.mapIndexed { j, q -> if (j == i) Point(pt.x, y) else q }) })
     }
-    OutlinedButton(onClick = { with(points = call.args + Point(IntLit(6), IntLit(6))) }, modifier = Modifier.testTag("add-point")) { Text(stringResource(R.string.toy_add_point)) }
+    OutlinedButton(
+        onClick = { with(points = call.args + Point(IntLit(6), IntLit(6))) },
+        modifier = Modifier.testTag("add-point").demoTarget(DemoTarget.TOY_POINT, 1),
+    ) { Text(stringResource(R.string.toy_add_point)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -231,14 +240,16 @@ private fun DoEditor(node: TDo, ctx: EditorContext, state: ToyEditorState, commi
                 for ((m, res) in listOf("move" to R.string.toy_move_by, "set_pos" to R.string.toy_move_to, "destroy" to R.string.toy_move_destroy)) FilterChip(
                     selected = c.name == m,
                     onClick = { commit(TDo(node.id, MethodCall(c.obj, m, if (m == "destroy") emptyList() else if (c.args.size == 2) c.args else listOf(IntLit(0), IntLit(0))))) },
-                    label = { Text(stringResource(res)) }, modifier = Modifier.testTag("method-$m"),
+                    label = { Text(stringResource(res)) },
+                    modifier = Modifier.testTag("method-$m").demoTarget(DemoTarget.TOY_MOVE, res),
                 )
             }
             if (c.name != "destroy" && c.args.size == 2) {
                 Label(R.string.toy_coord_x)
                 ExprEditor(c.args[0], ctx, COORD_KINDS, { commit(TDo(node.id, c.copy(args = listOf(it, c.args[1])))) })
                 Label(R.string.toy_coord_y)
-                ExprEditor(c.args[1], ctx, COORD_KINDS, { commit(TDo(node.id, c.copy(args = listOf(c.args[0], it)))) })
+                ExprEditor(c.args[1], ctx, COORD_KINDS, { commit(TDo(node.id, c.copy(args = listOf(c.args[0], it)))) },
+                    modifier = Modifier.demoTarget(DemoTarget.TOY_MOVE))
             }
         }
         is Call -> when (c.fn) {

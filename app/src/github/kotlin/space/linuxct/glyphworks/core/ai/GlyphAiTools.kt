@@ -27,12 +27,14 @@ import space.linuxct.glyphworks.core.design.MarqueeFont
 import space.linuxct.glyphworks.core.design.MarqueeText
 import space.linuxct.glyphworks.core.design.PokemonCodename
 import space.linuxct.glyphworks.matrix.PanelMask
+import space.linuxct.glyphworks.toyengine.Toy
 
 data class GlyphToolContext(
     val design: Design,
     val openVariant: PokemonCodename? = null,
     val selectedFrameIndex: Int = 0,
     val images: List<SourceImage> = emptyList(),
+    val toy: Toy? = null,
 ) {
     val allowedVariants: List<PokemonCodename>
         get() = PokemonCodename.entries.filter { design.variantFor(it) != null }
@@ -43,6 +45,7 @@ data class GlyphToolResult(
     val isError: Boolean = false,
     val design: Design? = null,
     val validated: Design? = null,
+    val toy: Toy? = null,
 )
 
 data class GlyphTool(

@@ -280,7 +280,6 @@ private fun CommunityBrowser(
                     },
                 )
             } else {
-                FilterRow(controller, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.community_not_configured), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("community-unconfigured"))
             }
         }

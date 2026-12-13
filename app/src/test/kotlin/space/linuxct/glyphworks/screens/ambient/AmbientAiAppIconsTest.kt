@@ -10,6 +10,21 @@ import space.linuxct.glyphworks.matrix.PanelMask
 
 class AmbientAiAppIconsTest {
     @Test
+    fun `settings show the full artwork without changing the animated frames`() {
+        for (size in listOf(13, 25)) for (app in AmbientAiApp.entries) {
+            val still = AmbientAiAppIcons.thumbnail(size, app)
+            val animated = AmbientAiAppIcons.frame(size, app, 0)
+            for (i in still.indices) {
+                assertEquals(animated[i] > 0, still[i] > 0)
+                assertTrue(still[i] >= animated[i])
+            }
+            if (app == AmbientAiApp.CHATGPT) assertTrue(still.sum() > animated.sum())
+            still.fill(0)
+            assertArrayEquals(animated, AmbientAiAppIcons.frame(size, app, 0))
+        }
+    }
+
+    @Test
     fun `Gemini and Claude pulse without moving or blanking their outlines`() {
         for (size in listOf(13, 25)) for (app in listOf(AmbientAiApp.GEMINI, AmbientAiApp.CLAUDE)) {
             val bright = AmbientAiAppIcons.frame(size, app, 0)

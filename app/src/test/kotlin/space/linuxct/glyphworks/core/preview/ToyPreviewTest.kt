@@ -8,6 +8,7 @@ import space.linuxct.glyphworks.core.PhoneStatusKind
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.WeatherPrefs
+import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
 import space.linuxct.glyphworks.core.design.*
 import space.linuxct.glyphworks.core.weather.WeatherCondition
 import space.linuxct.glyphworks.core.weather.WeatherSnapshot
@@ -64,6 +65,30 @@ class ToyPreviewTest {
                     assertFalse(first.contentEquals(preview.frame))
                 }
             }
+        }
+    }
+
+    @Test fun `each Ambient picker tile renders its own background without changing the running preview`() {
+        val prefs = FakePrefs().apply {
+            putString(PrefKeys.AMBIENT_BACKGROUNDS, "")
+            putBoolean(PrefKeys.AMBIENT_SHAKE_ACTIVATE, true)
+            putString(NotificationPrefs.STYLE, NotificationPrefs.BELL)
+        }
+        val before = prefs.map.toMap()
+        for (size in listOf(13, 25)) ToyPreview(size, prefs).use { preview ->
+            preview.select("battery")
+            val original = preview.frame
+            for (id in AmbientBackgrounds.orderedIds) {
+                val frame = preview.ambientThumbnail(id)
+                assertEquals(size * size, frame.size)
+                assertTrue("$size $id", frame.any { it > 0 })
+                assertArrayEquals(masked(frame, size), frame)
+                assertArrayEquals(frame, preview.ambientThumbnail(id))
+            }
+            assertArrayEquals(NotificationsRenderer.renderFrame(size, 7, NotificationPrefs.BELL),
+                preview.ambientThumbnail(AmbientBackgrounds.NOTIFICATIONS))
+            assertArrayEquals(original, preview.frame)
+            assertEquals(before, prefs.map)
         }
     }
 

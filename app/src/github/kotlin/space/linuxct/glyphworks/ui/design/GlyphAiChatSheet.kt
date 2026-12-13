@@ -36,14 +36,13 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.StopCircle
-import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,6 +75,7 @@ import kotlinx.coroutines.flow.collectLatest
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.ai.AttachedImage
 import space.linuxct.glyphworks.ai.ChatFailure
+import space.linuxct.glyphworks.ai.GlyphChatState
 import space.linuxct.glyphworks.ai.canReset
 import space.linuxct.glyphworks.core.ai.ChatMessage
 import space.linuxct.glyphworks.core.ai.ChatRole
@@ -83,8 +83,13 @@ import space.linuxct.glyphworks.core.ai.ChatToolNote
 import space.linuxct.glyphworks.core.ai.ChatTrace
 import space.linuxct.glyphworks.core.ai.GlyphAiOrchestrator
 import space.linuxct.glyphworks.core.ai.GlyphAiTools
+import space.linuxct.glyphworks.core.ai.ToyAiTools
+import space.linuxct.glyphworks.toyengine.Toy
+import space.linuxct.glyphworks.toyengine.ui.ToyCornerPreview
 import space.linuxct.glyphworks.ui.DIALOG_VERTICAL_MARGIN
 import space.linuxct.glyphworks.ui.MotionDialog
+import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
+import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 
 /**
  * An edge-to-edge [MotionDialog], which measures the window against the display and stops it
@@ -94,12 +99,12 @@ import space.linuxct.glyphworks.ui.MotionDialog
  * assistant's job is to change the canvas that is on screen now.
  */
 @Composable
-internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
+internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, onDismiss: () -> Unit) {
     val viewModel = glyphAiViewModel()
     // Held as the `State` as well as through the delegate: the auto-scroll below reads the
     // conversation from a `snapshotFlow`, which needs a state object to observe.
     val chatState = viewModel.chat.collectAsStateWithLifecycle()
-    val chat by chatState
+    val chat = chatState.value.takeIf { it.designId == designId } ?: GlyphChatState()
     val context = LocalContext.current
 
     var draft by rememberSaveable { mutableStateOf("") }
@@ -123,6 +128,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
                 var resetAsked by rememberSaveable { mutableStateOf(false) }
 
                 ChatHeader(
+                    toy = toy,
                     onClose = dismiss,
                     canReset = chat.canReset(),
                     onReset = { resetAsked = true },
@@ -137,6 +143,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
 
                 if (resetAsked) {
                     ResetChatDialog(
+                        forToy = toy != null,
                         onDismiss = { resetAsked = false },
                         onConfirm = {
                             resetAsked = false
@@ -214,7 +221,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (chat.restored && chat.messages.isEmpty() && !chat.sending) {
-                            item("empty") { ChatEmptyState() }
+                            item("empty") { ChatEmptyState(toy != null, draft.isBlank()) { draft = it } }
                         }
                         // Keyed by position, not content: the list only grows at the end,
                         // and two identical messages must not share a key.
@@ -222,7 +229,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
                             item(key = "m$index") { ChatBubble(message) }
                         }
                         if (chat.steps.isNotEmpty()) {
-                            item("steps") { StepList(chat.steps) }
+                            item("steps") { StepList(chat.steps, toy != null) }
                         }
                         if (chat.streaming.isNotEmpty()) {
                             item("streaming") { AssistantText(chat.streaming) }
@@ -254,7 +261,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
                         // Pinned above the composer, not left in the scrollback: the change
                         // it undoes happened on the canvas behind this window.
                         if (chat.canRevert) {
-                            RevertBanner(onRevert = { viewModel.revertLastChange() })
+                            RevertBanner(forToy = toy != null, onRevert = { viewModel.revertLastChange() })
                         }
 
                         if (chat.attachFailed) {
@@ -272,6 +279,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
                         }
 
                         Composer(
+                            forToy = toy != null,
                             draft = draft,
                             onDraftChange = { draft = it },
                             sending = chat.sending,
@@ -305,6 +313,7 @@ internal fun GlyphAiChatSheet(designId: String, onDismiss: () -> Unit) {
  */
 @Composable
 private fun ChatHeader(
+    toy: Toy?,
     onClose: () -> Unit,
     canReset: Boolean,
     onReset: () -> Unit,
@@ -319,10 +328,11 @@ private fun ChatHeader(
             Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.tut_close))
         }
         Text(
-            stringResource(R.string.ai_title),
+            stringResource(if (toy != null) R.string.ai_toy_title else R.string.ai_title),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
+        if (toy != null) ToyCornerPreview(toy)
         Box {
             IconButton(onClick = { menuOpen = true }) {
                 Icon(
@@ -376,12 +386,12 @@ private fun ChatHeader(
 }
 
 @Composable
-private fun ResetChatDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+private fun ResetChatDialog(forToy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ai_chat_reset_title)) },
-        text = { Text(stringResource(R.string.ai_chat_reset_body)) },
+        text = { Text(stringResource(if (forToy) R.string.ai_toy_reset_body else R.string.ai_chat_reset_body)) },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.ai_chat_reset_confirm)) }
         },
@@ -392,22 +402,32 @@ private fun ResetChatDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
 }
 
 @Composable
-private fun ChatEmptyState() {
+private fun ChatEmptyState(forToy: Boolean, canSuggest: Boolean, suggest: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
         Text(
-            stringResource(R.string.ai_chat_empty_title),
+            stringResource(if (forToy) R.string.ai_toy_empty_title else R.string.ai_chat_empty_title),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            stringResource(R.string.ai_chat_empty_body),
+            stringResource(if (forToy) R.string.ai_toy_empty_body else R.string.ai_chat_empty_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (forToy && canSuggest) {
+            Spacer(Modifier.height(16.dp))
+            for (id in listOf(R.string.ai_toy_example_bounce, R.string.ai_toy_example_moon, R.string.ai_toy_example_help)) {
+                val prompt = stringResource(id)
+                OutlinedButton(
+                    onClick = { suggest(prompt) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                ) { Text(prompt, textAlign = TextAlign.Center) }
+            }
+        }
     }
 }
 
@@ -484,14 +504,18 @@ private fun AssistantText(text: String) {
  * attempt lands as its own line the moment it resolves.
  */
 @Composable
-private fun StepList(steps: List<ChatToolNote>) {
+private fun StepList(steps: List<ChatToolNote>, forToy: Boolean) {
     Column(
         Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             stringResource(
-                if (steps.last().ok) R.string.ai_steps_title else R.string.ai_steps_title_retrying,
+                when {
+                    forToy -> R.string.ai_toy_steps
+                    steps.last().ok -> R.string.ai_steps_title
+                    else -> R.string.ai_steps_title_retrying
+                },
             ),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -534,7 +558,8 @@ private fun ToolNoteRow(note: ChatToolNote, attempt: Int) {
 private fun okText(note: ChatToolNote, attempt: Int): String {
     val res = toolNoteRes(note.name)
     return when {
-        note.changedDesign -> stringResource(R.string.ai_tool_applied)
+        note.name == ToyAiTools.APPLY && !note.changedDesign -> stringResource(R.string.ai_toy_unchanged)
+        note.changedDesign && note.name != ToyAiTools.APPLY -> stringResource(R.string.ai_tool_applied)
         // A name this build has no string for came from a newer one, so its stored wording
         // is the only truthful thing left to show.
         res == 0 -> note.label
@@ -634,13 +659,13 @@ private fun FailureCard(
 }
 
 @Composable
-private fun RevertBanner(onRevert: () -> Unit) {
+private fun RevertBanner(forToy: Boolean, onRevert: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            stringResource(R.string.ai_chat_changed),
+            stringResource(if (forToy) R.string.ai_toy_changed else R.string.ai_chat_changed),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
@@ -710,6 +735,7 @@ private fun AttachmentRow(attachments: List<AttachedImage>, onRemove: (Long) -> 
  */
 @Composable
 private fun Composer(
+    forToy: Boolean,
     draft: String,
     onDraftChange: (String) -> Unit,
     sending: Boolean,
@@ -732,7 +758,7 @@ private fun Composer(
             value = draft,
             onValueChange = onDraftChange,
             modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(R.string.ai_chat_hint)) },
+            placeholder = { Text(stringResource(if (forToy) R.string.ai_toy_hint else R.string.ai_chat_hint)) },
             enabled = !sending,
             // Grows to a few lines and then scrolls, so the field cannot swallow the
             // thread it sits under.
@@ -768,6 +794,9 @@ internal fun ChatTrace.messageRes(): Int = when (this) {
     ChatTrace.Thinking -> R.string.ai_trace_thinking
     ChatTrace.Processing -> R.string.ai_trace_processing
     is ChatTrace.RunningTool -> when (name) {
+        ToyAiTools.READ -> R.string.ai_toy_trace_read
+        ToyAiTools.CHECK -> R.string.ai_toy_trace_check
+        ToyAiTools.APPLY -> R.string.ai_toy_trace_apply
         GlyphAiTools.GET_CURRENT_DESIGN -> R.string.ai_trace_reading
         GlyphAiTools.APPLY_DESIGN -> R.string.ai_trace_applying
         GlyphAiTools.VALIDATE_DESIGN -> R.string.ai_trace_checking
@@ -778,6 +807,7 @@ internal fun ChatTrace.messageRes(): Int = when (this) {
 /** Underscores become spaces, because this lands in a sentence. */
 internal fun ChatTrace.messageArg(): String? = when (this) {
     is ChatTrace.RunningTool -> when (name) {
+        ToyAiTools.READ, ToyAiTools.CHECK, ToyAiTools.APPLY,
         GlyphAiTools.GET_CURRENT_DESIGN,
         GlyphAiTools.APPLY_DESIGN,
         GlyphAiTools.VALIDATE_DESIGN,
@@ -794,6 +824,11 @@ internal fun ChatTrace.messageArg(): String? = when (this) {
  * so a conversation from a newer build still says something true.
  */
 internal fun toolNoteRes(name: String): Int = when (name) {
+    ToyAiTools.READ -> R.string.ai_toy_read
+    ToyAiTools.CHECK -> R.string.ai_toy_checked
+    ToyAiTools.APPLY -> R.string.ai_toy_applied
+    ToyAiTools.ANIMATE -> R.string.ai_toy_anim
+    ToyAiTools.REMOVE -> R.string.ai_toy_remove
     GlyphAiTools.GET_CURRENT_DESIGN -> R.string.ai_tool_read
     GlyphAiTools.APPLY_DESIGN -> R.string.ai_tool_applied
     GlyphAiTools.VALIDATE_DESIGN -> R.string.ai_tool_checked
@@ -806,6 +841,8 @@ internal fun toolNoteRes(name: String): Int = when (name) {
  * rather than three identical errors. No 0 case, because an unknown tool still failed.
  */
 internal fun stepFailureRes(name: String): Int = when (name) {
+    ToyAiTools.CHECK -> R.string.ai_toy_check_failed
+    ToyAiTools.APPLY -> R.string.ai_toy_apply_failed
     GlyphAiTools.GET_CURRENT_DESIGN -> R.string.ai_step_read_failed
     GlyphAiTools.APPLY_DESIGN -> R.string.ai_step_apply_failed
     GlyphAiTools.VALIDATE_DESIGN -> R.string.ai_step_check_failed
@@ -822,7 +859,7 @@ internal fun stepOkArg(note: ChatToolNote, attempt: Int): Any? = when (note.name
 }
 
 internal fun stepFailureArg(note: ChatToolNote, attempt: Int): Any? = when (note.name) {
-    GlyphAiTools.GET_CURRENT_DESIGN -> null
+    ToyAiTools.CHECK, ToyAiTools.APPLY, GlyphAiTools.GET_CURRENT_DESIGN -> null
     GlyphAiTools.APPLY_DESIGN, GlyphAiTools.VALIDATE_DESIGN -> attempt
     else -> note.label
 }

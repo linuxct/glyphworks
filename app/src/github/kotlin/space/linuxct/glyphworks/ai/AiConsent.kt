@@ -50,6 +50,6 @@ class AiConsentStore(context: Context) : AiConsentStorage {
 
     private companion object {
         const val PREFS_NAME = "ai_consent"
-        const val KEY_ACCEPTED = "AI_DISCLOSURE_ACCEPTED"
+        const val KEY_ACCEPTED = "AI_DISCLOSURE_ACCEPTED_V2"
     }
 }

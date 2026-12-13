@@ -17,6 +17,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,13 +45,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -62,7 +67,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
@@ -150,8 +160,11 @@ private fun DesignDemoTour(onClose: () -> Unit) {
         Box(Modifier.fillMaxSize().swallowTouches())
         DemoOverlay(
             backdrop = captionSource,
-            step = step,
+            caption = step.caption,
+            target = step.target,
+            targetIndex = step.targetIndex,
             at = at,
+            count = DEMO_STEPS.size,
             targets = targets,
             ghost = ghost,
             onBack = { if (at > 0) index = at - 1 },
@@ -275,7 +288,7 @@ private fun DemoNewDesignSheet(sandbox: DemoSandbox) {
 }
 
 // Consuming on PointerEventPass.Initial is what makes this a swallow, not a fallback.
-private fun Modifier.swallowTouches(): Modifier = pointerInput(Unit) {
+internal fun Modifier.swallowTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
@@ -291,16 +304,24 @@ private val CAPTION_GAP = 16.dp
 
 private val GHOST_RADIUS = 20.dp
 
+/** A single permitted tap. Its bounds can be smaller than the highlighted group. */
+internal class DemoTap(val bounds: Rect, val label: String)
+
 @Composable
-private fun DemoOverlay(
+internal fun DemoOverlay(
     backdrop: Backdrop,
-    step: DemoStep,
+    caption: Int,
+    target: DemoTarget?,
+    targetIndex: Int?,
     at: Int,
+    count: Int,
     targets: DemoTargets,
     ghost: DemoGhost,
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
+    tap: DemoTap? = null,
+    illustration: (@Composable () -> Unit)? = null,
 ) {
     // Composed after the editor's own BackHandler, so the dispatcher reaches this one first.
     BackHandler(onBack = onSkip)
@@ -311,23 +332,16 @@ private fun DemoOverlay(
     val topInset = insets.getTop(density)
     val bottomInset = insets.getBottom(density)
 
-    var focus by remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(step, targets) {
-        val target = step.target
-        if (target == null) {
-            focus = null
-            return@LaunchedEffect
-        }
-        snapshotFlow {
-            step.targetIndex?.let { targets.boundsOf(target, it) } ?: targets.unionOf(target)
-        }.collect { focus = it }
+    val focus = target?.let {
+        if (targetIndex != null) targets.boundsOf(it, targetIndex) else targets.unionOf(it)
     }
 
     val hole = remember { Animatable(Rect.Zero, Rect.VectorConverter) }
     val holeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Rect>()
+    val currentFocus by rememberUpdatedState(focus)
     LaunchedEffect(hole) {
         var placed = false
-        snapshotFlow { focus }.collectLatest { rect ->
+        snapshotFlow { currentFocus }.collectLatest { rect ->
             if (rect == null) {
                 placed = false
                 return@collectLatest
@@ -374,11 +388,30 @@ private fun DemoOverlay(
         ghost.position?.let { drawGhost(it, ghost.press, ghostPx) }
     }
 
+    // Only the measured control advances a hands-on step. The scrim underneath
+    // still blocks unrelated editor actions, and Next remains a keyboard alternative.
+    if (tap != null && !tap.bounds.isEmpty) {
+        val hit = tap.bounds.inflate(padPx)
+        val shape = RoundedCornerShape(14.dp)
+        Box(
+            Modifier.absoluteOffset { IntOffset(hit.left.roundToInt(), hit.top.roundToInt()) }
+                .size(with(density) { hit.width.toDp() }, with(density) { hit.height.toDp() })
+                .testTag("demo-target")
+                .semantics { contentDescription = tap.label }
+                .clip(shape)
+                .clickable(role = Role.Button, onClick = onNext)
+                .padding(6.dp)
+                .border(1.5.dp, MaterialTheme.colorScheme.onSurface, shape),
+        )
+    }
+
     Box(Modifier.fillMaxSize()) {
         DemoCaption(
             backdrop = backdrop,
-            step = step,
+            caption = caption,
             at = at,
+            count = count,
+            illustration = illustration,
             onBack = onBack,
             onNext = onNext,
             onSkip = onSkip,
@@ -426,16 +459,18 @@ private const val GHOST_PRESS_RADIUS_FRACTION = 1.35f
 private const val GHOST_PRESS_WIDTH_FRACTION = 0.16f
 
 @Composable
-private fun DemoCaption(
+internal fun DemoCaption(
     backdrop: Backdrop,
-    step: DemoStep,
+    caption: Int,
     at: Int,
+    count: Int,
     onBack: () -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
+    illustration: (@Composable () -> Unit)? = null,
 ) {
-    val last = at == DEMO_STEPS.lastIndex
+    val last = at == count - 1
     Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
         val shape = glyphCorner(24.dp, 32.dp)
         Surface(
@@ -446,12 +481,15 @@ private fun DemoCaption(
         ) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Text(
-                    stringResource(R.string.demo_step_of, at + 1, DEMO_STEPS.size),
+                    stringResource(R.string.demo_step_of, at + 1, count),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(stringResource(step.caption), style = MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    illustration?.invoke()
+                    Text(stringResource(caption), style = MaterialTheme.typography.bodyMedium)
+                }
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onSkip) { Text(stringResource(R.string.demo_skip)) }

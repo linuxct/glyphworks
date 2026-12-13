@@ -1,15 +1,17 @@
 package space.linuxct.glyphworks.ai
 
 import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
 import space.linuxct.glyphworks.core.DebugLog
+import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.core.ai.ChatTranscript
 import space.linuxct.glyphworks.core.ai.ChatTranscriptCodec
 import space.linuxct.glyphworks.core.design.DesignCodec
 import space.linuxct.glyphworks.designs.replaceViaBackup
-import java.io.File
-import java.io.FileOutputStream
+import space.linuxct.glyphworks.toyengine.ToyStore
 
-/** One conversation per design, in credential-protected storage. Nothing here throws. */
+/** One conversation per design or toy, in credential-protected storage. Nothing here throws. */
 class ChatStore(
     context: Context,
     private val designIds: () -> Set<String>,
@@ -114,7 +116,9 @@ private const val BAK_SUFFIX = ".bak"
 
 /** Null for an id that may not name a file. Imported ids are somebody else's input. */
 internal fun chatFileName(designId: String): String? =
-    if (DesignCodec.isSafeId(designId)) designId + FILE_SUFFIX else null
+    if (DesignCodec.isSafeId(designId) ||
+        (designId.startsWith(FeedIds.TOY) && ToyStore.isSafeId(FeedIds.rawId(designId)))
+    ) designId + FILE_SUFFIX else null
 
 internal fun orphanChats(fileNames: List<String>, liveDesignIds: Set<String>): List<String> =
     fileNames.filter { name ->
@@ -124,7 +128,7 @@ internal fun orphanChats(fileNames: List<String>, liveDesignIds: Set<String>): L
             name.endsWith(FILE_SUFFIX) -> name.removeSuffix(FILE_SUFFIX)
             else -> return@filter false
         }
-        DesignCodec.isSafeId(id) && id !in liveDesignIds
+        chatFileName(id) != null && id !in liveDesignIds
     }
 
 internal fun deleteTranscript(directory: File, fileName: String): Boolean = try {

@@ -32,6 +32,10 @@ import space.linuxct.glyphworks.core.ai.ChatTranscript
 import space.linuxct.glyphworks.core.ai.ChatWire
 import space.linuxct.glyphworks.core.ai.GlyphAiOrchestrator
 import space.linuxct.glyphworks.core.ai.GlyphAiPrompt
+import space.linuxct.glyphworks.core.ai.GlyphAiTools
+import space.linuxct.glyphworks.core.ai.ToyAiPrompt
+import space.linuxct.glyphworks.core.ai.ToyAiTools
+import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.core.ai.GlyphChatClient
 import space.linuxct.glyphworks.core.ai.GlyphToolContext
 import space.linuxct.glyphworks.core.ai.PendingApply
@@ -85,6 +89,7 @@ class TurnRequest(
     val onTrace: (ChatTrace) -> Unit,
     val onToolNote: (ChatToolNote) -> Unit,
     val onTextDelta: (String) -> Unit,
+    val applyToy: (Toy) -> String? = { "No toy is open." },
 )
 
 /** Runs one turn against the model. The real one builds a [GlyphAiOrchestrator]. */
@@ -124,7 +129,12 @@ class GlyphAiSession internal constructor(
 
     private var turn: Job? = null
 
-    private var editor: GlyphEditorBridge? = null
+    // A toy can open the design editor on top of it. Restore the underlying bridge on return.
+    private val editors = linkedSetOf<GlyphEditorBridge>()
+    private val editor get() = editors.lastOrNull()
+
+    private data class ToyEdit(val id: String, val before: Toy, val after: Toy)
+    private var toyEdit: ToyEdit? = null
 
     private var revertSnapshot: Design? = null
 
@@ -185,7 +195,8 @@ class GlyphAiSession internal constructor(
 
     /** Also hands [bridge] anything the assistant finished while there was no editor. */
     fun setEditor(bridge: GlyphEditorBridge) {
-        editor = bridge
+        editors.add(bridge)
+        if (bridge is ToyEditorBridge) return
         scope.launch {
             try {
                 applyDeferred(bridge)
@@ -205,7 +216,7 @@ class GlyphAiSession internal constructor(
      * would remove the live editor. Never cancels the turn.
      */
     fun clearEditor(bridge: GlyphEditorBridge) {
-        if (editor === bridge) editor = null
+        editors.remove(bridge)
     }
 
     /**
@@ -216,13 +227,19 @@ class GlyphAiSession internal constructor(
      */
     fun openChat(designId: String) {
         val current = _chat.value
-        if (current.designId == designId && current.restored) return
+        val toy = editor as? ToyEditorBridge
+        val undoToy = toyEdit?.let { it.id == designId && toy?.chatId == designId && toy.matches(it.after) } == true
+        if (current.designId == designId && current.restored) {
+            if (toy != null) _chat.update { it.copy(canRevert = undoToy) }
+            return
+        }
         viewEpoch++
+        lastTurn = null
         _chat.value = GlyphChatState(
             designId = designId,
             // The banner is about the canvas, not the conversation. A deferred apply lands
             // before anybody opens the chat, and it still needs a way back.
-            canRevert = revertSnapshot != null && revertOf == designId,
+            canRevert = undoToy || (revertSnapshot != null && revertOf == designId),
         )
         openJob = scope.launch {
             // Through the queue, since a correction may be mid-flight on the same file.
@@ -322,9 +339,19 @@ class GlyphAiSession internal constructor(
      * undo, and keeping every snapshot would cost a megabyte of frames per turn.
      */
     fun revertLastChange() {
+        val toy = editor as? ToyEditorBridge
+        if (toy != null) {
+            val edit = toyEdit ?: return
+            if (edit.id != toy.chatId || edit.id != _chat.value.designId) return
+            toy.revert(edit.before, edit.after)
+            toyEdit = null
+            _chat.update { it.copy(canRevert = false) }
+            return
+        }
         val snapshot = revertSnapshot ?: return
         if (revertOf != _chat.value.designId) return
         val bridge = editor ?: return
+        if (bridge.snapshot().design.id != revertOf) return
         if (bridge.apply(snapshot) is GlyphApplyResult.Applied) {
             revertSnapshot = null
             revertOf = ""
@@ -342,6 +369,7 @@ class GlyphAiSession internal constructor(
         }
         val context = bridge.snapshot().copy(images = pending.images)
         val designId = _chat.value.designId
+        if (context.design.id != designId) return false
         // Captured before the new message is appended. The orchestrator takes the new turn
         // separately, so history holding it too would send it twice.
         val history = (if (record) transcript else transcript.withoutTrailingUser()).asInput()
@@ -407,6 +435,7 @@ class GlyphAiSession internal constructor(
                         history = history,
                         message = ChatMessageItem.user(pending.text, pending.imageDataUrls),
                         applyDesign = { design -> applyFromModel(design, designId, epoch) },
+                        applyToy = { next -> applyToy(context.toy, next, designId, epoch) },
                         onTrace = { trace ->
                             // The screen drops a preamble when a tool starts, so the
                             // checkpoint drops it too. See [onTrace].
@@ -488,14 +517,21 @@ class GlyphAiSession internal constructor(
         return true
     }
 
-    /**
-     * A failed turn that changed nothing stores nothing, or the thread would fill up with
-     * "couldn't reach the service"; one that changed the design has to be explainable
-     * later. The note carries [ChatMessage.error], which [ChatTranscript.asInput] drops, so
-     * the model never sees its own failures replayed.
-     */
+    /** A toy edit requires the original open document. Never defer it to the design store. */
+    private fun applyToy(expected: Toy?, next: Toy, id: String, epoch: Int): String? {
+        val live = editor as? ToyEditorBridge
+        if (expected == null || live?.chatId != id || viewEpoch != epoch) {
+            return "The original toy editor is no longer active. No change was made."
+        }
+        live.replace(expected, next)?.let { return it }
+        toyEdit = ToyEdit(id, expected, live.current)
+        updateFor(epoch) { it.copy(canRevert = true) }
+        return null
+    }
+
+    /** If a turn failed after a commit, the chat still needs to explain that change. */
     private fun noticeFor(result: GlyphAiOrchestrator.TurnResult.Failure): ChatMessage? {
-        if (result.appliedDesign == null) return null
+        if (result.appliedDesign == null && result.toolNotes.none { it.changedDesign }) return null
         return ChatMessage(
             role = ChatRole.ASSISTANT,
             text = notices.changedTheDesign(result.reason),
@@ -513,7 +549,7 @@ class GlyphAiSession internal constructor(
      */
     private fun applyFromModel(design: Design, designId: String, epoch: Int): String? {
         val bridge = editor
-        if (bridge == null) {
+        if (bridge == null || bridge is ToyEditorBridge || bridge.snapshot().design.id != designId) {
             if (designId.isBlank()) {
                 return "There is no design open to change."
             }
@@ -739,7 +775,7 @@ class GlyphAiSession internal constructor(
         }
 
         private fun build(app: Context): GlyphAiSession {
-            val chats = ChatStore(app) { Core.designStore.storedIds() }
+            val chats = ChatStore(app) { liveChatIds(Core.designStore, Core.toyStore) }
             val pending = PendingApplyStore(app)
             val client: GlyphChatClient by lazy { GlyphAiClient(TokenStore(app)) }
             return GlyphAiSession(
@@ -792,8 +828,11 @@ class GlyphAiSession internal constructor(
                         )
                 },
                 runner = TurnRunner { request ->
+                    val toy = request.context.toy
                     GlyphAiOrchestrator(
                         client = client,
+                        tools = if (toy != null) ToyAiTools(toy).build() else GlyphAiTools.build(),
+                        applyToy = request.applyToy,
                         // All three are read per turn, not once at build: each setting
                         // exists to rescue a turn you just watched go wrong, so it has to
                         // take effect on the very next message.
@@ -806,7 +845,7 @@ class GlyphAiSession internal constructor(
                         onTrace = request.onTrace,
                         onToolNote = request.onToolNote,
                     ).runTurn(
-                        instructions = GlyphAiPrompt.build(request.context.design),
+                        instructions = if (toy != null) ToyAiPrompt.instructions else GlyphAiPrompt.build(request.context.design),
                         history = request.history,
                         message = request.message,
                         context = request.context,

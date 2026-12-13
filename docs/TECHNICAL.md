@@ -37,6 +37,11 @@ A Jetpack Compose app styled to feel native to Nothing OS, with its tabs behind 
   questions for a new design, a stroke, an undo, a duplicate, a new frame, a drag, a frame duration,
   then **Design settings** for key mode and repeat. A spotlight and one line of text follow along.
   Nothing is saved, and it never touches the matrix.
+- **Build your first Glyph Toy** opens a temporary toy in the block editor. The user picks
+  **Create Polygon**, adds the first wing and watches the remaining corners join up. Then they
+  add **Move Polygon** under **On Button Press** and fly the ship in the live preview.
+  The same tutorial is available when choosing **Toy** in the Create dialog. Toy Builder offers
+  it once on the first successful open, unless the user already started the tutorial elsewhere.
 - **Hand over the Essential Key** — the steps in the system settings.
 - **Restricted settings** — the steps to unlock a sideloaded app, with a button to App info.
 
@@ -107,7 +112,7 @@ the Glyph Toys page.
 
 The build has one flavour dimension, `distribution`, with **`github`** and **`play`**.
 
-The Play build ships without the design assistant and without the update check. `src/github/`
+The Play build excludes the assistant for designs and toys and the update checker. `src/github/`
 holds `ai/`, `core/ai/`, `update/`, the AI dialogs and their strings; `src/play/` excludes them.
 Starting with 3.3.0, **Weather is in both flavours** and `INTERNET` is declared in the common
 manifest. Optional weather requests send approximate coordinates to Open-Meteo, which also receives
@@ -250,6 +255,9 @@ app/src/main/kotlin/space/linuxct/glyphworks/
 ```
 
 The assistant and update checker live under `app/src/github/kotlin/space/linuxct/glyphworks/`.
+`ToyAiTools` reuses the design tools through `ToyDesignBridge`. Each turn gets a private draft.
+`ToyAiChecks` parses and simulates it with demo sensors before `apply_toy` passes a single edit
+to the open builder. The builder rejects a stale result if the toy has changed or closed.
 
 ## Key behaviour, in detail
 

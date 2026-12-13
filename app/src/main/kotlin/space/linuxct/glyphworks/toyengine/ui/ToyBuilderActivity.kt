@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,8 +31,11 @@ import kotlinx.coroutines.withContext
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.FeedIds
+import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
+import space.linuxct.glyphworks.ui.MotionDialog
+import space.linuxct.glyphworks.ui.TourOfferCard
 import space.linuxct.glyphworks.ui.showOnMatrixMessage
 import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
 import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
@@ -57,7 +61,10 @@ class ToyBuilderActivity : ComponentActivity() {
                     }
                 }
                 PageBackdrop(Modifier.fillMaxSize()) {
-                    entry?.let { ToyEditorHost(Core.toyStore, it, onSaved = Core::refreshFeed, onClose = ::finish) }
+                    entry?.let {
+                        ToyEditorHost(Core.toyStore, it, onSaved = Core::refreshFeed, onClose = ::finish)
+                        ToyTourOffer()
+                    }
                 }
             }
         }
@@ -67,6 +74,30 @@ class ToyBuilderActivity : ComponentActivity() {
         private const val EXTRA_ID = "toy_id"
         fun intent(context: Context, id: String): Intent =
             Intent(context, ToyBuilderActivity::class.java).putExtra(EXTRA_ID, id)
+    }
+}
+
+/** Only a successfully opened document can trigger the offer. The tutorial uses its own editor. */
+@Composable
+private fun ToyTourOffer() {
+    var offering by rememberSaveable {
+        mutableStateOf(!Core.prefs.getBoolean(PrefKeys.TOY_TOUR_PROMPTED, PrefKeys.TOY_TOUR_PROMPTED_DEF))
+    }
+    if (!offering) return
+    LaunchedEffect(Unit) { Core.prefs.putBoolean(PrefKeys.TOY_TOUR_PROMPTED, true) }
+    val context = LocalContext.current
+    MotionDialog(onDismiss = { offering = false }) { dismiss ->
+        TourOfferCard(
+            title = stringResource(R.string.toy_demo_offer_title),
+            body = stringResource(R.string.toy_demo_offer_body),
+            confirmLabel = stringResource(R.string.toy_demo_offer_start),
+            onConfirm = {
+                offering = false
+                context.startActivity(ToyDemoActivity.intent(context))
+            },
+            dismissLabel = stringResource(R.string.create_tour_skip),
+            onDismiss = dismiss,
+        )
     }
 }
 
@@ -105,7 +136,7 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
     }
 
     val shownMessage = showOnMatrixMessage(afterEditor = false)
-    var editing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val scratch = remember { File(context.createDeviceProtectedStorageContext().filesDir, "toy-edit") }
     val editor = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
@@ -140,6 +171,7 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
     }
     ToyEditorScreen(
         holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = { flush(onSaved = onClose) },
+        toyId = entry.id,
         onTitleClick = { renaming = true },
         onShow = {
             // the autosave is debounced, so write what is on screen before the matrix reads it

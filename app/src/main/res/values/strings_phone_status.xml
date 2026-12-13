@@ -15,7 +15,7 @@
     <string name="toys_desc_hotspot">See when your phone is sharing its connection.</string>
 
     <string name="ambient_phone_status_title">Phone status indicators</string>
-    <string name="ambient_phone_status_intro">Show these icons over the Ambient background. Music and charging take priority.</string>
+    <string name="ambient_phone_status_intro">Choose when each icon takes over the display. Music and charging take priority.</string>
     <string name="ambient_phone_status_off">Off</string>
     <string name="ambient_phone_status_changes">On changes</string>
     <string name="ambient_phone_status_while_on">While enabled</string>

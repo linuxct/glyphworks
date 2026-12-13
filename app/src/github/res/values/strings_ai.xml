@@ -12,7 +12,7 @@
     <string name="section_ai_settings">AI settings</string>
     <!-- Assistant model (the model id the design assistant is asked for) -->
     <string name="pref_ai_model">Assistant model</string>
-    <string name="pref_ai_model_summary">The model the design assistant talks to. If it stops answering, put a working model id here — it applies to your next message.</string>
+    <string name="pref_ai_model_summary">The model used for designs and toys. If it stops answering, put a working model id here — it applies to your next message.</string>
     <string name="pref_ai_model_hint">Leave empty for %1$s</string>
     <string name="pref_ai_model_current">Asking for %1$s</string>
     <string name="pref_ai_rounds">Assistant tool rounds</string>
@@ -48,7 +48,7 @@
          design, the messages and any attached photo actually go. -->
     <string name="ai_action">Design with an assistant</string>
     <string name="ai_title">Design with an assistant</string>
-    <string name="ai_body_signed_out">Sign in with your OpenAI account and an assistant can help you design Glyph art — describing what you want instead of placing every dot by hand. Signing in opens your browser.</string>
+    <string name="ai_body_signed_out">Sign in with your OpenAI account to draw frames, make animations and write toy code together. Signing in opens your browser.</string>
     <string name="ai_body_signed_in">You\'re signed in with OpenAI. Opening the assistant…</string>
     <string name="ai_waiting">Waiting for you to finish in the browser…</string>
     <string name="ai_sign_in">Sign in</string>
@@ -63,8 +63,8 @@
          It has to answer three questions: what is sent, to whom, and what stays
          here. Declining is simply closing it — nothing is stored either way. -->
     <string name="ai_consent_title">Before you start</string>
-    <string name="ai_consent_body">To help with a design, the assistant is sent the design you have open — its artwork as text — along with the messages you type and any photo you attach. That goes to OpenAI, over the account you sign in with, and is subject to their terms and privacy policy.</string>
-    <string name="ai_consent_storage">Your conversation is kept on this phone, beside the design, and is deleted when the design is. Attached photos are not stored.</string>
+    <string name="ai_consent_body">When you send a message, the assistant can read and edit the open design or toy. OpenAI receives your messages, any photos you attach and the artwork or toy code the assistant reads. OpenAI’s terms and privacy policy apply.</string>
+    <string name="ai_consent_storage">GlyphWorks keeps a copy of the conversation on this phone until you reset it or delete the design or toy. Attached photos are not stored.</string>
     <string name="ai_consent_accept">I understand</string>
     <string name="ai_consent_decline">Not now</string>
     <!-- The conversation itself. -->
@@ -94,7 +94,7 @@
         <item quantity="other">%1$d photos</item>
     </plurals>
     <!-- What the assistant is doing, while it does it. One per ChatTrace. -->
-    <string name="ai_trace_thinking">Working out what to draw…</string>
+    <string name="ai_trace_thinking">Thinking…</string>
     <string name="ai_trace_processing">Reading what came back…</string>
     <string name="ai_trace_reading">Reading your design…</string>
     <string name="ai_trace_applying">Putting it on your canvas…</string>
@@ -149,7 +149,7 @@
     <!-- The same hole, arrived at the other way: something landed on the canvas
          and then the turn broke off. Vaguer on purpose — the reason is in the
          banner while it is showing, and this only has to account for the change. -->
-    <string name="ai_chat_notice_changed">I changed your design and then couldn\'t finish the rest of what you asked for. The change is on your canvas — say what to change, or undo it.</string>
+    <string name="ai_chat_notice_changed">I applied an edit but couldn’t finish my reply. You can try it, ask for another change or undo it.</string>
     <!-- The inverse of the two above, and the reason they exist at all. A turn
          that finishes with no editor open records the drawing and tells the model
          it worked, so the reply above it in this thread already says the design
@@ -166,4 +166,27 @@
          say "deleted": a correction is only ever written onto a conversation that
          still exists, and a deleted design has none. -->
     <string name="ai_chat_notice_deferred_missing">Correction: I finished that drawing while you were away, but I couldn\'t find the design it was for when the time came to put it on your canvas, so I dropped it.</string>
+    <string name="notif_ai_toy_title">Working on your toy</string>
+    <string name="ai_toy_trace_read">Reading the code and artwork…</string>
+    <string name="ai_toy_trace_check">Trying the toy with a button press…</string>
+    <string name="ai_toy_trace_apply">Updating your toy…</string>
+    <string name="ai_toy_check_failed">The draft didn’t pass the toy checks</string>
+    <string name="ai_toy_apply_failed">Couldn’t apply this edit</string>
+    <string name="notif_ai_toy_body">Working on “%1$s”. Tap to open Toy Builder.</string>
+    <string name="ai_toy_title">Build a toy</string>
+    <string name="ai_toy_empty_title">What should your toy do?</string>
+    <string name="ai_toy_empty_body">Describe what you want to see on the back of your phone and what should happen when you press the button. Tap the preview above to try it.</string>
+    <string name="ai_toy_example_bounce">Make a ball bounce around the edge. Reverse it when I press the button.</string>
+    <string name="ai_toy_example_moon">Draw the phases of the Moon. Show the next one on each press.</string>
+    <string name="ai_toy_example_help">Walk me through the code in this toy.</string>
+    <string name="ai_toy_hint">Ask about this toy…</string>
+    <string name="ai_toy_reset_body">This deletes the conversation from your phone. Your toy and all its edits stay as they are.</string>
+    <string name="ai_toy_changed">Tap the preview to try your toy.</string>
+    <string name="ai_toy_steps">Working on your toy…</string>
+    <string name="ai_toy_read">Read the code and artwork</string>
+    <string name="ai_toy_checked">Tested the draft in the simulator</string>
+    <string name="ai_toy_applied">Updated your toy</string>
+    <string name="ai_toy_unchanged">Your toy is unchanged</string>
+    <string name="ai_toy_anim">Sequenced the frames</string>
+    <string name="ai_toy_remove">Removed artwork from the draft</string>
 </resources>

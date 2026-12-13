@@ -33,6 +33,12 @@ class ToyStore internal constructor(private val dir: File, private val rename: (
     private fun json(id: String) = File(dir, "$id.json")
     private fun nameFile(id: String) = File(dir, "$id.name")
 
+    private val deletionListeners = CopyOnWriteArrayList<(String) -> Unit>()
+    internal fun addDeletionListener(listener: (String) -> Unit) { deletionListeners.add(listener) }
+    internal fun storedIds(): Set<String> = dir.list().orEmpty().mapNotNull { name ->
+        name.takeIf { it.endsWith(".json") }?.removeSuffix(".json")?.takeIf(::isSafeId)
+    }.toSet()
+
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
     fun addChangeListener(listener: () -> Unit) { changeListeners.add(listener) }
     fun removeChangeListener(listener: () -> Unit) { changeListeners.remove(listener) }
@@ -82,7 +88,10 @@ class ToyStore internal constructor(private val dir: File, private val rename: (
                 nameFile(id).delete()
                 true
             } catch (_: IOException) { false }
-        }.also(::notifyIfChanged)
+        }.also { deleted ->
+            if (deleted) deletionListeners.forEach { runCatching { it(id) } }
+            notifyIfChanged(deleted)
+        }
     }
 
     private fun replace(staged: File, target: File) {

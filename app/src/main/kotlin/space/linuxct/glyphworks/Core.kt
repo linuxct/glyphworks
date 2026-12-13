@@ -114,7 +114,6 @@ object Core {
         DebugLog.i("Core", "build ${android.os.Build.DISPLAY} -> lucent=$lucent")
         armToyProbe()
         designStore = DesignStore(app)
-        installOptionalHooks(app, designStore)
         glyphLink = GlyphLink(app, onFrameDisplayed = createReviewUsageRecorder(app, prefs))
         scheduler = AndroidRenderScheduler(checkNotNull(app.getSystemService(AlarmManager::class.java)))
         shake = ShakeDetector(app)
@@ -145,6 +144,7 @@ object Core {
         )
 
         toyStore = ToyStore.forApp(app)
+        installOptionalHooks(app, designStore, toyStore)
         feedScreens = FeedScreens(
             toys = { id -> toyStore.load(id)?.toy },
             designs = { id -> designStore.load(id) },

@@ -283,14 +283,18 @@
     <string name="pref_breathing_pace">Breathing pace (higher = slower)</string>
     <string name="pref_timer_duration">Timer duration (minutes)</string>
     <string name="pref_ambient_background">Background toys</string>
-    <string name="pref_ambient_night">Show background at night (23:00–06:00)</string>
-    <string name="pref_ambient_shake">Only show background for 30 s after a shake</string>
+    <string name="pref_ambient_night">Show at night</string>
+    <string name="pref_ambient_shake">Only show after a shake</string>
     <string name="pref_ambient_charging">Charging indicator</string>
-    <string name="pref_ambient_ai_app">AI app open on Glyph</string>
+    <string name="pref_ambient_ai_app">AI app icons</string>
     <string name="pref_ai_app_toy">Detect open AI apps</string>
-    <string name="pref_ambient_ai_app_disclosure">Off by default. If you turn this on, the GlyphWorks accessibility service receives window events from all apps to detect when you enter or leave ChatGPT, Claude, or Gemini. It checks package names and, only for the shared Google app, the window class to distinguish supported Gemini windows from Google Search. It shows the app’s icon, not whether AI is responding. GlyphWorks cannot read window contents and does not log, save, or send app-open data.\n\nRequires the GlyphWorks accessibility service and Capture Essential Key to be enabled. Phone (3) users without the service enabled will not see these icons.</string>
-    <string name="pref_ambient_shared_settings">Individual toy settings also apply in Ambient. The charging display and Battery gauge background use your Battery settings. Configure Notifications, Weather, Clock (themed), and Visualizer through their own settings.</string>
-    <string name="pref_ambient_battery_settings">Battery settings</string>
+    <string name="ai_app_chatgpt" translatable="false">ChatGPT</string>
+    <string name="ai_app_claude" translatable="false">Claude</string>
+    <string name="ai_app_gemini" translatable="false">Gemini</string>
+    <string name="pref_ai_app_purpose">The icon shows which app is open. It can’t tell you if the app is responding.</string>
+    <string name="pref_ambient_ai_app_disclosure">Off by default. When enabled, the GlyphWorks accessibility service receives window events from all apps. It checks package names and, in the Google app, the window class to tell Gemini from Search.\n\nGlyphWorks can’t read window contents. It never logs, saves or sends which apps you open.</string>
+    <string name="pref_ai_app_requirements">Requires the accessibility service and Capture Essential Key, including on Phone (3).</string>
+    <string name="pref_ambient_shared_settings">Shared toy settings</string>
     <string name="pref_visualizer_theme">Visualizer theme</string>
     <string name="pref_visualizer_tuning">Response speed (1 = calmest, 6 = snappiest)</string>
     <string name="pref_custom_design">Design to play</string>

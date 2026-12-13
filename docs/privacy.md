@@ -131,7 +131,7 @@ Designs in the Create tab are `glyph.design` JSON files in app-private device-pr
 They contain the artwork, design name, and creator name you provide. Sharing a design or interactive
 toy gives read access to a copy of that single file to the app you choose in Android's share sheet.
 For toys the file includes the title, author, artwork and program. Copies prepared for sharing
-are cleaned from the cache after a day. The GitHub assistant can send design inputs when you use
+are cleaned from the cache after a day. The GitHub assistant can send artwork and toy code when you use
 that feature, as described below.
 
 Preferences, including enabled toys, Ambient backgrounds, brightness and creator name, are stored
@@ -165,8 +165,12 @@ release are available in the repository.
 
 The GitHub build includes three additional network features whose code is absent from the Play build:
 
-- The **design assistant** sends your prompts and the design inputs you provide to OpenAI over
-  HTTPS using your account. Review the feature's setup information and
+- The **assistant for designs and toys** uses your OpenAI account. When you send a message,
+  OpenAI receives your prompt, recent conversation and any images you attach over HTTPS.
+  The assistant can read the open design or toy, including its code, frames and animations.
+  Toy previews use simulated sensor readings. GlyphWorks keeps a local conversation for each
+  design or toy. Reset the chat or delete the item to remove that copy. Attached images are
+  left out of the saved conversation. Review the setup information and
   [OpenAI's privacy policy](https://openai.com/policies/privacy-policy/) before using it.
 - The **update checker** requests release information from GitHub's Releases API, normally once a
   day, and can download a release you choose. GitHub receives the request and your IP address;

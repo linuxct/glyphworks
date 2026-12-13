@@ -129,6 +129,7 @@ import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.toyengine.ToyThumbnail as EngineThumbnail
 import space.linuxct.glyphworks.toyengine.ui.MatrixDisc
 import space.linuxct.glyphworks.toyengine.ui.ToyBuilderActivity
+import space.linuxct.glyphworks.toyengine.ui.ToyDemoActivity
 import space.linuxct.glyphworks.toyengine.ui.playOnMatrix
 import space.linuxct.glyphworks.ui.design.DemoTarget
 import space.linuxct.glyphworks.ui.design.DesignDemoActivity
@@ -511,7 +512,7 @@ internal fun shouldOfferCreateTour(visited: Boolean, prompted: Boolean, inDemo: 
     visited && !prompted && !inDemo
 
 @Composable
-private fun TourOfferCard(
+internal fun TourOfferCard(
     title: String,
     body: String,
     confirmLabel: String?,
@@ -1082,7 +1083,15 @@ internal fun NewDesignFields(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (kind == NewItemKind.TOY) return@Column
+        if (kind == NewItemKind.TOY) {
+            if (LocalDemoTargets.current == null) {
+                val context = LocalContext.current
+                TextButton(onClick = { context.startActivity(ToyDemoActivity.intent(context)) }) {
+                    Text(stringResource(R.string.toy_demo_try))
+                }
+            }
+            return@Column
+        }
         val targetOptions = remember { designTargetOptions() }
 
         Spacer(Modifier.height(16.dp))

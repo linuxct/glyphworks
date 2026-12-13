@@ -36,8 +36,8 @@ android {
         applicationId = "space.linuxct.glyphworks"
         minSdk = 33
         targetSdk = 37
-        versionCode = 42
-        versionName = "3.9.0"
+        versionCode = 43
+        versionName = "4.0.0"
     }
 
     signingConfigs {
@@ -71,7 +71,7 @@ android {
 
     // ---------- distribution flavours ----------
     //
-    // The Play build excludes the design assistant and update checker from the APK.
+    // The Play build excludes the design and toy assistant and update checker from the APK.
     // Their code and strings belong only to the GitHub source set, not behind a
     // runtime switch. Weather is a common feature from 3.3.0 onward, so INTERNET
     // is now in the common manifest and both flavours disclose weather requests.

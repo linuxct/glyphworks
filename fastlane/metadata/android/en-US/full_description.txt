@@ -1,0 +1,34 @@
+Can you play Dino Run on the back of a Nothing Phone (4a) Pro?
+
+Yes! And in case you’re wondering where the Glyph Button is on the (4a) Pro, there isn’t one. That’s where the Essential Key comes in. 😉
+
+GlyphWorks lets you switch between Glyph Toys and interact with them even with your phone locked. In Dino Run, press the Essential Key once to start running and again to jump over the cacti. By default, two presses switch toys and three take you back to the first one in your list.
+
+On the Nothing Phone (3) you can use the Glyph Button directly. These are the only two phones supported.
+
+What else can I do with the Glyph Matrix?
+
+GlyphWorks comes with 29 toys. If you like leaving your phone face down on your desk, have a look at Ambient. Pick a clock, then add the weather and your notification count. Press the key to switch between them, or have them alternate every 15 seconds. You can even enable the wattage display in Battery settings to see how fast your phone is charging.
+
+Now Playing scrolls the song title and artist across the matrix. Or, if you’re curious as to how much water fits in a Glyph Matrix, select Water in Fluid Simulation’s settings and tilt your phone!
+
+Can I make my own Glyph Toys?
+
+Yes, and you already have 15 examples to play with under Your toys and designs. Open Heart and press the button in the preview. It’ll beat twice as fast. Have a look at the blocks under On Button Press to see how it works, or change the animation under Custom frames.
+
+You can draw frame by frame, build a toy using blocks or code and send the whole thing to a friend as a single file. No account required.
+
+A note on permissions
+
+GlyphWorks uses Android’s AccessibilityService API to recognise Essential Key presses, including on the lock screen and Always-On Display. It can dismiss Essential Space or Essential Recorder if either opens as a result. You can turn key capture off from Quick Settings.
+
+If you opt in to showing icons for ChatGPT, Claude or Gemini, the service also receives window events from all apps. While unlocked, it checks the package name and, for the Google app, the window class. It can’t read your screen and keeps no app usage history. Accessibility data stays on your phone.
+
+Notification access lets GlyphWorks count dismissible notifications and get the song and artist from your media player. It doesn’t read message text. Android requires microphone permission for the music visualiser, which analyses audio playing on the device. It doesn’t listen to your surroundings or record audio.
+
+Weather is optional. It sends approximate coordinates to Open-Meteo, which also receives your IP address. Background location lets Weather follow you while the phone is locked.
+
+GlyphWorks is free and open source, with no ads or analytics.
+https://github.com/linuxct/glyphworks
+
+Developed by linuxct. Unaffiliated with Nothing Technology Limited.

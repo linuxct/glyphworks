@@ -43,7 +43,7 @@ import space.linuxct.glyphworks.ui.dialogCardWidth
  * dialog nobody can see would hold port 1455 for ten minutes and break the next attempt.
  */
 @Composable
-internal fun GlyphAiSignInDialog(onDismiss: () -> Unit) {
+internal fun GlyphAiSignInDialog(forToy: Boolean = false, onDismiss: () -> Unit) {
     val viewModel = glyphAiViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -64,7 +64,7 @@ internal fun GlyphAiSignInDialog(onDismiss: () -> Unit) {
                     .padding(horizontal = 20.dp, vertical = 18.dp),
             ) {
                 Text(
-                    stringResource(R.string.ai_title),
+                    stringResource(if (forToy) R.string.ai_toy_title else R.string.ai_title),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Spacer(Modifier.height(12.dp))

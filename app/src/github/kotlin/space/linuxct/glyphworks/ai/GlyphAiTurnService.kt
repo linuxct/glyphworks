@@ -10,6 +10,8 @@ import android.os.IBinder
 import space.linuxct.glyphworks.App
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.DebugLog
+import space.linuxct.glyphworks.core.FeedIds
+import space.linuxct.glyphworks.toyengine.ui.ToyBuilderActivity
 import space.linuxct.glyphworks.ui.design.DesignEditorActivity
 
 /**
@@ -46,19 +48,21 @@ class GlyphAiTurnService : Service() {
 
     private fun buildNotification(designId: String, designName: String): Notification {
         val name = designName.ifBlank { getString(R.string.pref_custom_unnamed) }
+        val toy = designId.startsWith(FeedIds.TOY)
         val builder = Notification.Builder(this, App.CHANNEL_AI)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.notif_ai_turn_title))
-            .setContentText(getString(R.string.notif_ai_turn_body, name))
+            .setContentTitle(getString(if (toy) R.string.notif_ai_toy_title else R.string.notif_ai_turn_title))
+            .setContentText(getString(if (toy) R.string.notif_ai_toy_body else R.string.notif_ai_turn_body, name))
             .setOngoing(true)
             .setProgress(0, 0, true)
         if (designId.isNotBlank()) {
+            val open = if (toy) ToyBuilderActivity.intent(this, FeedIds.rawId(designId))
+                else DesignEditorActivity.intent(this, designId)
             builder.setContentIntent(
                 PendingIntent.getActivity(
                     this,
                     0,
-                    DesignEditorActivity.intent(this, designId)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )

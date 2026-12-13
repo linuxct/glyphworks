@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.Icons
@@ -58,14 +59,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlin.math.roundToInt
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.ui.ToyAssistantAction
 import space.linuxct.glyphworks.toyengine.ToyBudget
+import space.linuxct.glyphworks.ui.design.DemoTarget
+import space.linuxct.glyphworks.ui.design.LocalDemoTargets
 import space.linuxct.glyphworks.ui.design.PreviewVisibilityAction
+import space.linuxct.glyphworks.ui.design.demoTarget
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
 import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
@@ -73,12 +79,21 @@ import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 private val WARN_BG = Color(0xFFFFB300)
 
 private enum class TopView { BLOCKS, CODE }
-private enum class CodeExit { BLOCKS, FRAMES, CLOSE }
+private enum class CodeExit { BLOCKS, FRAMES, ASSISTANT, CLOSE }
 
 /** Blocks and Code share the toy; the corner player only shows the last applied version. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, modifier: Modifier = Modifier, onTitleClick: (() -> Unit)? = null, onShow: (() -> Unit)? = null) {
+fun ToyEditorScreen(
+    holder: EditorHolder,
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    onTitleClick: (() -> Unit)? = null,
+    onShow: (() -> Unit)? = null,
+    toyId: String? = null,
+) {
+    var assistantOpen by rememberSaveable(toyId) { mutableStateOf(false) }
     var view by rememberSaveable { mutableStateOf(TopView.BLOCKS) }
     var pendingExit by rememberSaveable { mutableStateOf<CodeExit?>(null) }
     var leaveProblem by rememberSaveable { mutableStateOf("") }
@@ -92,6 +107,7 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, mo
         when (exit) {
             CodeExit.BLOCKS -> view = TopView.BLOCKS
             CodeExit.FRAMES -> holder.selection = Selection.Frames
+            CodeExit.ASSISTANT -> assistantOpen = true
             CodeExit.CLOSE -> onClose()
         }
     }
@@ -125,12 +141,13 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, mo
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         // Resize the code viewport above the IME without panning the window or moving the toolbar.
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { leave(CodeExit.CLOSE) }, modifier = Modifier.testTag("editor-back")) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.editor_close))
                 }
                 Text(
                     title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize),
                     modifier = Modifier.weight(1f).let { m -> if (onTitleClick != null) m.clickable(onClick = onTitleClick) else m }.testTag("toy-title"),
                 )
                 ToySizeAction(holder.state.reading)
@@ -140,6 +157,13 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, mo
                     }
                 }
                 PreviewVisibilityAction(previewShown) { previewShown = !previewShown }
+                if (toyId != null) {
+                    ToyAssistantAction(
+                        id = toyId, title = title, holder = holder, hasDraft = { draft.dirty },
+                        open = assistantOpen, onOpen = { leave(CodeExit.ASSISTANT) },
+                        onDismiss = { assistantOpen = false },
+                    )
+                }
                 IconButton(onClick = holder::undo, enabled = holder.state.canUndo, modifier = Modifier.testTag("undo")) {
                     Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = stringResource(R.string.editor_undo))
                 }
@@ -185,7 +209,7 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, mo
                         Text(stringResource(R.string.toy_custom_frames), modifier = Modifier.padding(start = 6.dp))
                     }
                 }
-                if (previewShown) ToyCornerPreview(holder.state.toy)
+                if (previewShown && !assistantOpen) ToyCornerPreview(holder.state.toy, Modifier.demoTarget(DemoTarget.LIVE_PREVIEW))
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp)) {
                 when (view) {
@@ -195,7 +219,10 @@ fun ToyEditorScreen(holder: EditorHolder, title: String, onClose: () -> Unit, mo
             }
         }
     }
-    if (holder.selection != Selection.None) ToySheet(
+    if (LocalDemoTargets.current != null) {
+        // A modal sheet would open another window above the tutorial spotlight.
+        if (holder.selection != Selection.None) ToyDemoDrawer(holder)
+    } else if (holder.selection != Selection.None) ToySheet(
         onDismiss = { holder.selection = Selection.None },
     ) {
         ToyDrawer(holder, Modifier.fillMaxSize())

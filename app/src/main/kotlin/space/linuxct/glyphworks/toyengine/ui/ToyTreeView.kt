@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import space.linuxct.glyphworks.R
+import space.linuxct.glyphworks.ui.design.DemoTarget
+import space.linuxct.glyphworks.ui.design.demoTarget
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.Hook
 import space.linuxct.glyphworks.toyengine.editor.Slot
@@ -62,7 +64,7 @@ fun ToyTreeView(holder: EditorHolder, modifier: Modifier = Modifier) {
 @Composable
 private fun HookBranch(title: Int, hook: Hook, nodes: List<TNode>, holder: EditorHolder) {
     var open by rememberSaveable(hook) { mutableStateOf(true) }
-    Column(Modifier.testTag("hook-${hook.name}")) {
+    Column(Modifier.testTag("hook-${hook.name}").demoTarget(DemoTarget.TOY_HOOK, hook.ordinal)) {
         Row(
             Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -88,7 +90,9 @@ private fun NodeList(nodes: List<TNode>, slot: Slot, holder: EditorHolder) {
         val adding = (holder.selection as? Selection.AddAt)?.slot == slot
         TextButton(
             onClick = { holder.selection = Selection.AddAt(slot) },
-            modifier = Modifier.testTag("add-${slotTag(slot)}"),
+            modifier = Modifier.testTag("add-${slotTag(slot)}").then(
+                if (slot is Slot.Root) Modifier.demoTarget(DemoTarget.TOY_ADD, slot.hook.ordinal) else Modifier,
+            ),
         ) {
             Text(
                 stringResource(R.string.toy_add_action),

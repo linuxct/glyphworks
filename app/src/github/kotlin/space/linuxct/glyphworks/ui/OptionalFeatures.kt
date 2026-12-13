@@ -31,8 +31,8 @@ internal fun scheduleUpdateCheck(context: Context) {
     UpdateCheckWorker.schedule(context)
 }
 
-internal fun installOptionalHooks(app: Context, store: DesignStore) {
-    DesignChatCleanup.install(app, store)
+internal fun installOptionalHooks(app: Context, store: DesignStore, toys: space.linuxct.glyphworks.toyengine.ToyStore) {
+    DesignChatCleanup.install(app, store, toys)
 }
 
 @Composable

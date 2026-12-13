@@ -119,6 +119,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -163,22 +164,19 @@ import kotlinx.coroutines.launch
 import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
-import space.linuxct.glyphworks.ui.theme.fullContrastListItemColors
 import space.linuxct.glyphworks.ui.theme.fullContrastToggleColors
 import space.linuxct.glyphworks.ui.theme.fullContrastTopAppBarColors
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.DebugLog
-import space.linuxct.glyphworks.core.PhoneStatusKind
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.WeatherPrefs
 import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
 import space.linuxct.glyphworks.notifications.NotificationAccess
 import space.linuxct.glyphworks.core.design.DesignCodec
-import space.linuxct.glyphworks.screens.ambient.PHONE_STATUS_OVERLAY_ORDER
-import space.linuxct.glyphworks.screens.ambient.overlayPreferenceKey
 import space.linuxct.glyphworks.ui.design.DemoTarget
+import space.linuxct.glyphworks.toyengine.ui.ToyDemoActivity
 import space.linuxct.glyphworks.ui.design.DesignDemoActivity
 import space.linuxct.glyphworks.ui.design.demoTarget
 import space.linuxct.glyphworks.ui.theme.GlyphRadioButton
@@ -1359,6 +1357,13 @@ private fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
             }
             item {
                 SetupRow(
+                    title = stringResource(R.string.tut_toy_title),
+                    subtitle = stringResource(R.string.tut_toy_subtitle),
+                    good = null,
+                ) { context.startActivity(ToyDemoActivity.intent(context)) }
+            }
+            item {
+                SetupRow(
                     title = stringResource(R.string.tut_handover_title),
                     subtitle = stringResource(R.string.tut_handover_subtitle),
                     good = null,
@@ -1827,38 +1832,61 @@ private fun UnsupportedDeviceScreen() {
 
 @Composable
 internal fun ScreenSettingsDialog(id: String, onDismiss: () -> Unit) {
+    // Keep one dialog window and one backdrop. Back returns to the same spot in Ambient.
+    var detail by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    val page = detail ?: id
+    val pages = rememberSaveableStateHolder()
+    val back: () -> Unit = { if (detail == null) onDismiss() else detail = null }
+    val title = when (page) {
+        "ambient" -> R.string.ambient_title
+        "ambient_displays" -> R.string.ambient_cycle_backgrounds
+        "ambient_visibility" -> R.string.ambient_visibility
+        "ambient_status" -> R.string.ambient_phone_status_title
+        "ambient_ai" -> R.string.pref_ambient_ai_app
+        else -> SCREEN_DISPLAY_NAMES[page] ?: R.string.settings
+    }
     GlyphAlertDialog(
         modifier = Modifier
             .padding(horizontal = DIALOG_HORIZONTAL_MARGIN, vertical = DIALOG_VERTICAL_MARGIN)
-            .fillMaxWidth().testTag("settings-$id"),
+            .fillMaxWidth().testTag("settings-$page"),
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        onDismissRequest = onDismiss,
+        onDismissRequest = back,
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("OK") }
+            TextButton(onClick = back) {
+                Text(stringResource(if (detail == null) android.R.string.ok else R.string.onb_back))
+            }
         },
-        title = { Text(stringResource(SCREEN_DISPLAY_NAMES[id] ?: R.string.settings)) },
+        title = { Text(stringResource(title)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                when (id) {
-                    "clock" -> ClockSettings()
-                    "dice" -> DiceSettings()
-                    "coin" -> CoinSettings()
-                    "battery" -> BatterySettings()
-                    "breathing" -> BreathingSettings()
-                    "timer" -> TimerSettings()
-                    "fluid" -> FluidSettings()
-                    "ai_app" -> AiAppToggle(
-                        R.string.pref_ai_app_toy,
-                        PrefKeys.AI_APP_TOY_ENABLED,
-                        PrefKeys.AI_APP_TOY_ENABLED_DEF,
-                    )
-                    "visualizer" -> VisualizerSettings()
-                    "ambient" -> AmbientSettings()
-                    "cellular" -> CellularStatusPermission()
-                    "custom" -> CustomDesignSettings()
-                    "notifications" -> NotificationsSettings()
-                    "playback" -> PlaybackSettings()
-                    "weather" -> WeatherSettings()
+            pages.SaveableStateProvider(page) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    when (page) {
+                        "clock" -> ClockSettings()
+                        "dice" -> DiceSettings()
+                        "coin" -> CoinSettings()
+                        "battery" -> BatterySettings()
+                        "breathing" -> BreathingSettings()
+                        "timer" -> TimerSettings()
+                        "fluid" -> FluidSettings()
+                        "ai_app" -> AiAppToggle(
+                            PrefKeys.AI_APP_TOY_ENABLED,
+                            PrefKeys.AI_APP_TOY_ENABLED_DEF,
+                        )
+                        "visualizer" -> VisualizerSettings()
+                        "ambient" -> AmbientSettings { detail = it }
+                        "ambient_displays" -> AmbientDisplayPicker()
+                        "ambient_visibility" -> AmbientVisibilitySettings()
+                        "ambient_status" -> PhoneStatusOverlaySettings()
+                        "ambient_ai" -> AiAppToggle(
+                            PrefKeys.AMBIENT_SHOW_AI_APP,
+                            PrefKeys.AMBIENT_SHOW_AI_APP_DEF,
+                        )
+                        "cellular" -> CellularStatusPermission()
+                        "custom" -> CustomDesignSettings()
+                        "notifications" -> NotificationsSettings()
+                        "playback" -> PlaybackSettings()
+                        "weather" -> WeatherSettings()
+                    }
                 }
             }
         },
@@ -1995,125 +2023,12 @@ private fun CustomDesignSettings() {
 }
 
 @Composable
-private fun AmbientSettings() {
-    val selected by rememberPref(PrefKeys.AMBIENT_BACKGROUNDS) { AmbientBackgrounds.readSelection(it) }
-    val automatic by rememberPref(PrefKeys.AMBIENT_AUTO_CYCLE) {
-        it.getBoolean(PrefKeys.AMBIENT_AUTO_CYCLE, PrefKeys.AMBIENT_AUTO_CYCLE_DEF)
-    }
-    var informationSettings by remember { mutableStateOf<String?>(null) }
-    PhoneStatusOverlaySettings()
-    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-    ChoiceGroupLabel(stringResource(R.string.ambient_cycle_backgrounds))
-    Text(
-        stringResource(R.string.ambient_cycle_explanation),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    val labels = listOf(
-        R.string.ambient_cycle_digital_clock, R.string.ambient_cycle_analog_clock,
-        R.string.ambient_cycle_connection, R.string.ambient_cycle_battery_text,
-        R.string.ambient_cycle_speed, R.string.ambient_cycle_tilt_ball,
-        R.string.ambient_cycle_pixel_clock, R.string.ambient_cycle_battery_gauge,
-        R.string.ambient_cycle_solar_path, R.string.ambient_cycle_moon_phase,
-        R.string.screen_notifications, R.string.screen_weather,
-    )
-    AmbientBackgrounds.orderedIds.forEachIndexed { index, id ->
-        InformationSwitch(stringResource(labels[index]), id in selected) { checked ->
-            Core.prefs.putString(
-                PrefKeys.AMBIENT_BACKGROUNDS,
-                AmbientBackgrounds.encode(if (checked) selected + id else selected - id),
-            )
-        }
-    }
-    InformationSwitch(stringResource(R.string.ambient_cycle_automatic), automatic) {
-        Core.prefs.putBoolean(PrefKeys.AMBIENT_AUTO_CYCLE, it)
-    }
-    Text(
-        stringResource(R.string.ambient_cycle_automatic_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    InformationToySetupRows(
-        notifications = AmbientBackgrounds.NOTIFICATIONS in selected,
-        weather = AmbientBackgrounds.WEATHER in selected,
-        onConfigure = { informationSettings = it },
-    )
-    PrefSwitch(stringResource(R.string.pref_ambient_night), PrefKeys.AMBIENT_NIGHT_VISIBLE, PrefKeys.AMBIENT_NIGHT_VISIBLE_DEF)
-    PrefSwitch(stringResource(R.string.pref_ambient_shake), PrefKeys.AMBIENT_SHAKE_ACTIVATE, PrefKeys.AMBIENT_SHAKE_ACTIVATE_DEF)
-    PrefSwitch(stringResource(R.string.pref_ambient_charging), PrefKeys.AMBIENT_USE_CHARGING, PrefKeys.AMBIENT_USE_CHARGING_DEF)
-    AiAppToggle(
-        R.string.pref_ambient_ai_app,
-        PrefKeys.AMBIENT_SHOW_AI_APP,
-        PrefKeys.AMBIENT_SHOW_AI_APP_DEF,
-    )
-    Text(
-        stringResource(R.string.pref_ambient_shared_settings),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 12.dp),
-    )
-    TextButton(onClick = { informationSettings = "battery" }) {
-        Text(stringResource(R.string.pref_ambient_battery_settings))
-    }
-    informationSettings?.let { id -> ScreenSettingsDialog(id) { informationSettings = null } }
-}
-
-@Composable
-private fun PhoneStatusOverlaySettings() {
-    ChoiceGroupLabel(stringResource(R.string.ambient_phone_status_title))
-    Text(
-        stringResource(R.string.ambient_phone_status_intro),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    val choices = listOf(
-        stringResource(R.string.ambient_phone_status_off),
-        stringResource(R.string.ambient_phone_status_changes),
-        stringResource(R.string.ambient_phone_status_while_on),
-        stringResource(R.string.ambient_phone_status_both),
-    )
-    for (kind in PHONE_STATUS_OVERLAY_ORDER) {
-        val key = kind.overlayPreferenceKey()
-        val modes = if (kind == PhoneStatusKind.RINGER) choices.take(2) else choices
-        val selection by rememberPref(key) { it.getInt(key, 0) }
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            ListItem(
-                onClick = { expanded = true },
-                colors = fullContrastListItemColors(),
-                contentPadding = PREF_SWITCH_PADDING,
-                supportingContent = { Text(modes.getOrElse(selection) { modes.first() }) },
-                trailingContent = { Icon(Icons.Outlined.ExpandMore, contentDescription = null) },
-            ) {
-                Text(stringResource(SCREEN_DISPLAY_NAMES.getValue(kind.id)))
-            }
-            GlyphDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                modes.forEachIndexed { index, label ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            Core.prefs.putInt(key, index)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AiAppToggle(label: Int, key: String, default: Boolean) {
-    Text(
-        stringResource(R.string.pref_ambient_ai_app_disclosure),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 12.dp),
-    )
-    PrefSwitch(stringResource(label), key, default)
+private fun AiAppToggle(key: String, default: Boolean) {
+    AiAppIconPreviews()
+    Text(stringResource(R.string.pref_ai_app_purpose), style = MaterialTheme.typography.bodyMedium)
+    SettingsHint(stringResource(R.string.pref_ambient_ai_app_disclosure))
+    SettingsHint(stringResource(R.string.pref_ai_app_requirements))
+    PrefSwitch(stringResource(R.string.pref_ai_app_toy), key, default)
 }
 
 @Composable
@@ -2178,24 +2093,8 @@ internal fun ChoiceRow(label: String, selected: Boolean, onSelect: () -> Unit) {
 
 private val CHOICE_ROW_PADDING = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
 
-private val PREF_SWITCH_PADDING = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
-
 @Composable
 private fun PrefSwitch(title: String, key: String, def: Boolean) {
-    var checked by remember(key) { mutableStateOf(Core.prefs.getBoolean(key, def)) }
-    ListItem(
-        colors = fullContrastListItemColors(),
-        modifier = Modifier.fillMaxWidth(),
-        trailingContent = {
-            NoRipple {
-                GlyphSwitch(checked = checked, onCheckedChange = {
-                    checked = it
-                    Core.prefs.putBoolean(key, it)
-                })
-            }
-        },
-        contentPadding = PREF_SWITCH_PADDING,
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
-    }
+    val checked by rememberPref(key) { it.getBoolean(key, def) }
+    SettingsSwitch(title, checked) { Core.prefs.putBoolean(key, it) }
 }

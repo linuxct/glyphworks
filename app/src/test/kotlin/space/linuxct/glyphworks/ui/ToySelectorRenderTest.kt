@@ -1,7 +1,9 @@
 package space.linuxct.glyphworks.ui
 
+import android.Manifest
 import android.animation.ValueAnimator
 import android.app.Application
+import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.os.HandlerThread
 import androidx.activity.ComponentActivity
@@ -39,6 +41,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -80,6 +83,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.Core
@@ -88,8 +92,13 @@ import space.linuxct.glyphworks.TestHarness
 import space.linuxct.glyphworks.core.FeedEntry
 import space.linuxct.glyphworks.core.FeedKind
 import space.linuxct.glyphworks.core.GlyphLink
+import space.linuxct.glyphworks.core.NotificationPrefs
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.WeatherPrefs
+import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
+import space.linuxct.glyphworks.core.weather.WeatherSnapshot
+import space.linuxct.glyphworks.core.weather.WeatherStatus
+import space.linuxct.glyphworks.notifications.NotificationAccess
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import space.linuxct.glyphworks.ui.theme.fullContrastTopAppBarColors
@@ -223,6 +232,140 @@ class ToySelectorRenderTest {
     @Test fun cellularWithoutPhonePermission() = render(13, "cellular-no-permission", "cellular", "Cellular")
 
     @Test fun ambientPhoneStatusSettings() = render(13, "ambient-phone-status")
+
+    @Test
+    @Config(qualifiers = "w420dp-h933dp-night-xxhdpi")
+    fun ambientSettingsDark() = checkSettings("dark", 13)
+
+    @Test fun ambientSettingsLight() = checkSettings("light", 25)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-notnight-xxhdpi", fontScale = 1.6f)
+    fun ambientSettingsLargeText() = checkSettings("large", 13, lucent = false)
+
+    private fun checkSettings(name: String, size: Int, lucent: Boolean = true) {
+        // Dialog windows get their own density from Android, outside the activity's provider.
+        val fontScale = RuntimeEnvironment.getFontScale()
+        val fixture = TestHarness(size)
+        val prefs = fixture.prefs
+        prefs.putBoolean(PrefKeys.LUCENT_ENABLED, lucent)
+        prefs.putBoolean(PrefKeys.AMBIENT_AUTO_CYCLE, true)
+        fixture.weather.value = WeatherSnapshot(WeatherStatus.READY)
+        val app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (lucent) shadowOf(app).grantPermissions(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        if (size == 13) {
+            shadowOf(app.getSystemService(NotificationManager::class.java))
+                .setNotificationListenerAccessGranted(NotificationAccess.component(app), true)
+            fixture.notifications.value = 3
+        }
+        withSelectorCore(fixture) {
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java)
+            activity.get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
+            activity.setup()
+            fun capture(page: String) {
+                compose.mainClock.advanceTimeBy(400)
+                val image = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+                val output = File("build/reports/selector/settings-$name-$page.png")
+                output.parentFile!!.mkdirs()
+                output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            fun checkIcon(tag: String) {
+                val icon = compose.onNodeWithTag(tag, useUnmergedTree = true)
+                    .performScrollTo().assertIsDisplayed().captureToImage().asAndroidBitmap()
+                // Ignore the corners outside the disc and the dim grid of unlit cells.
+                val lit = (icon.height / 5 until icon.height * 4 / 5).sumOf { y ->
+                    (icon.width / 5 until icon.width * 4 / 5).count { x ->
+                        android.graphics.Color.red(icon.getPixel(x, y)) > 150
+                    }
+                }
+                assertTrue("$tag should show a lit preview on the $size panel", lit > 10)
+            }
+            fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            fun back() = compose.onNodeWithText("Back").performClick()
+            try {
+                activity.get().setContent {
+                    RenderTheme(fontScale) {
+                        var show by remember { mutableStateOf(true) }
+                        if (show) ScreenSettingsDialog("ambient") { show = false }
+                    }
+                }
+                capture("default")
+                val row = compose.onNodeWithText("Background displays").fetchSemanticsNode()
+                assertEquals(fontScale, row.layoutInfo.density.fontScale, 0.01f)
+                compose.onNodeWithText("Rotate every 15 seconds").assertDoesNotExist()
+                compose.onNodeWithText("Weather").assertDoesNotExist()
+                compose.onNodeWithText("Flashlight").assertDoesNotExist()
+                tap("Background displays")
+                tap("Digital clock")
+                assertTrue(AmbientBackgrounds.readSelection(prefs).isEmpty())
+                back()
+                compose.onNodeWithText("When to show").assertDoesNotExist()
+                tap("Background displays")
+                tap("Weather")
+                tap("Notifications")
+                tap("Battery %")
+                tap("Digital clock")
+                capture("picker")
+                assertEquals("text_clock,battery_text,notifications,weather", prefs.getString(PrefKeys.AMBIENT_BACKGROUNDS, ""))
+                back()
+                compose.onNodeWithText("Rotate every 15 seconds").assertIsOn()
+                tap("Rotate every 15 seconds")
+                assertFalse(prefs.getBoolean(PrefKeys.AMBIENT_AUTO_CYCLE, true))
+                tap("When to show")
+                tap("Only show after a shake")
+                assertTrue(prefs.getBoolean(PrefKeys.AMBIENT_SHAKE_ACTIVATE, false))
+                capture("visibility")
+                back()
+                tap("Phone status indicators")
+                tap("Flashlight")
+                compose.onNodeWithText("On changes and while enabled").performClick()
+                tap("Airplane mode")
+                compose.onNodeWithText("On changes").performClick()
+                capture("status")
+                for (id in listOf("flashlight", "hotspot", "airplane", "ringer")) checkIcon("status-icon-$id")
+                back()
+                tap("AI app icons")
+                capture("ai")
+                for (appName in listOf("ChatGPT", "Claude", "Gemini")) {
+                    compose.onNodeWithText(appName).assertExists()
+                    checkIcon("ai-icon-${appName.uppercase()}")
+                }
+                compose.onNodeWithText(activity.get().getString(R.string.pref_ambient_ai_app_disclosure)).assertExists()
+                assertFalse(prefs.getBoolean(PrefKeys.AMBIENT_SHOW_AI_APP, false))
+                back()
+                tap("Shared toy settings")
+                tap("Notifications")
+                tap("Bell and count")
+                assertEquals(NotificationPrefs.BELL, NotificationPrefs.style(prefs))
+                val access = compose.onNodeWithText(app.getString(R.string.checklist_granted))
+                if (size == 13) access.assertExists() else access.assertDoesNotExist()
+                capture("notifications")
+                tap("How the count works")
+                compose.onNodeWithText(activity.get().getString(R.string.information_notifications_display)).assertExists()
+                back()
+                tap("Weather")
+                capture("consent")
+                tap("Enable weather")
+                tap("°F")
+                tap("Nothing inspired")
+                assertTrue(WeatherPrefs.fahrenheit(prefs))
+                assertEquals(WeatherPrefs.NOTHING_INSPIRED, WeatherPrefs.iconStyle(prefs))
+                val hint = compose.onNodeWithText(app.getString(R.string.information_weather_background_explanation))
+                if (lucent) hint.assertDoesNotExist() else hint.assertExists()
+                capture("weather")
+                back()
+                capture("shared")
+                tap("Shared toy settings")
+                compose.onNodeWithText("Background displays").performScrollTo()
+                capture("overview")
+                compose.onNodeWithText("OK").performClick()
+                compose.onNode(isDialog()).assertDoesNotExist()
+            } finally {
+                activity.close()
+            }
+        }
+    }
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-notnight-xxhdpi")
@@ -375,7 +518,6 @@ class ToySelectorRenderTest {
         }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     private fun render(
         panelSize: Int,
         name: String,
@@ -390,17 +532,42 @@ class ToySelectorRenderTest {
         if (disabledFlow) fixture.prefs.putBoolean(PrefKeys.screenEnabled("flashlight"), false)
         // The initial hardware selection also supplies the initial browsing focus.
         fixture.prefs.putString(PrefKeys.CURRENT_SCREEN, focus)
+        withSelectorCore(fixture) { renderSelector(fixture, name, focus, label, fontScale, disabledFlow, lucent) }
+    }
+
+    private fun withSelectorCore(fixture: TestHarness, block: () -> Unit) {
         fun coreField(name: String, value: Any?) {
             Core::class.java.getDeclaredField(name).apply { isAccessible = true }.set(null, value)
         }
         coreField("prefs", fixture.prefs)
         coreField("ports", fixture.ports)
         val link = GlyphLink(RuntimeEnvironment.getApplication())
-        GlyphLink::class.java.getDeclaredField("size").apply { isAccessible = true }.setInt(link, panelSize)
+        GlyphLink::class.java.getDeclaredField("size").apply { isAccessible = true }.setInt(link, fixture.size)
         coreField("glyphLink", link)
         ValueAnimator::class.java.getDeclaredMethod("setDurationScale", Float::class.javaPrimitiveType)
             .invoke(null, 0f)
 
+        try {
+            block()
+        } finally {
+            (GlyphLink::class.java.getDeclaredField("ioThread").apply { isAccessible = true }.get(link) as HandlerThread)
+                .quitSafely()
+            coreField("glyphLink", null)
+            coreField("ports", null)
+            coreField("prefs", null)
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun renderSelector(
+        fixture: TestHarness,
+        name: String,
+        focus: String,
+        label: String,
+        fontScale: Float,
+        disabledFlow: Boolean,
+        lucent: Boolean,
+    ) {
         fun newActivity() = Robolectric.buildActivity(ComponentActivity::class.java).apply {
             get().setTheme(android.R.style.Theme_Material_Light_NoActionBar)
             setup()
@@ -530,11 +697,11 @@ class ToySelectorRenderTest {
             if (name == "ambient-phone-status") {
                 compose.runOnIdle { probeSettingsBackdrop = true }
                 compose.onNodeWithText("Toy settings").performClick()
-                compose.onNodeWithText("Phone status indicators").assertIsDisplayed()
+                compose.onNodeWithText("Phone status indicators").assertIsDisplayed().performClick()
                 val flashlight = compose.onNode(hasText("Flashlight") and hasClickAction())
                 flashlight.assertIsDisplayed()
                 val page = compose.onNodeWithTag("settings-backdrop")
-                val card = compose.onNodeWithTag("settings-ambient").fetchSemanticsNode()
+                val card = compose.onNodeWithTag("settings-ambient_status").fetchSemanticsNode()
                 val topLeft = card.positionOnScreen - page.fetchSemanticsNode().positionOnScreen
                 val left = topLeft.x.toInt()
                 val top = topLeft.y.toInt()
@@ -567,6 +734,8 @@ class ToySelectorRenderTest {
                 compose.onNodeWithText("On changes and while enabled").performClick()
                 compose.onNode(hasText("Flashlight") and hasText("On changes and while enabled") and hasClickAction())
                     .assertIsDisplayed()
+                compose.onNodeWithText("Back").performClick()
+                compose.onNode(hasText("Phone status indicators") and hasText("Flashlight")).assertIsDisplayed()
                 compose.onNodeWithText("Background displays").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithText("OK").performClick()
                 dialog.assertDoesNotExist()
@@ -653,11 +822,6 @@ class ToySelectorRenderTest {
             }
         } finally {
             activity.close()
-            (GlyphLink::class.java.getDeclaredField("ioThread").apply { isAccessible = true }.get(link) as HandlerThread)
-                .quitSafely()
-            coreField("glyphLink", null)
-            coreField("ports", null)
-            coreField("prefs", null)
         }
     }
 

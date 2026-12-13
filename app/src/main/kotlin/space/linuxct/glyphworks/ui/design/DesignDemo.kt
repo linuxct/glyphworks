@@ -45,6 +45,11 @@ internal enum class DemoTarget {
     ADD_VARIANT,
     LIVE_PREVIEW,
     TOP_BAR,
+    TOY_HOOK,
+    TOY_ADD,
+    TOY_ACTION,
+    TOY_POINT,
+    TOY_MOVE,
 }
 
 private data class DemoKey(val target: DemoTarget, val index: Int)

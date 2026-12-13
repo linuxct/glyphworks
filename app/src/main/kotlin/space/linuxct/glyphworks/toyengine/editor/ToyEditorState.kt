@@ -45,6 +45,7 @@ class ToyEditorState(
     private val undoStack = ArrayDeque<Snapshot>()
     private val redoStack = ArrayDeque<Snapshot>()
 
+    internal val undoTarget: Toy? get() = undoStack.lastOrNull()?.toy
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
     val code: String get() = toy.code
@@ -260,13 +261,25 @@ class ToyEditorState(
      * Replaces the toy's logic with [source], the code a person typed. It must parse, and like every
      * edit it goes through the 5 KB rule, as one undo step. Nothing changes if it does not.
      */
-    fun setCode(source: String): EditResult {
+    fun setCode(source: String): EditResult = replaceContent(source, toy.framedata, toy.animation)
+
+    /** Replace logic and artwork in one history entry, keeping the open toy's metadata. */
+    fun replaceContent(
+        source: String,
+        frames: Map<String, ToyFrame>,
+        animations: Map<String, ToyAnimation>,
+    ): EditResult {
         val program = try { ToyCode.parse(source) } catch (e: ToyParseException) {
             return EditResult.Rejected(e.message ?: "That code could not be read.")
         }
-        if (ToyCode.serialize(program) == toy.code) return EditResult.Applied      // nothing to change
+        val candidate = toy.copy(code = ToyCode.serialize(program), framedata = frames, animation = animations)
+        if (candidate == toy) return EditResult.Applied
+        if (frames != toy.framedata || animations != toy.animation) {
+            val check = ToyJson.decode(ToyJson.encode(candidate))
+            if (check is ToyJson.Result.Invalid) return EditResult.Rejected(check.reason)
+        }
         val newTree = ToyTree.from(program)
-        val result = commit(tree = newTree)
+        val result = commit(tree = newTree, toy = candidate)
         // History can restore a larger or older tree; editing code must keep the allocator above it.
         if (result == EditResult.Applied) nextId = maxOf(nextId, 1 + maxId(newTree))
         return result

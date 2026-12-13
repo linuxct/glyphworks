@@ -1,189 +1,114 @@
-<p align="center" width="100%">
-  <img src="art/ic_launcher_512.png" alt="GlyphWorks logo" width="160"><br/>
+<p align="center">
+  <a href="docs/designs/liftoff.json"><img src="art/liftoff.gif" width="520" alt="GlyphWorks. Liftoff playing on an illustration of the Nothing Phone (4a) Pro’s Glyph Matrix."></a>
 </p>
 
 # GlyphWorks
 
-**Glyph Toys on the Nothing Phone (4a) Pro, driven by the Essential Key.**
+I kept seeing people over at [r/NothingTech](https://www.reddit.com/r/NothingTech/comments/1vsqjsj/glyphworks_for_nothing_glyph_toys_for_all_nothing/) asking whether it’d be possible to play with Glyph Toys on the **Nothing Phone (4a) Pro**, just like on the **Phone (3)**.
 
-[![Latest Version](https://img.shields.io/github/v/release/linuxct/glyphworks)](https://github.com/linuxct/glyphworks/releases/latest)
-![Compatibility](https://img.shields.io/badge/compatible-Nothing%20Phone%204(a)%20Pro-black)
-![Compatibility](https://img.shields.io/badge/compatible-Nothing%20Phone%203-white)
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-black.svg)](LICENSE)
+Well, the (4a) Pro is missing the Glyph Button, but it does have an **Essential Key**. So I made GlyphWorks to let you use that key to switch between Glyph Toys and interact with them, even with the phone locked.
 
-> **Vibe-coded project notice:** This app was designed by humans but its code was written from scratch by Claude & Codex.
+And since we now have a button, how about playing Snake on the back of the phone? 😉
 
----
+**[Get it on Google Play](https://play.google.com/store/apps/details?id=space.linuxct.glyphworks)** · **[Download the APK from GitHub](https://github.com/linuxct/glyphworks/releases/latest)**
 
-## Download
+Both versions are free and open source. The GitHub APK (`glyphworks-<version>.apk`) also includes [Community](docs/COMMUNITY.md), an optional assistant for designs and toys and an update checker.
 
-<p align="center">
-  <a href="https://github.com/linuxct/glyphworks/releases/latest">
-    <img src="https://i.imgur.com/eKVKAIk.png" alt="Download from GitHub"><br/>
-  </a>
-</p>
+**Only the Phone (4a) Pro and Phone (3) are supported.** On the Phone (3) you can use its Glyph Button directly.
 
 <p align="center">
-  <a href="https://play.google.com/store/apps/details?id=space.linuxct.glyphworks">
-    <img src="https://i.imgur.com/RvsPBjV.png" alt="Download from Google Play"><br/>
-  </a>
+  <a href="art/screenshots/dino.png"><img src="art/screenshots/dino.png" width="29%" alt="Dino Run jumping over a cactus, between Ambient and Weather in Glyph Toys"></a>
+  <a href="art/screenshots/liftoff.png"><img src="art/screenshots/liftoff.png" width="29%" alt="Editing the first frame of Liftoff on the Phone (4a) Pro’s 13 by 13 grid"></a>
+  <a href="art/screenshots/community.png"><img src="art/screenshots/community.png" width="29%" alt="Previewing Liftoff before installing it from Community in the GitHub version"></a>
 </p>
 
-## Screenshots
+## How does it work?
 
-| Glyph Toys | Toy settings | Your toys and designs |
-|:---:|:---:|:---:|
-| <a href="https://i.imgur.com/TxTS87k.png"><img src="https://i.imgur.com/TxTS87k.png" alt="The toy list" width="230"></a> | <a href="https://i.imgur.com/uKybpck.png"><img src="https://i.imgur.com/uKybpck.png" alt="Settings for one toy" width="230"></a> | <a href="https://i.imgur.com/feRYL5c.png"><img src="https://i.imgur.com/feRYL5c.png" alt="The list of your designs" width="230"></a> |
-| **Pixel editor** | **Settings** | **Tutorials** |
-| <a href="https://i.imgur.com/KCaXzDX.png"><img src="https://i.imgur.com/KCaXzDX.png" alt="The pixel editor" width="230"></a> | <a href="https://i.imgur.com/4qhhCzE.png"><img src="https://i.imgur.com/4qhhCzE.png" alt="The settings tab" width="230"></a> | <a href="https://i.imgur.com/vEEdbIY.png"><img src="https://i.imgur.com/vEEdbIY.png" alt="The Essential Key tutorial" width="230"></a> |
+As far as Nothing OS is concerned, GlyphWorks is **one** always-on Glyph Toy. Within GlyphWorks you have [29 to choose from](docs/TOYS.md), plus any you make yourself.
 
-## What is this?
+- In **Dino Run**, tap **Play on Glyph**, turn your phone over and press the key to start. Press again to jump over the cacti. When you hit one, your score blinks on the matrix.
+- Under **Ambient → Toy settings**, pick the clock, your notification count and [the weather](art/screenshots/weather.png). Switch between them with the key or let them alternate every 15 seconds. Enable **Show charging wattage while charging** in **Battery settings** to see how much power the phone is drawing when plugged in.
+- **Now Playing** scrolls the song title and artist across the matrix. If you prefer the music visualiser, Ambient can switch to it when you play music.
 
-The Phone (4a) Pro has a Glyph Matrix but no Glyph Button, so Nothing gives it a single always-on
-toy that you can't tap or switch.
+These screenshots are from my (4a) Pro. GlyphWorks follows the phone’s light and dark themes. If you’re still on Nothing OS 4, you can also enable **Nothing OS 5’s Lucent theme** in Settings.
 
-GlyphWorks remaps the **Essential Key** to do that job. You get 29 toys, a pixel editor for your own
-designs, and control of all of them from the key — on the lock screen, on the always-on display, and
-while you use the phone. The Phone (3) works too, through its real Glyph Button.
+## Setting it up
 
-## How the key works
+Select **GlyphWorks** as your always-on Glyph Toy in Nothing OS. On the **Phone (4a) Pro** there are two extra steps.
 
-An accessibility service counts your presses and acts on them. It also dismisses Essential Space and
-Essential Voice if the system opens them.
+1. Enable the GlyphWorks accessibility service. If Android blocks it after sideloading, open **App info → ⋮ → Allow restricted settings** first.
+2. Keep **Essential Space** and **Essential Recorder** enabled. Under **Settings → Intelligence Toolkit → Essential Key Settings**, turn **on** “Activate with single tap before use”. Under **Intelligence Toolkit → Essential Voice**, turn **off** “Activate via Essential Key”.
 
-**Regular mode** (default)
+You can revisit the setup guide under **Settings → Initial setup**. Dino Run works without microphone, location or notification access.
 
-- **1 press** — the current toy's action (change Ambient background, roll, flip, +1, start the timer…)
-- **2 presses** — next toy
-- **3 presses** — back to the first toy in your list
+<details>
+<summary><strong>Essential Key shortcuts, changing the order and turning the matrix off</strong></summary>
 
-**Menu mode** (optional)
+| Essential Key | Regular mode | Menu mode |
+| --- | --- | --- |
+| Once | Interact with the current toy | Same, or move to the next toy in the picker |
+| Twice | Switch to the next enabled toy | Open the picker on the matrix, or confirm your selection |
+| Three times | Go back to your first toy | Go back to your first toy |
 
-Same, except 2 presses open a picker on the matrix. One press then cycles through your toys, which
-is quicker when the toy you want is far away. Double press again to confirm, or wait a few seconds.
-It's selected once the matrix stops blinking.
+In Menu mode you can also wait until the preview stops blinking to select it. **Tutorials → Essential Key tutorial** shows both modes. Games such as Snake can take over every short press. To change toys while playing one of those, **long-press twice**.
 
-The Tutorials tab in the app shows all of this as an animation, plus how to set up the key in
-Nothing OS.
+Press and hold a card in **Glyph Toys**, choose **Edit order** and drag your favourite to the top. Tap **Save order**. Swiping through the cards only previews them.
 
-## Toys
+- To get the original key behaviour back, turn off **Capture Essential Key** in the app or use the Quick Settings tile.
+- To switch the matrix off after 10, 30 or 60 seconds, go to **Settings → App settings → Turn off inactive toys**. The first press wakes it. **Off until enabled again** keeps it off until you change that setting, even if a timer goes off.
 
-**Interactive** (a single press does something): Ambient · Dice · Coin Flip · Dino Run ·
-Spin the Bottle · Counter · Breathing · Timer · Custom Design
+</details>
 
-**Passive:** Clock · Eyes · Download Speed · Battery · Solar Path · Moon Phase · Notifications ·
-Weather · Compass · Level · Fluid Simulation · Music Visualizer · Now Playing · AI App
-· Cellular · Wi-Fi · Ringer · Airplane mode · Flashlight · Hotspot
+## Can I make my own Glyph Toys?
 
-Ambient cycles through the backgrounds you enable, with a single press or optionally every
-15 seconds. Its 12 choices include the new **Notifications** and **Weather** displays, and music
-and charging still take priority. Notifications shows **0–9**, then **9+**, with a choice of envelope,
-lowercase “txt”, notification dot, or a full-size bell/count marquee. Ambient uses the individual
-toys' settings, including Battery's charging display and the Notifications style.
-Weather slides from the condition icon to temperature (°C or °F). Enable **Show atmospheric pressure** in Weather settings to add local surface pressure in hPa when available.
+Yes! Open **Your toys and designs** and you’ll find 15 examples you can modify.
 
-The **AI App** toy shows a supported foreground app’s icon, or leaves the matrix dark. The same
-icons are available as an Ambient overlay. Both are opt-in and need the GlyphWorks accessibility
-service. They do not read screen contents or detect model activity.
-Ambient can also show changes to ringer, airplane mode, flashlight, or hotspot, and keep the last
-three visible while enabled. Cellular and Wi-Fi signal are dedicated toys.
+Try **Heart**. Tap the little preview in the corner, then **Press**. See how it beats twice as fast? Under **On Button Press** you’ll find the same animation playing with 60 ms between frames instead of 120. You can edit the blocks, **Switch to code**, or change the artwork under **Custom frames**.
 
-Disabled toys leave the card stack the next time you open the app. To bring one back in its saved
-order, swipe past **Request a toy**, open **Disabled toys → Toy settings**, and tap **Enable**.
-[`docs/TOYS.md`](docs/TOYS.md) covers the controls and what each toy does.
+<p align="center">
+  <a href="art/screenshots/showcase.png"><img src="art/screenshots/showcase.png" width="29%" alt="Liftoff in the library alongside Rain, Snake, Hopper and other editable toys"></a>
+  <a href="art/screenshots/heartblocks.png"><img src="art/screenshots/heartblocks.png" width="29%" alt="Heart’s On Button Press blocks switch between the two playback speeds"></a>
+  <a href="art/screenshots/fastheart.png"><img src="art/screenshots/fastheart.png" width="29%" alt="Heart running in the toy builder with Press and Restart controls"></a>
+</p>
 
-## Custom designs
+As for **Snake**, each press turns it 90° to the right. If you’d rather have it turn left, have a look at `on_press()` in the [example](app/src/main/kotlin/space/linuxct/glyphworks/toyengine/ToySamples.kt#L162-L165). In the app, open **Snake → Switch to code** and change it right there on your phone.
 
-The **Create** tab is a full pixel editor for the Glyph Matrix — static images or animations, with a
-live preview on the real matrix while you draw. The `Custom Design` toy plays whichever one you pick.
+To start from scratch, tap **+** and choose **Static**, **Dynamic** or **Toy**. The [toy builder](docs/TOY_BUILDER.md) can also use the phone’s sensors. Try tilting the phone with **Marble** running on the matrix.
 
-Designs export and import as a single JSON file, so you can share them with anyone else running
-GlyphWorks. The format is documented in [`docs/glyph-design-format.md`](docs/glyph-design-format.md).
-Import also accepts some third-party Glyph design formats: open one and it converts on the way in,
-keeping its frames, timings and per-pixel brightness, and lands as an ordinary design.
-The Tutorials tab has a guided walkthrough of the editor.
+On the GitHub version, you can also tap the sparkles to the right of the eye icon in the top bar and ask the assistant to make the change for you. Try “Make Snake turn left when I press the button”. Tap the preview in the chat to give it a go. You can [undo the whole edit](docs/TOY_BUILDER.md) in one tap.
 
-Try [Dark Knight](docs/designs/dark-knight.json), a static bat emblem for both phones. Download
-the JSON and choose **Create → Import**. It plays as a Custom Design, not an incoming-call alert.
+### The rocket at the top of this page
 
-## Setup
+[Download Liftoff](docs/designs/liftoff.json?raw=1) and select **Your toys and designs → Import a design**. Open it and switch between the two phones in the editor. There are two separate drawings in that one file, one for the (4a) Pro’s 13 × 13 matrix and another for the Phone (3)’s 25 × 25 matrix.
 
-Install, open, and the app's built-in onboarding process walks you through it. In short:
+From the **⋮** menu, select **Add to Glyph Toys** to give it [its own card](art/screenshots/rocket.png), or [**Share**](art/screenshots/share.png) to send a friend the [JSON file](docs/glyph-design-format.md). That works for interactive toys too. If you’re using the GitHub version, you can also try other people’s toys in **Community** before installing them.
 
-1. Turn on the accessibility service (sideloaded builds may need *Allow restricted settings* first).
-2. Pick GlyphWorks as your always-on Glyph Toy.
-3. Grant what you want: microphone (visualizer), approximate location (solar path, compass and
-   optional weather), permission to post notifications and exact alarms (timer). **Notifications**
-   and **Now Playing** share a separate **notification access** setting. Use **Set up Weather** during onboarding,
-   or **Settings → Initial setup → Weather & location**, to enable weather and allow location
-   **all the time** if you want it to follow your movements while the phone is locked.
-4. Hand the key over — keep Essential Space and Recorder enabled, then:
-   - Settings → Intelligence Toolkit → **Essential Key Settings** → turn **on** "Activate with single
-     tap before use"
-   - Settings → Intelligence Toolkit → **Essential Voice** → turn **off** "Activate via Essential Key"
-5. Press the key twice.
+<details>
+<summary><strong>Why does GlyphWorks ask for these permissions?</strong></summary>
 
-The **Make Ambient your own** tutorial explains background selection, key presses, automatic cycling,
-and notification/weather setup, with a button straight to Ambient settings.
+The accessibility service recognises Essential Key presses and can dismiss Essential Space or Recorder if either opens as a result. It can’t read your screen. If you enable the optional ChatGPT, Claude or Gemini icons, it also receives window events from all apps to identify the foreground app. This stays on your phone.
 
-Only the Phone (3) and the Phone (4a) Pro are supported — the app refuses to run without a Glyph
-Matrix.
+The music visualiser needs Android’s microphone permission to analyse the audio **playing on your phone**. It doesn’t record you. Notification access lets GlyphWorks count dismissible notifications and read the track and artist from your media player. It doesn’t read your messages.
 
-### Turn off an idle GlyphWorks toy
+Weather is optional. It sends approximate coordinates to [Open-Meteo](https://open-meteo.com/), which also receives your IP address. Grant background location only if you’d like Weather to follow you while the phone is locked.
 
-In **Settings → App settings → Turn off inactive toys**, choose 10 seconds, 30 seconds,
-or 1 minute. The default, **Never**, keeps the existing always-on behavior.
-When the time runs out, GlyphWorks releases the matrix. Nothing OS’s Glyph settings and
-other carousel toys are unchanged. Press the Glyph Button (or the captured Essential Key)
-once to wake the toy, then press again to use it. Selecting GlyphWorks again in the
-system carousel or selecting a toy in the app also wakes it.
+There are no ads, analytics or crash-report uploads. The [privacy policy](docs/privacy.md) also covers GitHub update checks, what the assistant sends to OpenAI and how Community submissions are reviewed.
 
-Choose **Off until enabled again** to turn GlyphWorks off immediately. It stays off across
-restarts, button presses, previews and timer alarms until you choose another option here.
-Timer alarms still sound.
+</details>
 
-### The Nothing OS 5 look
+## Building and contributing
 
-Settings has a **Nothing OS 5 look** switch. On, the app follows the Lucent design: translucent
-surfaces, wallpaper colours from Material You, Nothing's switches and radio buttons, and Geist for
-body text. Titles stay NType 82 either way.
-
-It turns itself on the first time it sees Nothing OS 5, and once only — turn it off and it stays
-off, through any later update. On Nothing OS 4 it starts off, and you can still switch it on.
-
-## Build it
-
-JDK 17, Android SDK platform 37, your SDK path in `local.properties`.
+You’ll need JDK 17, Android SDK Platform 37 and `sdk.dir` pointing to your SDK in `local.properties`.
 
 ```sh
-./gradlew :app:assembleGithubDebug      # debug APK
-./gradlew :app:assembleGithubRelease    # release APK
-./gradlew :app:testGithubDebugUnitTest  # tests
-adb logcat -s GlyphWorks                # everything logs under one tag
+./gradlew :app:assembleGithubDebug
+./gradlew :app:assemblePlayDebug
+./gradlew :app:testGithubDebugUnitTest
+adb logcat -s GlyphWorks
 ```
 
-There's a second flavour, `play`, which ships without the design assistant and the update checker.
-[`docs/TECHNICAL.md`](docs/TECHNICAL.md) covers that, the tests, releases and the code layout.
+See the [technical guide](docs/TECHNICAL.md) for signing, release builds and troubleshooting. Issues and PRs are welcome! I daily drive a Phone (4a) Pro, so if you’re using a Phone (3) I’d be particularly interested in [hearing from you](https://github.com/linuxct/glyphworks/issues).
 
-## Privacy
+GlyphWorks is an independent project with no affiliation to Nothing. Humans designed the app and Claude and Codex wrote the code from scratch.
 
-Weather is optional in both builds. When enabled and in use, it sends approximate coordinates to
-[Open-Meteo](https://open-meteo.com/) over HTTPS; the provider also receives your IP address.
-Notification counting stays on the phone and never reads notification text. There are no ads,
-analytics, or crash-report uploads.
-
-The GitHub build also checks GitHub Releases for updates and includes an optional design assistant
-that sends your prompts and selected design inputs to OpenAI. Those two features are absent from
-the Play build. Both builds now have internet permission for Weather. See the
-[privacy policy](docs/privacy.md) for permissions, local caching, and provider retention.
-
-## Contributing
-
-Issues and PRs welcome. I daily drive a Phone (4a) Pro and only test there, so Phone (3) reports are
-especially useful.
-
-## License
-
-[AGPL-3.0](LICENSE)
-
-Geist is © The Geist Project Authors, under the [SIL Open Font License 1.1](app/src/main/assets/licenses/geist-ofl.txt).
+[AGPL-3.0](LICENSE) · Geist © The Geist Project Authors, [SIL Open Font License 1.1](app/src/main/assets/licenses/geist-ofl.txt) · Weather data by [Open-Meteo](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

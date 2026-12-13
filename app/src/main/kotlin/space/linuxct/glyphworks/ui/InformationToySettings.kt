@@ -9,25 +9,23 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
@@ -37,11 +35,17 @@ import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.NotificationPrefs
 import space.linuxct.glyphworks.core.WeatherPrefs
+import space.linuxct.glyphworks.core.weather.WeatherCondition
+import space.linuxct.glyphworks.core.weather.WeatherSnapshot
 import space.linuxct.glyphworks.core.weather.WeatherStatus
 import space.linuxct.glyphworks.notifications.NotificationAccess
 import space.linuxct.glyphworks.notifications.NotificationSource
-import space.linuxct.glyphworks.ui.theme.GlyphSwitch
-import space.linuxct.glyphworks.ui.theme.fullContrastListItemColors
+import space.linuxct.glyphworks.screens.NotificationsRenderer
+import space.linuxct.glyphworks.screens.WeatherRenderer
+import space.linuxct.glyphworks.ui.theme.GlyphSegmentedRow
+import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
+import space.linuxct.glyphworks.ui.theme.glyphSegmentedIcon
+import space.linuxct.glyphworks.ui.theme.glyphSegmentedShape
 
 /** Polls only in a resumed settings UI; all reads return cached data without fetching. */
 @Composable
@@ -78,31 +82,6 @@ internal fun openInformationSettings(context: Context, intent: Intent) {
 }
 
 @Composable
-internal fun InformationSwitch(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    ListItem(
-        onClick = { onCheckedChange(!checked) },
-        colors = fullContrastListItemColors(),
-        modifier = Modifier.fillMaxWidth(),
-        trailingContent = {
-            NoRipple { GlyphSwitch(checked = checked, onCheckedChange = onCheckedChange) }
-        },
-        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-    ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun InformationExplanation(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 8.dp),
-    )
-}
-
-@Composable
 internal fun PlaybackSettings() {
     val context = LocalContext.current
     var granted by remember(context) { mutableStateOf(NotificationAccess.isGranted(context)) }
@@ -110,7 +89,7 @@ internal fun PlaybackSettings() {
         granted = NotificationAccess.isGranted(context)
         onPauseOrDispose { }
     }
-    InformationExplanation(stringResource(R.string.playback_explanation))
+    SettingsHint(stringResource(R.string.playback_explanation))
     SetupRow(
         title = stringResource(R.string.information_notification_access),
         subtitle = stringResource(if (granted) R.string.information_notification_access_on else R.string.information_notification_access_off),
@@ -125,118 +104,150 @@ internal fun NotificationsSettings() {
     val tick = rememberInformationRefresh()
     val granted = remember(tick) { NotificationAccess.isGranted(context) }
     val count = remember(tick) { Core.ports.notifications.count() }
-    Text(stringResource(R.string.information_notification_style), style = MaterialTheme.typography.labelLarge)
-    val labels = listOf(
-        R.string.information_notification_envelope, R.string.information_notification_text,
-        R.string.information_notification_dot, R.string.information_notification_bell,
-    )
-    NotificationPrefs.styles.forEachIndexed { index, value ->
-        ChoiceRow(stringResource(labels[index]), style == value) {
-            Core.prefs.putString(NotificationPrefs.STYLE, value)
-        }
+    val size = Core.glyphLink.size
+    val frames = remember(size) {
+        NotificationPrefs.styles.associateWith { NotificationsRenderer.renderFrame(size, 3, it) }
     }
-    InformationExplanation(stringResource(R.string.information_notification_style_hint))
-    if (style == NotificationPrefs.BELL) {
-        InformationExplanation(stringResource(R.string.information_notification_bell_hint))
-    }
-    InformationExplanation(stringResource(R.string.information_notifications_explanation))
-    SetupRow(
-        title = stringResource(R.string.information_notification_access),
-        subtitle = stringResource(
-            when {
-                !granted -> R.string.information_notification_access_off
-                count == null -> R.string.information_notification_connecting
-                else -> R.string.information_notification_access_on
-            },
-        ),
-        good = if (granted && count == null) null else granted,
+    SettingsLink(
+        stringResource(R.string.information_notification_access),
+        stringResource(when {
+            !granted -> R.string.information_notification_allow
+            count == null -> R.string.information_notification_connecting
+            else -> R.string.checklist_granted
+        }),
+        icon = Icons.AutoMirrored.Outlined.OpenInNew,
     ) { openInformationSettings(context, NotificationAccess.settingsIntent(context)) }
-    InformationExplanation(stringResource(R.string.information_notifications_display))
+    if (!granted) SettingsHint(stringResource(R.string.information_notification_privacy))
+
+    SettingsSection(stringResource(R.string.information_notification_style))
+    MatrixChoices(
+        options = NotificationPrefs.styles,
+        label = {
+            stringResource(when (it) {
+                NotificationPrefs.ENVELOPE -> R.string.information_notification_envelope
+                NotificationPrefs.DOT -> R.string.information_notification_dot
+                NotificationPrefs.BELL -> R.string.information_notification_bell
+                else -> R.string.information_notification_text
+            })
+        },
+        selected = { style == it },
+        frame = frames::getValue,
+    ) { Core.prefs.putString(NotificationPrefs.STYLE, it) }
+    if (style == NotificationPrefs.BELL) {
+        SettingsHint(stringResource(R.string.information_notification_bell_hint))
+    }
+    SettingsDisclosure(stringResource(R.string.information_notification_count)) {
+        SettingsHint(stringResource(R.string.information_notifications_explanation))
+        SettingsHint(stringResource(R.string.information_notifications_display))
+        if (granted) SettingsHint(stringResource(R.string.information_notification_privacy))
+    }
 }
 
 @Composable
 internal fun WeatherSettings() {
     val context = LocalContext.current
-    val tick = rememberInformationRefresh()
     val enabled by rememberPref(WeatherPrefs.ENABLED) { it.getBoolean(WeatherPrefs.ENABLED, false) }
-    val unit by rememberPref(WeatherPrefs.UNIT) { it.getString(WeatherPrefs.UNIT, WeatherPrefs.CELSIUS) }
-    val iconStyle by rememberPref(WeatherPrefs.ICON_STYLE) { WeatherPrefs.iconStyle(it) }
-    val showPressure by rememberPref(WeatherPrefs.SHOW_PRESSURE) { WeatherPrefs.showPressure(it) }
-    val coarse = remember(tick) { locationGranted(context) }
-    val background = remember(tick) { backgroundLocationGranted(context) }
-    val snapshot = remember(tick) { Core.ports.weather.snapshot() }
-    val foregroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        Core.weather.onConfigurationChanged()
-    }
-
-    InformationExplanation(stringResource(R.string.information_weather_consent))
-    InformationSwitch(stringResource(R.string.information_weather_enable), enabled) {
+    if (!enabled) SettingsHint(stringResource(R.string.information_weather_consent))
+    SettingsSwitch(stringResource(R.string.information_weather_enable), enabled) {
         Core.prefs.putBoolean(WeatherPrefs.ENABLED, it)
     }
     if (enabled) {
-        SetupRow(
-            title = stringResource(R.string.information_weather_location),
-            subtitle = stringResource(if (coarse) R.string.checklist_granted else R.string.information_weather_location_off),
-            good = coarse,
-        ) {
-            if (coarse) {
-                openInformationSettings(context, appPermissionSettingsIntent(context))
-            } else {
-                foregroundLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-            }
-        }
-        if (!coarse) {
-            // A permanently denied runtime permission can only be changed in Settings.
-            TextButton(onClick = { openInformationSettings(context, appPermissionSettingsIntent(context)) }) {
-                Text(stringResource(R.string.information_app_permissions))
-            }
-        }
-        if (coarse) {
-            InformationExplanation(stringResource(R.string.information_weather_background_explanation))
-            SetupRow(
-                title = stringResource(R.string.information_weather_background),
-                subtitle = stringResource(
-                    if (background) R.string.checklist_granted else R.string.information_weather_background_off,
-                ),
-                good = if (background) true else null,
-            ) { openInformationSettings(context, appPermissionSettingsIntent(context)) }
-        }
-        if (coarse && !background) InformationExplanation(stringResource(R.string.information_weather_foreground_only))
-
-        Text(stringResource(R.string.information_weather_units), style = MaterialTheme.typography.labelLarge)
-        ChoiceRow(stringResource(R.string.information_weather_celsius), unit != WeatherPrefs.FAHRENHEIT) {
-            Core.prefs.putString(WeatherPrefs.UNIT, WeatherPrefs.CELSIUS)
-        }
-        ChoiceRow(stringResource(R.string.information_weather_fahrenheit), unit == WeatherPrefs.FAHRENHEIT) {
-            Core.prefs.putString(WeatherPrefs.UNIT, WeatherPrefs.FAHRENHEIT)
-        }
-        InformationSwitch(stringResource(R.string.information_weather_show_pressure), showPressure) {
-            Core.prefs.putBoolean(WeatherPrefs.SHOW_PRESSURE, it)
-        }
-        Text(stringResource(R.string.information_weather_icon_design), style = MaterialTheme.typography.labelLarge)
-        ChoiceRow(stringResource(R.string.information_weather_icon_original), iconStyle == WeatherPrefs.ORIGINAL) {
-            Core.prefs.putString(WeatherPrefs.ICON_STYLE, WeatherPrefs.ORIGINAL)
-        }
-        ChoiceRow(stringResource(R.string.information_weather_icon_nothing_inspired), iconStyle == WeatherPrefs.NOTHING_INSPIRED) {
-            Core.prefs.putString(WeatherPrefs.ICON_STYLE, WeatherPrefs.NOTHING_INSPIRED)
-        }
-        InformationExplanation(stringResource(R.string.information_weather_icon_design_hint))
-        InformationExplanation(stringResource(weatherStatusText(snapshot.status)))
-        TextButton(onClick = { Core.weather.refresh() }, enabled = coarse) {
-            Text(stringResource(R.string.information_weather_refresh))
-        }
+        WeatherAccess()
+        WeatherDisplay()
     }
-    TextButton(onClick = {
+    SettingsLink(stringResource(R.string.information_weather_attribution), icon = Icons.AutoMirrored.Outlined.OpenInNew) {
         openInformationSettings(context, Intent(Intent.ACTION_VIEW, "https://open-meteo.com/".toUri()))
-    }) {
-        Text(stringResource(R.string.information_weather_attribution))
     }
+}
+
+@Composable
+private fun WeatherAccess() {
+    val context = LocalContext.current
+    val tick = rememberInformationRefresh()
+    val coarse = remember(tick) { locationGranted(context) }
+    val background = remember(tick) { backgroundLocationGranted(context) }
+    val permissions = { openInformationSettings(context, appPermissionSettingsIntent(context)) }
+    var denied by rememberSaveable { mutableStateOf(false) }
+    val foregroundLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        denied = !allowed
+        Core.weather.onConfigurationChanged()
+    }
+    if (!coarse) {
+        SettingsLink(
+            stringResource(R.string.information_weather_location),
+            stringResource(R.string.information_weather_location_prompt),
+        ) { foregroundLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        // Android stops showing the permission prompt after repeated denials.
+        if (denied) {
+            SettingsLink(stringResource(R.string.information_app_permissions), icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = permissions)
+        }
+        return
+    }
+    SettingsLink(
+        stringResource(R.string.information_weather_location),
+        stringResource(if (background) R.string.information_weather_always else R.string.information_weather_foreground_only),
+        icon = Icons.AutoMirrored.Outlined.OpenInNew,
+        onClick = permissions,
+    )
+    if (!background) SettingsHint(stringResource(R.string.information_weather_background_explanation))
+    val snapshot = remember(tick) { Core.ports.weather.snapshot() }
+    SettingsLink(
+        stringResource(R.string.information_weather_refresh),
+        stringResource(weatherStatusText(snapshot.status)),
+        icon = Icons.Outlined.Refresh,
+    ) { Core.weather.refresh() }
+}
+
+@Composable
+private fun WeatherDisplay() {
+    val fahrenheit by rememberPref(WeatherPrefs.UNIT) { WeatherPrefs.fahrenheit(it) }
+    val showPressure by rememberPref(WeatherPrefs.SHOW_PRESSURE) { WeatherPrefs.showPressure(it) }
+    val iconStyle by rememberPref(WeatherPrefs.ICON_STYLE) { WeatherPrefs.iconStyle(it) }
+    val size = Core.glyphLink.size
+    val frames = remember(size) {
+        val sample = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY)
+        listOf(WeatherPrefs.ORIGINAL, WeatherPrefs.NOTHING_INSPIRED).associateWith {
+            WeatherRenderer.renderFrame(size, sample, elapsedMs = 0, iconStyle = it)
+        }
+    }
+
+    SettingsSection(stringResource(R.string.information_weather_units))
+    val selectedUnit = if (fahrenheit) 1 else 0
+    NoRipple {
+        GlyphSegmentedRow(selected = selectedUnit, count = 2, modifier = Modifier.fillMaxWidth(), onCard = true) {
+            listOf(R.string.information_weather_celsius, R.string.information_weather_fahrenheit).forEachIndexed { index, label ->
+                val selected = selectedUnit == index
+                SegmentedButton(
+                    selected = selected,
+                    onClick = {
+                        Core.prefs.putString(WeatherPrefs.UNIT, if (index == 0) WeatherPrefs.CELSIUS else WeatherPrefs.FAHRENHEIT)
+                    },
+                    shape = glyphSegmentedShape(index, 2),
+                    colors = glyphSegmentedColors(selected, onCard = true),
+                    icon = glyphSegmentedIcon(selected),
+                ) { Text(stringResource(label)) }
+            }
+        }
+    }
+    SettingsSwitch(stringResource(R.string.information_weather_show_pressure), showPressure) {
+        Core.prefs.putBoolean(WeatherPrefs.SHOW_PRESSURE, it)
+    }
+    SettingsSection(stringResource(R.string.information_weather_icon_design))
+    MatrixChoices(
+        options = frames.keys.toList(),
+        label = {
+            stringResource(if (it == WeatherPrefs.ORIGINAL) R.string.information_weather_icon_original
+                else R.string.information_weather_icon_nothing_inspired)
+        },
+        selected = { iconStyle == it },
+        frame = frames::getValue,
+    ) { Core.prefs.putString(WeatherPrefs.ICON_STYLE, it) }
 }
 
 private fun appPermissionSettingsIntent(context: Context) =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
 
-private fun weatherStatusText(status: WeatherStatus): Int = when (status) {
+internal fun weatherStatusText(status: WeatherStatus): Int = when (status) {
     WeatherStatus.DISABLED -> R.string.information_weather_status_disabled
     WeatherStatus.NO_PERMISSION -> R.string.information_weather_status_no_permission
     WeatherStatus.NO_LOCATION -> R.string.information_weather_status_no_location
@@ -244,34 +255,4 @@ private fun weatherStatusText(status: WeatherStatus): Int = when (status) {
     WeatherStatus.UNAVAILABLE -> R.string.information_weather_status_unavailable
     WeatherStatus.READY -> R.string.information_weather_status_ready
     WeatherStatus.STALE -> R.string.information_weather_status_stale
-}
-
-@Composable
-internal fun InformationToySetupRows(
-    notifications: Boolean,
-    weather: Boolean,
-    onConfigure: (String) -> Unit,
-) {
-    if (!notifications && !weather) return
-    val context = LocalContext.current
-    val tick = rememberInformationRefresh()
-    val enabled by rememberPref(WeatherPrefs.ENABLED) { it.getBoolean(WeatherPrefs.ENABLED, false) }
-    Column {
-        if (notifications) {
-            val granted = remember(tick) { NotificationAccess.isGranted(context) }
-            SetupRow(
-                stringResource(R.string.screen_notifications),
-                stringResource(if (granted) R.string.information_notification_access_on else R.string.information_notification_access_off),
-                granted,
-            ) { onConfigure("notifications") }
-        }
-        if (weather) {
-            val snapshot = remember(tick) { Core.ports.weather.snapshot() }
-            SetupRow(
-                stringResource(R.string.screen_weather),
-                stringResource(if (!enabled) R.string.information_weather_status_disabled else weatherStatusText(snapshot.status)),
-                if (enabled && snapshot.status == WeatherStatus.READY) true else null,
-            ) { onConfigure("weather") }
-        }
-    }
 }

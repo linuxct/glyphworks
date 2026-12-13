@@ -18,6 +18,7 @@ import space.linuxct.glyphworks.screens.DinoScreen
 import space.linuxct.glyphworks.screens.EyesScreen
 import space.linuxct.glyphworks.screens.ScreenRegistry
 import space.linuxct.glyphworks.screens.ToyScreen
+import space.linuxct.glyphworks.screens.ambient.BackgroundRenderers
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.PriorityQueue
@@ -141,6 +142,22 @@ class ToyPreview(
         scheduler?.clear()
         scheduler = null
         pixels = IntArray(size * size)
+    }
+
+    /** One actual background frame, independent of visibility, overlays and the current rotation. */
+    fun ambientThumbnail(id: String): IntArray {
+        val clock = PreviewClock("ambient")
+        val context = ScreenContext(
+            size, PreviewPrefs(prefs), demoPorts(clock, "ambient"), PreviewScheduler(clock, Long.MAX_VALUE),
+        ) {}
+        val background = BackgroundRenderers.create(id)
+        background.onShow(context, 0)
+        return try {
+            clock.elapsed = 1_000 // Allow a second sample for the speed readout.
+            mask(background.render(context, clock.nowMillis()), size)
+        } finally {
+            background.onHide(context)
+        }
     }
 
     private fun demoPorts(clock: PreviewClock, id: String): Ports {

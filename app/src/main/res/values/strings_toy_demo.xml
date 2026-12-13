@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tut_toy_title">Build your first Glyph Toy</string>
+    <string name="tut_toy_subtitle">Draw a spaceship and make it fly with a button press</string>
+    <string name="toy_demo_try">Try the Toy Builder tutorial</string>
+    <string name="toy_demo_offer_title">Want a quick tour of Toy Builder?</string>
+    <string name="toy_demo_offer_body">Draw a spaceship and make it fly with a button press. We’ll use a practice toy so yours stays untouched.</string>
+    <string name="toy_demo_offer_start">Start tutorial</string>
+    <string name="toy_demo_name">Ship</string>
+    <string name="toy_demo_start">Let’s draw a spaceship. Tap + Add Action under On Start so it appears when the toy starts.</string>
+    <string name="toy_demo_shape">Tap Create Polygon. You only need to mark the corners of the ship.</string>
+    <string name="toy_demo_draw">Tap + Add Point for the left wing. X counts from the left, Y from the top.</string>
+    <string name="toy_demo_join">Watch the preview. Each new point adds a line from the last one.</string>
+    <string name="toy_demo_close">Repeat the first point to close the outline. Tap the ship to watch again.</string>
+    <string name="toy_demo_replay">Replay the drawing</string>
+    <string name="toy_demo_button">Now let’s make it fly. Tap + Add Action under On Button Press.</string>
+    <string name="toy_demo_move">Tap Move Polygon. You can move the whole ship in one go.</string>
+    <string name="toy_demo_direction">With Move by, X at 0 keeps the ship centred. Y at −1 moves it up one dot per press.</string>
+    <string name="toy_demo_open">Tap the small preview to try the button right here on your screen.</string>
+    <string name="toy_demo_fly">Tap Press a few times to fly. Restart brings the ship back. This is a practice toy, so it won’t be saved.</string>
+</resources>
