@@ -87,6 +87,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import space.linuxct.glyphworks.Core
+import space.linuxct.glyphworks.resetCoreAfterTest
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.TestHarness
 import space.linuxct.glyphworks.core.FeedEntry
@@ -211,13 +212,7 @@ class ToySelectorRenderTest {
             assertEquals(sample.toy, Core.toyStore.load(id)?.toy)
         } finally {
             activity.close()
-            // Robolectric reuses the classloader; Core must not carry the previous
-            // application, its preferences or its handler threads into another test.
-            for ((owner, field) in listOf(Core.scheduler to "thread", Core.glyphLink to "ioThread")) {
-                (owner.javaClass.getDeclaredField(field).apply { isAccessible = true }.get(owner) as HandlerThread).quitSafely()
-            }
-            Core.feed.update(emptyList())
-            Core::class.java.getDeclaredField("built").apply { isAccessible = true }.setBoolean(null, false)
+            resetCoreAfterTest()
         }
     }
 
