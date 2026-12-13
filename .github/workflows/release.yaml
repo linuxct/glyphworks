@@ -69,7 +69,7 @@ jobs:
             : "${GLYPHWORKS_TURNSTILE_SITE_KEY:?Official releases require the public Turnstile site key}"
             [[ "$GLYPHWORKS_GALLERY_URL" == "https://glyphworks.fosc.cloud" ]] || { echo "::error::Check the official gallery HTTPS URL"; exit 1; }
           fi
-          ./gradlew assembleGithubRelease bundlePlayRelease assemblePlayRelease --no-daemon
+          bash .github/scripts/gradle.sh assembleGithubRelease bundlePlayRelease assemblePlayRelease
 
       - name: Rename artefacts
         run: |
