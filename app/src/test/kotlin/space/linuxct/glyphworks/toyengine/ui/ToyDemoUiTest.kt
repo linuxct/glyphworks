@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +23,7 @@ import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.design.PokemonCodename
+import space.linuxct.glyphworks.resetCoreAfterTest
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.ui.NewDesignDialog
@@ -33,6 +35,8 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ToyDemoUiTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @After fun releaseCore() = resetCoreAfterTest()
 
     @Test fun tapThroughTheHighlightedControlsAndFly() = walkThrough(dark = true)
 
