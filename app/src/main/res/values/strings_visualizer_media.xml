@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pref_ambient_music">Show music visualizer</string>
+    <string name="pref_visualizer_media_control">Single press plays or pauses media</string>
+    <string name="pref_visualizer_media_control_hint">A single toy action controls your media player when this toy is selected, even in silence. In Ambient, it only controls playback while the music visualizer is showing; otherwise it changes the background.</string>
+</resources>

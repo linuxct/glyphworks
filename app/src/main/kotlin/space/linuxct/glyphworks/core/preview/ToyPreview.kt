@@ -162,6 +162,8 @@ class ToyPreview(
 
     private fun demoPorts(clock: PreviewClock, id: String): Ports {
         val random = Random(42L + id.hashCode())
+        var musicPlaying = true
+        val demoBands = if (id == "visualizer") FloatArray(size) else null
         return Ports(
             clock = clock,
             random = object : RandomPort {
@@ -179,8 +181,13 @@ class ToyPreview(
                     ((1 - cos(clock.elapsed / 1_000.0)) * 600_000).toLong()
             },
             spectrum = object : SpectrumPort {
-                override fun bands(n: Int): FloatArray? = if (id != "visualizer") null else
-                    FloatArray(n) { x -> (0.48 + 0.35 * sin(x * 0.7 + clock.elapsed / 280.0)).toFloat() }
+                override fun bands(n: Int): FloatArray? {
+                    val bands = demoBands ?: return null
+                    if (musicPlaying) {
+                        for (x in bands.indices) bands[x] = (0.48 + 0.35 * sin(x * 0.7 + clock.elapsed / 280.0)).toFloat()
+                    } else bands.fill(0f)
+                    return bands
+                }
             },
             azimuth = object : AzimuthPort {
                 override fun azimuthDegrees() = (180 + 140 * sin(clock.elapsed / 2_000.0)).toFloat()
@@ -204,6 +211,7 @@ class ToyPreview(
             },
             design = object : DesignPort { override fun selected() = design },
             notifications = NotificationPort { NOTIFICATION_COUNTS[(clock.elapsed / 3_000 % NOTIFICATION_COUNTS.size).toInt()] },
+            mediaControl = MediaControlPort { musicPlaying = !musicPlaying },
             playback = PlaybackPort { show ->
                 show(trackText("Orbit", "Luma"))
                 object : Cancelable { override fun cancel() = Unit }

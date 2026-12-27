@@ -367,8 +367,9 @@ private fun MainScreen(startTab: Int = 0) {
         it.getBoolean(PrefKeys.AMBIENT_USE_BACKGROUND, PrefKeys.AMBIENT_USE_BACKGROUND_DEF)
     }
     val selectedToy by rememberPref(PrefKeys.CURRENT_SCREEN) { it.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF) }
-    val setup = remember(setupTick, setupContext, configuredWeather, configuredBackgrounds, useBackground, selectedToy) {
-        probeSetup(setupContext)
+    val accessibilityRequested by rememberPref(PrefKeys.USE_ACCESSIBILITY_SERVICE, read = PrefKeys::wantsAccessibility)
+    val setup = remember(setupTick, setupContext, configuredWeather, configuredBackgrounds, useBackground, selectedToy, accessibilityRequested) {
+        probeSetup(setupContext, accessibilityRequested)
     }
     LifecycleResumeEffect(Unit) {
         setupTick++
@@ -893,11 +894,12 @@ private fun glyphToyEverBound(): Boolean =
     Core.arbiter.toyBound ||
         Core.prefs.getLong(PrefKeys.TOY_LAST_BOUND, PrefKeys.TOY_LAST_BOUND_DEF) > 0L
 
-private fun probeSetup(context: Context): SetupStatus {
+private fun probeSetup(context: Context, accessibilityRequested: Boolean): SetupStatus {
     fun anyGranted(permissions: Array<String>) =
         permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     return SetupStatus(
-        accessibility = isEssentialKeyServiceEnabled(context),
+        accessibility = accessibilityRequested && isEssentialKeyServiceEnabled(context),
+        accessibilityRequested = accessibilityRequested,
         alwaysOnToy = glyphToyEverBound(),
         toyProbeArmed = Core.prefs.getBoolean(PrefKeys.TOY_PROBE_ARMED, PrefKeys.TOY_PROBE_ARMED_DEF),
         notifications = anyGranted(SETUP_NOTIFICATION_PERMISSIONS),
@@ -931,7 +933,8 @@ private fun SettingsTab(
     Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
         Spacer(Modifier.height(innerPadding.calculateTopPadding()))
         InitialSetupSection(setup, refreshTick, onRefresh) { permissionLauncher.launch(it) }
-        AppSettingsSection(refreshTick)
+        AppSettingsSection(refreshTick, setup.accessibilityRequested)
+        AutomationSettings()
         AiSettingsSection()
         Spacer(Modifier.height(innerPadding.calculateBottomPadding() + NAV_PILL_CLEARANCE))
     }
@@ -944,7 +947,7 @@ private fun ColumnScope.InitialSetupSection(
     onRefresh: () -> Unit,
     onRequestPermissions: (Array<String>) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(setup.needsAttention) }
+    var expanded by rememberSaveable(setup.needsAttention) { mutableStateOf(setup.needsAttention) }
     var informationSettings by remember { mutableStateOf<String?>(null) }
     CollapsibleSectionHeader(
         text = stringResource(R.string.section_initial_setup),
@@ -961,7 +964,7 @@ private fun ColumnScope.InitialSetupSection(
     ) {
         Column {
             SectionCard {
-                item { AccessibilityChecklistRow(setup.accessibility, refreshTick) }
+                if (setup.accessibilityRequested) item { AccessibilityChecklistRow(setup.accessibility, refreshTick) }
                 item { AlwaysOnToyChecklistRow(setup) }
                 item {
                     PermissionRow(
@@ -1129,10 +1132,10 @@ private fun WalkthroughRow() {
 }
 
 @Composable
-private fun AppSettingsSection(refreshTick: Int) {
+private fun AppSettingsSection(refreshTick: Int, accessibilityRequested: Boolean) {
     SectionHeader(stringResource(R.string.section_app_settings))
     SectionCard {
-        item {
+        if (accessibilityRequested) item {
             PrefSwitchRow(
                 refreshTick = refreshTick,
                 title = stringResource(R.string.master_toggle),
@@ -1750,7 +1753,7 @@ private fun PermissionRow(
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String?,
     checked: Boolean,
@@ -1977,6 +1980,12 @@ private fun TimerSettings() {
 
 @Composable
 private fun VisualizerSettings() {
+    PrefSwitch(
+        stringResource(R.string.pref_visualizer_media_control),
+        PrefKeys.VISUALIZER_MEDIA_CONTROL,
+        PrefKeys.VISUALIZER_MEDIA_CONTROL_DEF,
+    )
+    SettingsHint(stringResource(R.string.pref_visualizer_media_control_hint))
     ChoiceGroupLabel(stringResource(R.string.pref_visualizer_theme))
     IntChoiceGroup(
         optionsInStoredOrder = listOf("Bars", "Mirrored bars", "Palette"),

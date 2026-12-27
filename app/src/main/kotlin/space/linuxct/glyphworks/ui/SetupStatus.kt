@@ -13,9 +13,10 @@ internal data class SetupStatus(
     val notificationAccessNeeded: Boolean = false,
     val weatherEnabled: Boolean = false,
     val backgroundLocation: Boolean = false,
+    val accessibilityRequested: Boolean = true,
 ) {
     val needsAttention: Boolean
-        get() = !accessibility ||
+        get() = (accessibilityRequested && !accessibility) ||
             toyNeedsAttention ||
             !notifications ||
             !microphone ||

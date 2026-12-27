@@ -80,6 +80,7 @@ output mix. GlyphWorks does not change audio settings. Android accounts for this
 microphone app operation, so the privacy indicator can appear and background restrictions apply.
 The input is audio already playing on the phone, not sound from the room; GlyphWorks does not use
 `AudioRecord` or `MediaRecorder`. The Timer uses `RingtoneManager` for its chime.
+If you enable the visualizer’s play/pause shortcut, GlyphWorks sends Android a standard media button press. This does not require notification access.
 
 ## The Essential Key and accessibility service
 
@@ -96,6 +97,8 @@ Press counts are held in memory to choose toy actions. Local Android diagnostic 
 hardware key codes, click counts, toy actions, and service events; they are not uploaded by
 GlyphWorks. The service does not use accessibility information for advertising or profiling, or
 send it with weather requests. You can disable it in Android's Accessibility settings.
+
+Alternatively, choose **Use Tasker instead** during setup or under **Settings → Automation**. This explicitly opts out of the service and allows local automation commands. Any installed app can send one of the [documented toy and key-handoff commands](AUTOMATION.md) while access is enabled. No account is involved and the receiver does not return your toy files or playback information. Turn **Allow automation commands** off to revoke access.
 
 ### Optional AI app icons
 

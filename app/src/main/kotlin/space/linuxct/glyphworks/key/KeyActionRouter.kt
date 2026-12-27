@@ -19,13 +19,15 @@ enum class KeyAction {
     IGNORED,
 }
 
+internal enum class ToyCommand { TOY_ACTION, NEXT_TOY, OPEN_TOY_MENU, RETURN_TO_DEFAULT }
+
 class KeyActionRouter(
     private val arbiter: SessionControl,
     private val screenManager: ScreenManager,
     private val scheduler: RenderScheduler,
     private val prefs: Prefs,
 ) {
-    /** Runs on the render thread, or on the caller's thread for the early returns. */
+    /** Resolved physical press, reported on the render thread. */
     @Volatile
     var onAction: ((clicks: Int, action: KeyAction, screenId: String) -> Unit)? = null
 
@@ -35,134 +37,97 @@ class KeyActionRouter(
         listener(clicks, action, id)
     }
 
-    @Volatile
+    // Owned by the render thread. An automation command is not part of this physical burst.
     private var firedOnFirstPress = false
 
-    /** Only [GlyphScreen.instantAction] screens act here; the rest wait for the window to close. */
-    fun firstPress() {
-        scheduler.run {
-            if (!screenManager.sessionLive) return@run
-            arbiter.onInteraction()
-            if (prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF) &&
-                screenManager.inMenu
-            ) {
-                return@run
-            }
-            if (!screenManager.currentScreen().instantAction) return@run
-            DebugLog.i(C, "instant press -> EVENT_CHANGE to '${screenManager.currentScreen().id}'")
-            firedOnFirstPress = true
-            screenManager.dispatchGlyphEvent(Events.CHANGE)
-            report(1, KeyAction.TOY_ACTION)
-        }
+    fun cancelPendingPress() = scheduler.run { firedOnFirstPress = false }
+
+    /** Only instant-action screens act here; the rest wait for the click window to close. */
+    fun firstPress() = scheduler.run {
+        if (!screenManager.sessionLive || !canAct() || screenManager.inMenu) return@run
+        if (!screenManager.currentScreen().instantAction) return@run
+        firedOnFirstPress = true
+        report(1, perform(ToyCommand.TOY_ACTION))
     }
 
-    fun execute(clicks: Int) {
+    fun execute(clicks: Int) = scheduler.run {
         val handledEarly = firedOnFirstPress
         firedOnFirstPress = false
         DebugLog.i(C, "execute clicks=$clicks")
         if (clicks !in 1..3) {
-            DebugLog.d(C, "ignored ($clicks clicks)")
             report(clicks, KeyAction.IGNORED)
-            return
+            return@run
         }
-        scheduler.run {
-            if (!arbiter.onInteraction() || !screenManager.sessionLive) {
-                DebugLog.i(C, "wake-only press")
-                report(clicks, KeyAction.SWALLOWED)
-                return@run
+        if (!canAct()) {
+            report(clicks, KeyAction.SWALLOWED)
+            return@run
+        }
+        if (clicks == 1 && handledEarly) return@run
+        val action = when (clicks) {
+            1 -> perform(ToyCommand.TOY_ACTION)
+            2 -> when {
+                screenManager.inMenu -> {
+                    screenManager.commitMenu()
+                    KeyAction.MENU_COMMIT
+                }
+                prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF) ->
+                    perform(ToyCommand.OPEN_TOY_MENU)
+                else -> perform(ToyCommand.NEXT_TOY)
             }
-            if (clicks == 1 && handledEarly) return@run
-            val menuModeOn = prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF)
-            when {
-                menuModeOn && screenManager.inMenu -> when (clicks) {
-                    1 -> {
-                        DebugLog.i(C, "menu: 1 click -> cycle preview")
-                        screenManager.menuNext()
-                        report(clicks, KeyAction.MENU_PREVIEW_NEXT)
-                    }
-                    2 -> {
-                        DebugLog.i(C, "menu: 2 clicks -> commit")
-                        screenManager.commitMenu()
-                        report(clicks, KeyAction.MENU_COMMIT)
-                    }
-                    3 -> {
-                        DebugLog.i(C, "menu: 3 clicks -> home")
-                        screenManager.home()
-                        report(clicks, KeyAction.HOME)
-                    }
-                }
-                menuModeOn -> when (clicks) {
-                    1 -> {
-                        DebugLog.i(C, "1 click -> EVENT_CHANGE to '${screenManager.currentScreen().id}'")
-                        screenManager.dispatchGlyphEvent(Events.CHANGE)
-                        report(clicks, KeyAction.TOY_ACTION)
-                    }
-                    2 -> {
-                        DebugLog.i(C, "2 clicks -> open menu")
-                        screenManager.enterMenu()
-                        report(clicks, KeyAction.MENU_OPEN)
-                    }
-                    3 -> {
-                        DebugLog.i(C, "3 clicks -> home")
-                        screenManager.home()
-                        report(clicks, KeyAction.HOME)
-                    }
-                }
-                else -> when (clicks) {
-                    1 -> {
-                        DebugLog.i(C, "1 click -> EVENT_CHANGE to '${screenManager.currentScreen().id}'")
-                        screenManager.dispatchGlyphEvent(Events.CHANGE)
-                        report(clicks, KeyAction.TOY_ACTION)
-                    }
-                    2 -> {
-                        DebugLog.i(C, "2 clicks -> next screen")
-                        screenManager.next()
-                        report(clicks, KeyAction.NEXT_TOY)
-                    }
-                    3 -> {
-                        DebugLog.i(C, "3 clicks -> home")
-                        screenManager.home()
-                        report(clicks, KeyAction.HOME)
-                    }
-                }
+            else -> perform(ToyCommand.RETURN_TO_DEFAULT)
+        }
+        report(clicks, action)
+    }
+
+    /** A broadcast is a complete action, not an emulated press or part of a pending click count. */
+    internal fun executeCommand(command: ToyCommand, finished: () -> Unit) = scheduler.run {
+        try {
+            // Settings may have revoked access after the receiver posted this work.
+            if (prefs.getBoolean(PrefKeys.EXTERNAL_CONTROL_ENABLED, PrefKeys.EXTERNAL_CONTROL_ENABLED_DEF) && canAct()) {
+                perform(command)
             }
+        } finally {
+            finished()
         }
     }
 
-    /** A short press while a game has the key: straight to the toy, no click window, no shortcuts. */
-    fun capturedPress() {
-        scheduler.run {
-            // a game press is activity (it keeps the idle timeout from running out), and one that wakes a
-            // sleeping matrix is only that, like any other press
-            if (!arbiter.onInteraction() || !screenManager.sessionLive) return@run
-            DebugLog.i(C, "captured press -> EVENT_CHANGE to '${screenManager.currentScreen().id}'")
+    /** A press may wake the matrix without acting. A live editor must not be disturbed at all. */
+    private fun canAct() = !screenManager.livePreviewActive && arbiter.onInteraction() && screenManager.sessionLive
+
+    private fun perform(command: ToyCommand): KeyAction = when (command) {
+        ToyCommand.TOY_ACTION -> if (screenManager.inMenu) {
+            screenManager.menuNext()
+            KeyAction.MENU_PREVIEW_NEXT
+        } else {
             screenManager.dispatchGlyphEvent(Events.CHANGE)
-            report(1, KeyAction.TOY_ACTION)
+            KeyAction.TOY_ACTION
         }
-    }
-
-    /** Two long presses while a game has the key: the way out. */
-    fun capturedExit() {
-        scheduler.run {
-            if (!arbiter.onInteraction() || !screenManager.sessionLive) return@run
-            DebugLog.i(C, "captured exit -> next screen")
+        ToyCommand.NEXT_TOY -> {
             screenManager.next()
-            report(2, KeyAction.NEXT_TOY)
+            KeyAction.NEXT_TOY
+        }
+        ToyCommand.OPEN_TOY_MENU -> {
+            screenManager.enterMenu()
+            KeyAction.MENU_OPEN
+        }
+        ToyCommand.RETURN_TO_DEFAULT -> {
+            screenManager.home()
+            KeyAction.HOME
         }
     }
 
-    fun glyphButtonChange() {
-        scheduler.run {
-            if (!arbiter.onInteraction()) return@run
-            val menuModeOn = prefs.getBoolean(PrefKeys.MENU_MODE_ENABLED, PrefKeys.MENU_MODE_ENABLED_DEF)
-            if (menuModeOn && screenManager.inMenu) {
-                DebugLog.i(C, "glyph button -> menu cycle preview")
-                screenManager.menuNext()
-            } else {
-                DebugLog.i(C, "glyph button CHANGE -> current screen")
-                screenManager.dispatchGlyphEvent(Events.CHANGE)
-            }
-        }
+    /** A game press goes straight to the toy, unless the picker opened before release. */
+    fun capturedPress() = scheduler.run {
+        if (canAct()) report(1, perform(ToyCommand.TOY_ACTION))
+    }
+
+    /** A long-press exit started in a game must not dismiss a newly opened picker. */
+    fun capturedExit() = scheduler.run {
+        if (!screenManager.inMenu && canAct()) report(2, perform(ToyCommand.NEXT_TOY))
+    }
+
+    fun glyphButtonChange() = scheduler.run {
+        if (canAct()) perform(ToyCommand.TOY_ACTION)
     }
 
     private companion object {

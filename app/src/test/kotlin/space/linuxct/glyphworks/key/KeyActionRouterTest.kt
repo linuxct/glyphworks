@@ -23,16 +23,21 @@ import space.linuxct.glyphworks.FakeTilt
 import space.linuxct.glyphworks.TestHarness
 import space.linuxct.glyphworks.core.Events
 import space.linuxct.glyphworks.core.GlyphScreen
+import space.linuxct.glyphworks.core.MatrixLease
 import space.linuxct.glyphworks.core.Ports
 import space.linuxct.glyphworks.core.PrefKeys
+import space.linuxct.glyphworks.core.RenderScheduler
 import space.linuxct.glyphworks.core.ScreenContext
 import space.linuxct.glyphworks.core.ScreenManager
+import space.linuxct.glyphworks.core.SessionArbiter
 import space.linuxct.glyphworks.core.SessionControl
 import space.linuxct.glyphworks.screens.ambient.AmbientScreen
 import space.linuxct.glyphworks.screens.ambient.BackgroundRenderers
 
 private class RouterProbe(override val id: String) : GlyphScreen {
     override val interactive = true
+    override var instantAction = false
+    override var capturesKey = false
     var activations = 0
     val events = mutableListOf<String>()
     private var ctx: ScreenContext? = null
@@ -82,14 +87,192 @@ class KeyActionRouterTest {
 
     private val arbiter = FakeSessionControl()
 
-    private fun routerFor(menuMode: Boolean, live: Boolean = true): KeyActionRouter {
+    private fun routerFor(menuMode: Boolean, dispatch: RenderScheduler = scheduler): KeyActionRouter {
         prefs.putString(PrefKeys.SCREEN_ORDER, "ambient,clock,dice")
         prefs.putBoolean(PrefKeys.MENU_MODE_ENABLED, menuMode)
-        if (live) screenManager.startSession()
-        return KeyActionRouter(arbiter, screenManager, scheduler, prefs)
+        screenManager.startSession()
+        return KeyActionRouter(arbiter, screenManager, dispatch, prefs)
     }
 
     private fun persisted() = prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)
+
+    private class QueuedDispatcher(scheduler: RenderScheduler) : RenderScheduler by scheduler {
+        private val queued = ArrayDeque<() -> Unit>()
+        override fun run(action: () -> Unit) { queued.addLast(action) }
+        fun drain() { while (queued.isNotEmpty()) queued.removeFirst()() }
+    }
+
+    private fun allowCommands(allow: Boolean = true) = prefs.putBoolean(PrefKeys.EXTERNAL_CONTROL_ENABLED, allow)
+
+    private fun KeyActionRouter.command(command: ToyCommand) = executeCommand(command) {}
+
+    @Test
+    fun `next always persists the successor of the displayed toy and leaves the picker`() {
+        allowCommands()
+        for (menuMode in listOf(false, true)) {
+            val router = routerFor(menuMode)
+            router.command(ToyCommand.NEXT_TOY)
+            assertFalse(screenManager.inMenu)
+            assertEquals("clock", persisted())
+            router.command(ToyCommand.OPEN_TOY_MENU)
+            router.command(ToyCommand.TOY_ACTION)
+            assertTrue(screenManager.inMenu)
+            assertEquals("dice", screenManager.currentScreen().id)
+            assertEquals("clock", persisted())
+            router.command(ToyCommand.NEXT_TOY)
+            assertFalse(screenManager.inMenu)
+            scheduler.advanceTime(6_000)
+            assertEquals("ambient", persisted())
+        }
+    }
+
+    @Test
+    fun `an externally opened picker on a capturing game supports classic single and double`() {
+        val router = routerFor(menuMode = false)
+        allowCommands()
+        ambient.instantAction = true
+        ambient.capturesKey = true
+        assertTrue(screenManager.keyCaptured())
+        router.command(ToyCommand.OPEN_TOY_MENU)
+        assertFalse(screenManager.keyCaptured())
+        // A game hold begun before the picker opened must not navigate away on timeout.
+        router.capturedExit()
+        assertTrue(screenManager.inMenu)
+        router.firstPress()
+        router.execute(SINGLE_PRESS)
+        assertTrue(ambient.events.isEmpty())
+        assertEquals("clock", screenManager.currentScreen().id)
+        assertEquals("ambient", persisted())
+        router.execute(DOUBLE_PRESS)
+        assertFalse(screenManager.inMenu)
+        assertEquals("clock", persisted())
+    }
+
+    @Test
+    fun `captured release and glyph button advance highlights even without menu mode`() {
+        val router = routerFor(menuMode = false)
+        allowCommands()
+        router.command(ToyCommand.OPEN_TOY_MENU)
+        router.capturedPress()
+        assertEquals("clock", screenManager.currentScreen().id)
+        router.glyphButtonChange()
+        assertEquals("dice", screenManager.currentScreen().id)
+        screenManager.dispatchGlyphEvent(Events.CHANGE)
+        assertTrue(dice.events.isEmpty())
+        assertEquals("ambient", persisted())
+    }
+
+    @Test
+    fun `default command returns to first enabled toy in user order and cancels picker timeout`() {
+        val router = routerFor(menuMode = false)
+        allowCommands()
+        prefs.putString(PrefKeys.SCREEN_ORDER, "dice,clock,ambient")
+        prefs.putBoolean(PrefKeys.screenEnabled("dice"), false)
+        router.command(ToyCommand.OPEN_TOY_MENU)
+        router.command(ToyCommand.RETURN_TO_DEFAULT)
+        assertFalse(screenManager.inMenu)
+        scheduler.advanceTime(6_000)
+        assertEquals("clock", persisted())
+    }
+
+    @Test
+    fun `an external single does not steal or duplicate an already pending instant press`() {
+        val queue = QueuedDispatcher(scheduler)
+        val router = routerFor(false, queue)
+        allowCommands()
+        ambient.instantAction = true
+        router.firstPress()
+        router.command(ToyCommand.TOY_ACTION)
+        queue.drain()
+        assertEquals(listOf(Events.CHANGE, Events.CHANGE), ambient.events)
+        router.execute(SINGLE_PRESS)
+        queue.drain()
+        assertEquals(listOf(Events.CHANGE, Events.CHANGE), ambient.events)
+    }
+
+    @Test
+    fun `a backed up render thread still sends exactly one event per instant press`() {
+        val queue = QueuedDispatcher(scheduler)
+        val router = routerFor(false, queue)
+        ambient.instantAction = true
+        router.firstPress()
+        router.execute(SINGLE_PRESS)
+        queue.drain()
+        assertEquals(listOf(Events.CHANGE), ambient.events)
+    }
+
+    @Test
+    fun `cancelled physical burst does not suppress the next resolved single`() {
+        val queue = QueuedDispatcher(scheduler)
+        val router = routerFor(false, queue)
+        ambient.instantAction = true
+        router.firstPress()
+        router.cancelPendingPress()
+        queue.drain()
+        assertEquals(listOf(Events.CHANGE), ambient.events)
+        ambient.instantAction = false
+        router.firstPress()
+        router.execute(SINGLE_PRESS)
+        queue.drain()
+        assertEquals(listOf(Events.CHANGE, Events.CHANGE), ambient.events)
+    }
+
+    @Test
+    fun `revoking control drops queued commands and still finishes each delivery`() {
+        val queue = QueuedDispatcher(scheduler)
+        val router = routerFor(false, queue)
+        allowCommands()
+        var finished = 0
+        for (command in ToyCommand.entries) router.executeCommand(command) { finished++ }
+        allowCommands(false)
+        queue.drain()
+        assertEquals(ToyCommand.entries.size, finished)
+        assertEquals(0, clockScreen.activations)
+        assertTrue(ambient.events.isEmpty())
+        assertFalse(screenManager.inMenu)
+        assertEquals("ambient", persisted())
+    }
+
+    @Test
+    fun `commands leave editor preview frames selection and activation untouched`() {
+        val router = routerFor(menuMode = false)
+        allowCommands()
+        screenManager.selectScreen("clock")
+        screenManager.beginLivePreview()
+        screenManager.pushLivePreview(IntArray(13 * 13) { 37 })
+        val frames = output.size
+        for (command in ToyCommand.entries) router.command(command)
+        assertTrue(screenManager.livePreviewActive)
+        assertFalse(screenManager.inMenu)
+        assertEquals("clock", persisted())
+        assertEquals(frames, output.size)
+        assertEquals(0, dice.activations)
+        assertEquals(1, clockScreen.activations)
+    }
+
+    @Test
+    fun `commands wake without acting and never override manual off`() {
+        prefs.putInt(PrefKeys.TOY_TIMEOUT, 10)
+        allowCommands()
+        val session = SessionArbiter(true, { object : MatrixLease {
+            override fun pushFrame(frame: IntArray) = Unit
+            override fun release(immediate: Boolean) = Unit
+        } }, scheduler, screenManager, prefs)
+        val router = KeyActionRouter(session, screenManager, scheduler, prefs)
+        session.setToyBound(true)
+        scheduler.advanceTime(31_000)
+        assertFalse(screenManager.sessionLive)
+        router.command(ToyCommand.NEXT_TOY)
+        assertTrue(screenManager.sessionLive)
+        assertEquals("ambient", persisted())
+        router.command(ToyCommand.NEXT_TOY)
+        assertEquals("clock", persisted())
+        prefs.putInt(PrefKeys.TOY_TIMEOUT, PrefKeys.TOY_MANUALLY_OFF)
+        session.onTimeoutChanged()
+        router.command(ToyCommand.RETURN_TO_DEFAULT)
+        assertFalse(screenManager.sessionLive)
+        assertEquals("clock", persisted())
+    }
 
     @Test
     fun `classic single press dispatches glyph change to the active toy`() {

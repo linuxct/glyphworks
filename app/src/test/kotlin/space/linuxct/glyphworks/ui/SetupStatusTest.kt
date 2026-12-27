@@ -34,6 +34,16 @@ class SetupStatusTest {
     }
 
     @Test
+    fun `explicit external mapper choice excuses only the accessibility service`() {
+        val external = SetupStatus.COMPLETE.copy(accessibility = false, accessibilityRequested = false)
+        assertFalse(badgeShown(external))
+        assertFalse(sectionStartsExpanded(external))
+        assertNeedsAttention(external.copy(alwaysOnToy = false))
+        assertNeedsAttention(external.copy(microphone = false))
+        assertNeedsAttention(external.copy(accessibilityRequested = true))
+    }
+
+    @Test
     fun `nothing done at all badges and expands`() {
         assertNeedsAttention(
             SetupStatus(

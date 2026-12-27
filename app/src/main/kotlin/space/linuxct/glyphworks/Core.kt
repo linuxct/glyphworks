@@ -3,6 +3,7 @@ package space.linuxct.glyphworks
 import android.app.AlarmManager
 import android.content.Context
 import com.nothing.ketchum.Common
+import space.linuxct.glyphworks.audio.AndroidMediaControl
 import space.linuxct.glyphworks.audio.AudioVisualizerEngine
 import space.linuxct.glyphworks.ui.installOptionalHooks
 import space.linuxct.glyphworks.review.createReviewUsageRecorder
@@ -138,6 +139,7 @@ object Core {
             design = AndroidDesignPort(prefs, designStore),
             notifications = NotificationSource.initialize(app),
             playback = AndroidPlayback,
+            mediaControl = AndroidMediaControl(app),
             weather = weather,
             phoneStatus = phoneStatus,
             ambientAiApp = AmbientAiAppState(),

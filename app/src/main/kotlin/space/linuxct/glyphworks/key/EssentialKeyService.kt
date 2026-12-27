@@ -33,7 +33,17 @@ class EssentialKeyService : AccessibilityService() {
     private val aiScreenState = ScreenStateWatcher(this) { on ->
         if (!on) Core.ports.ambientAiApp?.clear()
     }
-    private val onWindowPrefsChanged: (String) -> Unit = { key ->
+    private val onServicePrefsChanged: (String) -> Unit = { key ->
+        if (key == PrefKeys.USE_ACCESSIBILITY_SERVICE && !PrefKeys.wantsAccessibility(Core.prefs)) {
+            updateKeyFilter()
+            Core.ports.ambientAiApp?.clear()
+            disableSelf()
+        }
+        if (key == PrefKeys.MASTER_TOGGLE || key == PrefKeys.EXTERNAL_CONTROL_ENABLED ||
+            key == PrefKeys.EXTERNAL_KEY_OWNERSHIP
+        ) {
+            updateKeyFilter()
+        }
         if (key == PrefKeys.AMBIENT_SHOW_AI_APP || key == PrefKeys.AI_APP_TOY_ENABLED ||
             key == PrefKeys.MASTER_TOGGLE
         ) {
@@ -50,10 +60,14 @@ class EssentialKeyService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         Core.init(this)
-        logAndEnsureKeyFilterFlag()
+        if (!PrefKeys.wantsAccessibility(Core.prefs)) {
+            disableSelf()
+            return
+        }
+        updateKeyFilter()
         if (!observingAiAppWindows) {
             observingAiAppWindows = true
-            Core.prefs.addChangeListener(onWindowPrefsChanged)
+            Core.prefs.addChangeListener(onServicePrefsChanged)
         }
         Core.ports.ambientAiApp?.clear()
         updateWindowEventFilter()
@@ -82,28 +96,28 @@ class EssentialKeyService : AccessibilityService() {
         }
     }
 
-    /** Without FLAG_REQUEST_FILTER_KEY_EVENTS onKeyEvent never fires, and some builds drop the XML flag. */
-    private fun logAndEnsureKeyFilterFlag() {
-        val info = serviceInfo
-        if (info == null) {
-            DebugLog.w(C, "serviceInfo is null — cannot verify key-filter flag!")
-            return
-        }
-        val hasFlag = info.flags and AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS != 0
-        val hasCapability = info.capabilities and
-            AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS != 0
-        DebugLog.i(
-            C,
-            "serviceInfo: flags=0x${Integer.toHexString(info.flags)} " +
-                "capabilities=0x${Integer.toHexString(info.capabilities)} " +
-                "keyFilterCapability=$hasCapability " +
-                "FLAG_REQUEST_FILTER_KEY_EVENTS=$hasFlag",
-        )
-        if (!hasFlag) {
-            info.flags = info.flags or AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+    /** Release the actual Android key filter, not just our handler, so another mapper can use it. */
+    private fun updateKeyFilter() {
+        val capture = PrefKeys.capturesEssentialKey(Core.prefs)
+        if (!capture) cancelKeyGesture()
+        val info = serviceInfo ?: return
+        val flag = AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+        val flags = if (capture) info.flags or flag else info.flags and flag.inv()
+        if (info.flags != flags) {
+            info.flags = flags
             serviceInfo = info
-            DebugLog.i(C, "re-applied FLAG_REQUEST_FILTER_KEY_EVENTS -> flags=0x${Integer.toHexString(serviceInfo?.flags ?: 0)}")
         }
+    }
+
+    private fun cancelKeyGesture() {
+        expiry?.let(mainHandler::removeCallbacks)
+        expiry = null
+        counter.finish()
+        mainHandler.removeCallbacks(longPress)
+        captured.reset()
+        capturedPress = false
+        lastConsumedPressAt = 0L
+        Core.router.cancelPendingPress()
     }
 
     private fun updateWindowEventFilter() {
@@ -146,8 +160,8 @@ class EssentialKeyService : AccessibilityService() {
             DebugLog.d(C, "key ignored (scanCode not in ${KNOWN_SCAN_CODES.contentToString()}): $desc")
             return super.onKeyEvent(event)
         }
-        if (!Core.prefs.getBoolean(PrefKeys.MASTER_TOGGLE, PrefKeys.MASTER_TOGGLE_DEF)) {
-            DebugLog.i(C, "essential key PASS-THROUGH (master toggle off): $desc")
+        if (!PrefKeys.capturesEssentialKey(Core.prefs)) {
+            DebugLog.i(C, "essential key PASS-THROUGH: $desc")
             return super.onKeyEvent(event)
         }
 
@@ -212,13 +226,13 @@ class EssentialKeyService : AccessibilityService() {
     // Some firmware starts Essential Space at input queueing, before the key filter runs,
     // so consuming the key cannot stop it. Dismiss the window it opens instead.
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || !PrefKeys.wantsAccessibility(Core.prefs)) return
         val pkg = event.packageName?.toString()
         observeAiAppWindow(event, pkg)
         if (pkg == null || pkg !in ESSENTIAL_PACKAGES) return
         val sincePress = SystemClock.uptimeMillis() - lastConsumedPressAt
         DebugLog.i(C, "$pkg window appeared ${sincePress} ms after last consumed press")
-        if (!Core.prefs.getBoolean(PrefKeys.MASTER_TOGGLE, PrefKeys.MASTER_TOGGLE_DEF)) return
+        if (!PrefKeys.capturesEssentialKey(Core.prefs)) return
         if (lastConsumedPressAt == 0L || sincePress > LEAK_WINDOW_MS) {
             DebugLog.d(C, "not correlated with a consumed press; leaving it alone")
             return
@@ -229,7 +243,9 @@ class EssentialKeyService : AccessibilityService() {
                 Toast.makeText(this, R.string.key_action_dismissed_essential, Toast.LENGTH_SHORT).show()
             }
         }
+        val triggeringPress = lastConsumedPressAt
         mainHandler.postDelayed({
+            if (triggeringPress != lastConsumedPressAt || !PrefKeys.capturesEssentialKey(Core.prefs)) return@postDelayed
             val action = if (locked) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK
             DebugLog.i(C, "dismissing $pkg leak via ${if (locked) "HOME" else "BACK"}")
             performGlobalAction(action)
@@ -275,7 +291,8 @@ class EssentialKeyService : AccessibilityService() {
     private fun stopObservingAiAppWindows() {
         observingAiAppWindows = false
         aiScreenState.stop()
-        Core.prefs.removeChangeListener(onWindowPrefsChanged)
+        Core.prefs.removeChangeListener(onServicePrefsChanged)
+        cancelKeyGesture()
         Core.ports.ambientAiApp?.clear()
     }
 

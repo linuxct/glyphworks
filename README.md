@@ -41,6 +41,8 @@ Select **GlyphWorks** as your always-on Glyph Toy in Nothing OS. On the **Phone 
 
 You can revisit the setup guide under **Settings → Initial setup**. Dino Run works without microphone, location or notification access.
 
+Already use Tasker or Key Mapper for the Essential Key? Choose **Use Tasker instead** during setup or in **Settings → Automation**. You can keep your music or flashlight shortcuts and [forward just the presses you want to GlyphWorks](docs/AUTOMATION.md), without enabling its accessibility service. If you only want play/pause on the matrix, turn on **Single press plays or pauses media** in **Music Visualizer → Toy settings** instead.
+
 <details>
 <summary><strong>Essential Key shortcuts, changing the order and turning the matrix off</strong></summary>
 

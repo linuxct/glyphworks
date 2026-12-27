@@ -242,17 +242,6 @@ class ScreenManagerTest {
     }
 
     @Test
-    fun `transient preview does not persist current screen`() {
-        val m = manager(a, b, c)
-        m.startSession()
-        m.showTransient("dice")
-        assertEquals(1, c.activations)
-        assertEquals("ambient", prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF))
-        m.clearTransient()
-        assertEquals(2, a.activations)
-    }
-
-    @Test
     fun `selectScreen persists and switches immediately`() {
         val m = manager(a, b, c)
         m.startSession()

@@ -11,6 +11,7 @@ import space.linuxct.glyphworks.core.GlyphScreen
 import space.linuxct.glyphworks.core.InclinePort
 import space.linuxct.glyphworks.core.LightPort
 import space.linuxct.glyphworks.core.LocationPort
+import space.linuxct.glyphworks.core.MediaControlPort
 import space.linuxct.glyphworks.core.Ports
 import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.RandomPort
@@ -267,12 +268,15 @@ class TestHarness(
     val weather = FakeWeather()
     val ambientAiApp = AmbientAiAppState()
     var phoneStatus = PhoneStatusSnapshot()
+    var mediaClicks = 0
+        private set
 
     val ports = Ports(
         clock, random, battery, speed, spectrum, azimuth, shake, tilt, incline, light,
         connectivity, location, timer, design, notifications, weather,
         ambientAiApp,
         PhoneStatusPort { phoneStatus },
+        mediaControl = MediaControlPort { mediaClicks++ },
     )
 
     val frames = mutableListOf<IntArray>()

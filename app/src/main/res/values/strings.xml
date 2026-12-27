@@ -116,7 +116,7 @@
 
     <!-- Settings UI -->
     <string name="master_toggle">Capture Essential Key</string>
-    <string name="master_toggle_summary">When on, all Essential Key presses control Glyph Toys. When off, the key behaves normally.</string>
+    <string name="master_toggle_summary">Use the Essential Key for Glyph Toys unless you hand it to another app under Automation. Turn this off for the normal key behaviour.</string>
     <string name="pref_menu_mode">Essential Key menu mode</string>
     <string name="pref_menu_mode_summary">Double-press opens a blinking on-glyph selector; single-press cycles toys, and the shown toy is set automatically after a few seconds. Single-press still triggers toy actions outside the menu.</string>
     <!-- On-screen announcement of each recognised key gesture. Deliberately NOT

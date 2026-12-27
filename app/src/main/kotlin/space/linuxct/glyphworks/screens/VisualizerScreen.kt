@@ -8,10 +8,17 @@ import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.MatrixCanvas
 import kotlin.math.roundToInt
 
+/** Both visualizer surfaces use the same opt-in. Only an eligible screen calls this. */
+internal fun ScreenContext.handleVisualizerPress(): Boolean {
+    if (!prefs.getBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, PrefKeys.VISUALIZER_MEDIA_CONTROL_DEF)) return false
+    ports.mediaControl.togglePlayPause()
+    return true
+}
+
 /** Music visualizer, drawn from the shared FFT engine. */
 class VisualizerScreen : GlyphScreen {
     override val id = "visualizer"
-    override val interactive = false
+    override val interactive = true
 
     private var ctx: ScreenContext? = null
 
@@ -25,8 +32,9 @@ class VisualizerScreen : GlyphScreen {
     }
 
     override fun onEvent(event: String) {
-        if (event == Events.AOD) {
-            ctx?.prefs?.putBoolean(PrefKeys.VISUALIZER_AOD_HINT, true)
+        when (event) {
+            Events.CHANGE -> ctx?.handleVisualizerPress()
+            Events.AOD -> ctx?.prefs?.putBoolean(PrefKeys.VISUALIZER_AOD_HINT, true)
         }
     }
 
@@ -46,10 +54,16 @@ class VisualizerScreen : GlyphScreen {
         const val THEME_MIRRORED = 1
         const val THEME_RINGS = 2
 
+        internal fun hasSignal(bands: FloatArray): Boolean = bands.any { it > SILENCE_THRESHOLD }
+
         /** A null spectrum means no mic. */
-        fun renderFrame(size: Int, bands: FloatArray?, theme: Int): IntArray {
-            if (bands == null) return renderPermissionPattern(size)
-            if ((bands.maxOrNull() ?: 0f) <= SILENCE_THRESHOLD) return renderIdlePattern(size)
+        fun renderFrame(size: Int, bands: FloatArray?, theme: Int): IntArray = when {
+            bands == null -> renderPermissionPattern(size)
+            !hasSignal(bands) -> renderIdlePattern(size)
+            else -> renderActiveFrame(size, bands, theme)
+        }
+
+        internal fun renderActiveFrame(size: Int, bands: FloatArray, theme: Int): IntArray {
             val canvas = MatrixCanvas(size)
             when (theme) {
                 THEME_MIRRORED -> renderMirrored(canvas, bands)

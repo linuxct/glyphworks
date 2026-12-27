@@ -141,6 +141,12 @@
                 android:value="1" />
         </service>
 
+        <!-- Explicit broadcasts only. Settings enables this component after user opt-in. -->
+        <receiver
+            android:name=".automation.ToyCommandReceiver"
+            android:enabled="false"
+            android:exported="true" />
+
         <receiver
             android:name=".toy.TimerAlarmReceiver"
             android:directBootAware="true"

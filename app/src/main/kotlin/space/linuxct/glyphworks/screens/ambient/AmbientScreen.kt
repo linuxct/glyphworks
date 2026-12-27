@@ -9,6 +9,7 @@ import space.linuxct.glyphworks.core.ambient.AmbientCarousel
 import space.linuxct.glyphworks.core.ambient.ambientAiAppEnabled
 import space.linuxct.glyphworks.screens.BatteryScreen
 import space.linuxct.glyphworks.screens.VisualizerScreen
+import space.linuxct.glyphworks.screens.handleVisualizerPress
 
 /**
  * The ambient home screen. Audio wins over charging, phone status, the AI app icon, then the background.
@@ -25,6 +26,7 @@ class AmbientScreen : GlyphScreen {
     private var visibleId: String? = null
     private var visibleContext: ScreenContext? = null
     private var weatherActive = false
+    private var showingMusic = false
 
     override fun onActivate(ctx: ScreenContext) {
         this.ctx = ctx
@@ -32,6 +34,7 @@ class AmbientScreen : GlyphScreen {
     }
 
     override fun onDeactivate() {
+        showingMusic = false
         hideBackground()
         carousel.pause()
         phoneStatus.reset()
@@ -44,6 +47,7 @@ class AmbientScreen : GlyphScreen {
     override fun onEvent(event: String) {
         if (event != Events.CHANGE) return
         val c = ctx ?: return
+        if (showingMusic && musicEnabled(c) && c.handleVisualizerPress()) return
         configureCarousel(c)
         carousel.advance(c.ports.clock.elapsedMillis())
         tick()
@@ -52,15 +56,26 @@ class AmbientScreen : GlyphScreen {
     private fun tick() {
         val c = ctx ?: return
         updateWeatherActivity(c)
-        c.pushFrame(composite(c))
+        val music = musicBands(c)
+        c.pushFrame(composite(c, music))
+        showingMusic = music != null
     }
 
-    fun composite(c: ScreenContext): IntArray {
+    private fun musicEnabled(c: ScreenContext) =
+        c.prefs.getBoolean(PrefKeys.AMBIENT_USE_MUSIC, PrefKeys.AMBIENT_USE_MUSIC_DEF)
+
+    private fun musicBands(c: ScreenContext): FloatArray? {
+        if (!musicEnabled(c)) return null
+        return c.ports.spectrum.bands(c.size)?.takeIf { VisualizerScreen.hasSignal(it) }
+    }
+
+    fun composite(c: ScreenContext): IntArray = composite(c, musicBands(c))
+
+    private fun composite(c: ScreenContext, music: FloatArray?): IntArray {
         val nowMs = c.ports.clock.nowMillis()
         val elapsedMs = c.ports.clock.elapsedMillis()
         configureCarousel(c)
-        val bands = c.ports.spectrum.bands(c.size)
-        val audioVisible = bands != null && (bands.maxOrNull() ?: 0f) > VisualizerScreen.SILENCE_THRESHOLD
+        val audioVisible = music != null
         val chargingVisible = c.prefs.getBoolean(PrefKeys.AMBIENT_USE_CHARGING, PrefKeys.AMBIENT_USE_CHARGING_DEF) &&
             c.ports.battery.isCharging() &&
             c.ports.battery.levelPercent() != PERCENT_FULL
@@ -73,10 +88,10 @@ class AmbientScreen : GlyphScreen {
         val selected = carousel.update(showBackground, elapsedMs)
         if (!showBackground || selected == null) hideBackground()
 
-        if (audioVisible) {
-            return VisualizerScreen.renderFrame(
+        if (music != null) {
+            return VisualizerScreen.renderActiveFrame(
                 c.size,
-                checkNotNull(bands),
+                music,
                 c.prefs.getInt(PrefKeys.VISUALIZER_THEME, PrefKeys.VISUALIZER_THEME_DEF),
             )
         }

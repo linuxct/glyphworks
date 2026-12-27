@@ -24,7 +24,7 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Compass | – | A sensor-fused needle with a cardinal ring. |
 | Level | – | A bubble that centres in a target ring when the phone is flat and rolls toward the low edge when it isn't. The ring lights up within a few degrees of level. |
 | Fluid Simulation | – | Tilt the phone to pour loose grains of sand, a pool of water, or slower, thicker goo around the matrix. Water and goo stay together as they move. Pick a material in Toy settings. |
-| Music Visualizer | – | An FFT spectrum with log-spaced bands, three themes, an adjustable response speed, and a noise floor while audio plays. |
+| Music Visualizer | Optional | An FFT spectrum with three themes and adjustable response. Enable **Single press plays or pauses media** to control the current player from the matrix. |
 | AI App | – | Shows an animated icon while ChatGPT, Claude, or Gemini is open; otherwise the matrix is blank. Turn on **Detect open AI apps** in Toy settings. |
 | Custom Design | ✅ | Plays a design you drew in the Create tab. Its cog picks which one; a press plays, pauses or replays it depending on the design's key mode. |
 | Cellular | – | Scrolls the mobile network generation or `OFF` into five signal bars. Without Phone permission the toy and its preview show `?`. Grant access during setup or in **Cellular → Toy settings**. |
@@ -51,7 +51,9 @@ Ambient settings. Upgrading retains your previous background as the only selecte
 automatic changing starts off. One selected background stays fixed, and none leaves a blank
 background while music and charging can still appear.
 
-A press advances the selected background even if music or charging currently covers it. Automatic
+A press advances the selected background even under an overlay, unless the music visualizer is
+showing and you have enabled **Single press plays or pauses media**. Turn off **Show music
+visualizer** in Ambient settings if you prefer to keep seeing your background during music. Automatic
 cycling pauses while an overlay, night setting, or shake setting hides the background. It gives the
 background a fresh 15 seconds when it returns, and a manual press also restarts that interval.
 Music has priority over charging. Phone (3)'s Glyph Button uses the same background action.

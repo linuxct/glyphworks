@@ -24,6 +24,20 @@ class ToyPreviewTest {
         if (PanelMask.contains(index % size, index / size, size)) frame[index] else 0
     }
 
+    @Test fun `visualizer preview presses pause and resume only its simulated audio`() {
+        val prefs = FakePrefs().apply { putBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, true) }
+        val idle = masked(VisualizerScreen.renderIdlePattern(13), 13)
+        ToyPreview(13, prefs).use { preview ->
+            preview.select("visualizer")
+            preview.interact()
+            preview.advance(VisualizerScreen.TICK_MS)
+            assertArrayEquals(idle, preview.frame)
+            preview.interact()
+            preview.advance(VisualizerScreen.TICK_MS)
+            assertFalse(idle.contentEquals(preview.frame))
+        }
+    }
+
     @Test fun `cellular permission controls both the card and the animated demo`() {
         val prefs = FakePrefs()
         for (size in listOf(13, 25)) {

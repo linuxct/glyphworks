@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automation_section">Automation</string>
+    <string name="tasker_setup_guide">Tasker command reference</string>
+    <string name="automation_allow">Allow automation commands</string>
+    <string name="automation_allow_summary">Let other apps control your toys and release or reclaim Essential Key capture. Any installed app can send these commands while this is on.</string>
+    <string name="use_tasker_instead">Use Tasker instead</string>
+    <string name="use_glyphworks_service">Use the GlyphWorks accessibility service</string>
+    <string name="external_mapper_title">Use an external key mapper?</string>
+    <string name="external_mapper_confirm">GlyphWorks will stop using its accessibility service and turn on automation commands. Any installed app can then control your toys. Set up Tasker or another key mapper to send a toy command when you press the Essential Key. Without a mapping, that key won’t control GlyphWorks.</string>
+    <string name="external_mapper_confirm_action">Use external controls</string>
+    <string name="external_mapper_guidance">You chose not to use the GlyphWorks accessibility service. To control toys with the Essential Key, allow automation commands and map the key in Tasker or Key Mapper. Use Send Intent with target Broadcast Receiver.</string>
+</resources>

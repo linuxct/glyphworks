@@ -67,6 +67,7 @@ internal fun AmbientSettings(open: (String) -> Unit) {
     val automatic by ambientFlag(PrefKeys.AMBIENT_AUTO_CYCLE, PrefKeys.AMBIENT_AUTO_CYCLE_DEF)
     val night by ambientFlag(PrefKeys.AMBIENT_NIGHT_VISIBLE, PrefKeys.AMBIENT_NIGHT_VISIBLE_DEF)
     val shake by ambientFlag(PrefKeys.AMBIENT_SHAKE_ACTIVATE, PrefKeys.AMBIENT_SHAKE_ACTIVATE_DEF)
+    val music by ambientFlag(PrefKeys.AMBIENT_USE_MUSIC, PrefKeys.AMBIENT_USE_MUSIC_DEF)
     val charging by ambientFlag(PrefKeys.AMBIENT_USE_CHARGING, PrefKeys.AMBIENT_USE_CHARGING_DEF)
     val ai by ambientFlag(PrefKeys.AMBIENT_SHOW_AI_APP, PrefKeys.AMBIENT_SHOW_AI_APP_DEF)
     val indicators = PHONE_STATUS_OVERLAY_ORDER.mapNotNull { kind ->
@@ -102,6 +103,9 @@ internal fun AmbientSettings(open: (String) -> Unit) {
     }
 
     SettingsSection(stringResource(R.string.ambient_indicators))
+    SettingsSwitch(stringResource(R.string.pref_ambient_music), music) {
+        Core.prefs.putBoolean(PrefKeys.AMBIENT_USE_MUSIC, it)
+    }
     SettingsSwitch(stringResource(R.string.pref_ambient_charging), charging) {
         Core.prefs.putBoolean(PrefKeys.AMBIENT_USE_CHARGING, it)
     }

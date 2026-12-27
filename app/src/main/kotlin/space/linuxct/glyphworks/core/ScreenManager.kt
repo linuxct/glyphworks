@@ -28,6 +28,7 @@ class ScreenManager(
     var sessionLive = false
         private set
 
+    @Volatile // keyCaptured() is also read on the accessibility thread.
     var inMenu = false
         private set
 
@@ -206,35 +207,29 @@ class ScreenManager(
         refreshCurrentScreen()
     }
 
-    fun next() = moveBy(1)
-
-    fun home() {
-        if (!sessionLive) return
-        val wasInMenu = inMenu
-        exitMenuState()
-        val homeScreen = enabledScreens().first()
-        transientId = null
-        prefs.putString(PrefKeys.CURRENT_SCREEN, homeScreen.id)
-        if (wasInMenu) {
-            forceActivate(homeScreen)
-        } else {
-            if (activeScreen?.id == homeScreen.id) return
-            switchTo(homeScreen)
-        }
+    fun next() {
+        if (sessionLive) persistAndShow(nextEnabled())
     }
 
-    private fun moveBy(delta: Int) {
-        if (!sessionLive) return
+    fun home() {
+        if (sessionLive) persistAndShow(enabledScreens().first())
+    }
+
+    private fun nextEnabled(): GlyphScreen {
         val screens = enabledScreens()
         val current = activeScreen ?: currentScreen()
         val idx = screens.indexOfFirst { it.id == current.id }
-        // from a screen outside the rotation, "next" is the first one and "previous" the last
-        val nextScreen = if (idx < 0) (if (delta > 0) screens.first() else screens.last())
-        else screens[(idx + delta + screens.size) % screens.size]
-        DebugLog.i(C, "cycle '${current.id}' -> '${nextScreen.id}'")
+        // From a play-once screen outside the rotation, start at the first enabled toy.
+        return screens[(idx + 1) % screens.size]
+    }
+
+    private fun persistAndShow(screen: GlyphScreen) {
+        val wasInMenu = inMenu
+        if (wasInMenu) exitMenuState()
         transientId = null
-        prefs.putString(PrefKeys.CURRENT_SCREEN, nextScreen.id)
-        switchTo(nextScreen)
+        prefs.putString(PrefKeys.CURRENT_SCREEN, screen.id)
+        // The highlight might have blinked off, even if the carousel has just one toy.
+        if (wasInMenu) forceActivate(screen) else switchTo(screen)
     }
 
     fun dispatchGlyphEvent(event: String) {
@@ -242,6 +237,7 @@ class ScreenManager(
             DebugLog.d(C, "event '$event' dropped (session not live)")
             return
         }
+        if (event == Events.CHANGE && (inMenu || livePreviewActive)) return
         DebugLog.i(C, "event '$event' -> '${activeScreen?.id}'")
         activeScreen?.onEvent(event)
     }
@@ -255,29 +251,12 @@ class ScreenManager(
         if (sessionLive && !livePreviewActive) switchTo(screen)
     }
 
-    fun showTransient(id: String) {
-        if (!sessionLive) {
-            DebugLog.d(C, "transient '$id' dropped (session not live)")
-            return
-        }
-        DebugLog.i(C, "transient preview '$id'")
-        transientId = id
-        val screen = allScreens.firstOrNull { it.id == id } ?: return
-        switchTo(screen)
-    }
-
     /** Shows [id] now, whether or not it is in the rotation. The next change of screen leaves it. */
     fun play(id: String) {
         val screen = allScreens.firstOrNull { it.id == id } ?: return
         DebugLog.i(C, "play '${screen.id}'")
         transientId = screen.id
         if (sessionLive && !livePreviewActive) forceActivate(screen)
-    }
-
-    fun clearTransient() {
-        if (transientId == null) return
-        transientId = null
-        if (sessionLive) switchTo(currentScreen())
     }
 
     fun enterMenu() {
@@ -292,11 +271,8 @@ class ScreenManager(
 
     fun menuNext() {
         if (!inMenu) return
-        val screens = enabledScreens()
-        val cur = activeScreen ?: currentScreen()
-        val idx = screens.indexOfFirst { it.id == cur.id }
-        val nextScreen = screens[((if (idx < 0) 0 else idx) + 1) % screens.size]
-        DebugLog.i(C, "menu NEXT '${cur.id}' -> '${nextScreen.id}'")
+        val nextScreen = nextEnabled()
+        DebugLog.i(C, "menu NEXT -> '${nextScreen.id}'")
         transientId = nextScreen.id
         switchTo(nextScreen)
         armCommit()
@@ -304,14 +280,9 @@ class ScreenManager(
 
     fun commitMenu() {
         if (!inMenu) return
-        val id = transientId ?: currentScreen().id
-        DebugLog.i(C, "menu COMMIT '$id'")
-        exitMenuState()
-        transientId = null
-        prefs.putString(PrefKeys.CURRENT_SCREEN, id)
-        val screen = enabledScreens().firstOrNull { it.id == id }
-            ?: allScreens.firstOrNull { it.id == id } ?: currentScreen()
-        forceActivate(screen)
+        val screen = currentScreen()
+        DebugLog.i(C, "menu COMMIT '${screen.id}'")
+        persistAndShow(screen)
     }
 
     private fun startBlink() {

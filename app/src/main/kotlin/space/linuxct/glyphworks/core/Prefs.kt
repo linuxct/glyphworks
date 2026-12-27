@@ -27,6 +27,21 @@ object PrefKeys {
     const val MASTER_TOGGLE = "master_toggle"
     const val MASTER_TOGGLE_DEF = true
 
+    const val USE_ACCESSIBILITY_SERVICE = "useAccessibilityService"
+    fun wantsAccessibility(prefs: Prefs) = prefs.getBoolean(USE_ACCESSIBILITY_SERVICE, true)
+
+    const val EXTERNAL_CONTROL_ENABLED = "externalControlEnabled"
+    const val EXTERNAL_CONTROL_ENABLED_DEF = false
+    const val EXTERNAL_KEY_OWNERSHIP = "externalKeyOwnership"
+    const val EXTERNAL_KEY_OWNERSHIP_DEF = false
+
+    fun keyHandedOff(prefs: Prefs): Boolean =
+        prefs.getBoolean(EXTERNAL_CONTROL_ENABLED, EXTERNAL_CONTROL_ENABLED_DEF) &&
+            prefs.getBoolean(EXTERNAL_KEY_OWNERSHIP, EXTERNAL_KEY_OWNERSHIP_DEF)
+
+    fun capturesEssentialKey(prefs: Prefs): Boolean =
+        wantsAccessibility(prefs) && prefs.getBoolean(MASTER_TOGGLE, MASTER_TOGGLE_DEF) && !keyHandedOff(prefs)
+
     // Seconds of inactivity before releasing a normal toy session; zero preserves always-on.
     const val TOY_TIMEOUT = "toyTimeoutSeconds"
     const val TOY_TIMEOUT_DEF = 0
@@ -137,6 +152,9 @@ object PrefKeys {
     const val AMBIENT_SHAKE_ACTIVATE = "ambientShakeToShow"
     const val AMBIENT_SHAKE_ACTIVATE_DEF = false
 
+    const val AMBIENT_USE_MUSIC = "ambientShowMusic"
+    const val AMBIENT_USE_MUSIC_DEF = true
+
     const val AMBIENT_USE_CHARGING = "ambientShowCharging"
     const val AMBIENT_USE_CHARGING_DEF = true
 
@@ -151,6 +169,9 @@ object PrefKeys {
 
     const val VISUALIZER_TUNING = "visualizerTuning"
     const val VISUALIZER_TUNING_DEF = 1
+
+    const val VISUALIZER_MEDIA_CONTROL = "visualizerMediaControl"
+    const val VISUALIZER_MEDIA_CONTROL_DEF = false
 
     const val VISUALIZER_AOD_HINT = "visualizerAodHint"
     const val VISUALIZER_AOD_HINT_DEF = false

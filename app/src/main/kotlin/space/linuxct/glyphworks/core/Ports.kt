@@ -34,6 +34,11 @@ interface SpectrumPort {
     fun bands(n: Int): FloatArray?
 }
 
+/** Sends one system media button click, independently of access to playback metadata. */
+fun interface MediaControlPort {
+    fun togglePlayPause()
+}
+
 interface AzimuthPort {
     fun azimuthDegrees(): Float?
 }
@@ -104,4 +109,5 @@ class Ports(
     val ambientAiApp: AmbientAiAppState? = null,
     val phoneStatus: PhoneStatusPort = NoPhoneStatusPort,
     val playback: PlaybackPort = unavailablePlayback,
+    val mediaControl: MediaControlPort = MediaControlPort {},
 )

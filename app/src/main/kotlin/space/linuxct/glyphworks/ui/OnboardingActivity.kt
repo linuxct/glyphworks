@@ -136,7 +136,8 @@ private fun OnboardingFlow(onFinished: () -> Unit, onStartDrawing: () -> Unit) {
         refreshTick++
         onPauseOrDispose { }
     }
-    val a11yOn = remember(refreshTick) { isEssentialKeyServiceEnabled(context) }
+    val wantsService by rememberPref(PrefKeys.USE_ACCESSIBILITY_SERVICE, read = PrefKeys::wantsAccessibility)
+    val a11yOn = remember(refreshTick, wantsService) { wantsService && isEssentialKeyServiceEnabled(context) }
 
     val pages = if (a11yOn) {
         listOf(Page.KEY, Page.TOY, Page.PERMS, Page.MODE, Page.CREATE, Page.DONE)
@@ -190,6 +191,7 @@ private fun OnboardingFlow(onFinished: () -> Unit, onStartDrawing: () -> Unit) {
                     when (pages[i]) {
                         Page.KEY -> KeyPage(
                             a11yOn = a11yOn,
+                            wantsService = wantsService,
                             morphed = keyArtMorphed,
                             artCentred = { introCentred.value },
                             contentAlpha = { introAlpha.value },
@@ -199,7 +201,7 @@ private fun OnboardingFlow(onFinished: () -> Unit, onStartDrawing: () -> Unit) {
                         Page.PERMS -> PermsPage(refreshTick, onRefresh = { refreshTick++ })
                         Page.MODE -> ModePage()
                         Page.CREATE -> CreatePage(onStartDrawing)
-                        Page.DONE -> DonePage(refreshTick)
+                        Page.DONE -> DonePage(refreshTick, wantsService)
                     }
                 }
 
@@ -306,6 +308,7 @@ private fun SkipIntroOnFirstTouchScrim(onTouch: () -> Unit) {
 @Composable
 private fun KeyPage(
     a11yOn: Boolean,
+    wantsService: Boolean,
     morphed: Boolean,
     artCentred: () -> Float,
     contentAlpha: () -> Float,
@@ -319,6 +322,13 @@ private fun KeyPage(
         contentAlpha = contentAlpha,
         revealMillis = if (morphed) ART_REVEAL_MS else ART_INTRO_REVEAL_MS,
     ) {
+        if (!wantsService) {
+            BodyText(stringResource(R.string.external_mapper_guidance))
+            TextButton(onClick = { requestGlyphWorksService(Core.prefs) }) {
+                Text(stringResource(R.string.use_glyphworks_service))
+            }
+            return@PageScaffold
+        }
         BodyText(stringResource(R.string.onb_key_body))
         Spacer(Modifier.height(20.dp))
 
@@ -338,6 +348,7 @@ private fun KeyPage(
             style = MaterialTheme.typography.titleSmall,
             color = if (a11yOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        UseTaskerInstead()
         SideloadHelpCard()
     }
 }
@@ -577,14 +588,14 @@ private fun CreatePage(onStartDrawing: () -> Unit) {
 }
 
 @Composable
-private fun DonePage(refreshTick: Int) {
+private fun DonePage(refreshTick: Int, wantsService: Boolean) {
     val context = LocalContext.current
     PageScaffold(ART_SMILE, stringResource(R.string.onb_done_title)) {
-        BodyText(stringResource(R.string.onb_done_body))
+        BodyText(stringResource(if (wantsService) R.string.onb_done_body else R.string.external_mapper_guidance))
         Spacer(Modifier.height(20.dp))
-        val recap = remember(refreshTick) {
+        val recap = remember(refreshTick, wantsService) {
             listOf(
-                R.string.onb_recap_key to isEssentialKeyServiceEnabled(context),
+                if (wantsService) R.string.onb_recap_key to isEssentialKeyServiceEnabled(context) else null,
                 R.string.onb_perm_notif to hasAny(context, Manifest.permission.POST_NOTIFICATIONS),
                 R.string.information_notification_access to NotificationAccess.isGranted(context),
                 if (context.hasCellularHardware()) R.string.phone_status_cellular_permission to
