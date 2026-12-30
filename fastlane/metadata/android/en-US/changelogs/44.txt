@@ -1,0 +1,3 @@
+• Fixed the “Unsupported device” screen on the Phone (3) when a custom ROM supports the Glyph Matrix but doesn’t advertise Nothing’s Play Store feature.
+• Tasker and other key mappers can now control your toys without the GlyphWorks accessibility service.
+• You can now use a single press to play or pause media when the Music Visualizer is showing. Turn it on in the visualizer’s toy settings.
