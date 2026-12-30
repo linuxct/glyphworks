@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Core.init(this)
         requestPeakRefreshRateWhileVisible()
-        if (!isNothingGlyphDevice(this)) {
+        if (!Core.glyphLink.isSupported) {
             showUnsupportedDevice()
             return
         }

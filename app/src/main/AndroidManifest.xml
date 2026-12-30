@@ -2,13 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     android:installLocation="internalOnly">
 
-    <!-- Nothing OS declares these custom system features (see
-         /system_ext/etc/permissions/com.nothing.feature*.xml on-device).
-         required="true" makes app stores and catalogues hide/refuse the app on
-         non-Nothing devices. Sideloading ignores uses-feature by design (no
-         Nothing *shared library* exists to hard-block installs with), so
-         MainActivity additionally dead-ends at runtime on unsupported
-         hardware. -->
+    <!-- Play catalog filter only. At launch use the matrix size reported by the SDK:
+         compatible custom ROMs need not advertise this Nothing OS feature. -->
     <uses-feature android:name="com.nothing.feature" android:required="true" />
 
     <uses-permission android:name="com.nothing.ketchum.permission.ENABLE" />

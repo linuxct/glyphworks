@@ -8,10 +8,6 @@ import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.key.EssentialKeyService
 
-internal fun isNothingGlyphDevice(context: Context): Boolean =
-    Core.glyphLink.isSupported &&
-        context.packageManager.hasSystemFeature("com.nothing.feature")
-
 internal fun isTestedGlyphDevice(): Boolean =
     Core.glyphLink.matrixLength == PHONE_4A_PRO_MATRIX_LENGTH
 

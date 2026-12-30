@@ -16,6 +16,8 @@ Both versions are free and open source. The GitHub APK (`glyphworks-<version>.ap
 
 **Only the Phone (4a) Pro and Phone (3) are supported.** On the Phone (3) you can use its Glyph Button directly.
 
+Using a custom ROM on one of those phones? If it supports Nothing’s Glyph Matrix SDK but GlyphWorks doesn’t show up on Google Play, use the GitHub APK.
+
 <p align="center">
   <a href="art/screenshots/dino.png"><img src="art/screenshots/dino.png" width="29%" alt="Dino Run jumping over a cactus, between Ambient and Weather in Glyph Toys"></a>
   <a href="art/screenshots/liftoff.png"><img src="art/screenshots/liftoff.png" width="29%" alt="Editing the first frame of Liftoff on the Phone (4a) Pro’s 13 by 13 grid"></a>

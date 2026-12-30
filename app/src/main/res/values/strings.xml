@@ -112,7 +112,7 @@
 
     <!-- Hard gate on unsupported hardware -->
     <string name="unsupported_title">Unsupported device</string>
-    <string name="unsupported_body">GlyphWorks only works on Nothing phones with a Glyph Matrix — Phone (3) or Phone (4a) Pro running Nothing OS.\n\nThis device has neither the matrix nor the Essential Key the app is built around, so there is nothing for it to do here.</string>
+    <string name="unsupported_body">Nothing’s SDK didn’t recognize a supported Glyph Matrix on this phone. GlyphWorks supports the Nothing Phone (3) and Phone (4a) Pro.</string>
 
     <!-- Settings UI -->
     <string name="master_toggle">Capture Essential Key</string>
