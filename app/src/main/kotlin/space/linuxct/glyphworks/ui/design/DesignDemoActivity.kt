@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,7 +36,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -70,6 +74,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -152,7 +157,8 @@ private fun DesignDemoTour(onClose: () -> Unit) {
 
     val captionSource = rememberBackdrop()
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().recordBackdrop(captionSource)) {
+        // The sandbox demonstrates controls; only the tutorial itself is interactive.
+        Box(Modifier.fillMaxSize().recordBackdrop(captionSource).clearAndSetSemantics {}) {
             CompositionLocalProvider(LocalDemoTargets provides targets) {
                 DemoStageContent(step.stage, sandbox)
             }
@@ -266,15 +272,17 @@ private fun DemoNewDesignSheet(sandbox: DemoSandbox) {
                 style = MaterialTheme.typography.headlineSmall,
             )
             Spacer(Modifier.height(16.dp))
-            NewDesignFields(
-                name = sandbox.name,
-                onName = { sandbox.name = it },
-                kind = sandbox.kind,
-                onKind = { sandbox.kind = it },
-                target = sandbox.target,
-                onTarget = { sandbox.target = it },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Box(Modifier.weight(1f, fill = false)) {
+                NewDesignFields(
+                    name = sandbox.name,
+                    onName = { sandbox.name = it },
+                    kind = sandbox.kind,
+                    onKind = { sandbox.kind = it },
+                    target = sandbox.target,
+                    onTarget = { sandbox.target = it },
+                )
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = {}) { Text(stringResource(R.string.create_cancel)) }
                 TextButton(
                     onClick = {},
@@ -486,13 +494,19 @@ internal fun DemoCaption(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    illustration?.invoke()
-                    Text(stringResource(caption), style = MaterialTheme.typography.bodyMedium)
+                key(caption) {
+                    Row(
+                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        illustration?.invoke()
+                        Text(stringResource(caption), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
                 Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onSkip) { Text(stringResource(R.string.demo_skip)) }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (!last) TextButton(onClick = onSkip) { Text(stringResource(R.string.demo_skip)) }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = onBack, enabled = at > 0) {
                         Text(stringResource(R.string.demo_back))
@@ -510,15 +524,19 @@ private val CAPTION_MAX_WIDTH = 420.dp
 
 private fun Modifier.placedAround(spotlight: Rect?, topInset: Int, bottomInset: Int): Modifier =
     layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
         val available = constraints.maxHeight
-        val gap = CAPTION_GAP.toPx()
-        val fitsBelow = spotlight != null &&
-            available - spotlight.bottom - bottomInset >= placeable.height + gap
+        val safeHeight = (available - topInset - bottomInset).coerceAtLeast(0)
+        val gap = CAPTION_GAP.roundToPx()
+        val above = spotlight?.let { it.top.roundToInt() - topInset - gap } ?: safeHeight
+        val below = spotlight?.let { available - it.bottom.roundToInt() - bottomInset - gap } ?: safeHeight
+        // Prefer scrolling the caption to covering the highlighted control. A large canvas
+        // can occupy most of the window, so keep at least half the safe area available.
+        val limit = maxOf(above, below, safeHeight / 2).coerceAtMost(safeHeight)
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = limit))
         val y = when {
-            spotlight == null -> (available - placeable.height) / 2
-            fitsBelow -> (spotlight.bottom + gap).roundToInt()
-            else -> (spotlight.top - gap - placeable.height).roundToInt()
+            spotlight == null -> topInset + (safeHeight - placeable.height) / 2
+            below >= placeable.height || below > above -> spotlight.bottom.roundToInt() + gap
+            else -> spotlight.top.roundToInt() - gap - placeable.height
         }
         val lowest = (available - bottomInset - placeable.height).coerceAtLeast(0)
         layout(placeable.width, available) {

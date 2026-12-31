@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -38,10 +40,10 @@ class ToyTimeoutSettingsTest {
             val prefs = AndroidPrefs(activity.get())
             activity.get().setContent { MaterialTheme { Surface { ToyTimeoutRow(prefs) } } }
             val row = compose.onNodeWithText("Turn off inactive toys")
-            compose.onNodeWithText("Never.", substring = true).assertIsDisplayed()
+            row.assertTextContains("Never").assertIsDisplayed()
             row.performClick()
             for (choice in listOf("Never", "10 seconds", "30 seconds", "1 minute", "Off until enabled again")) {
-                compose.onNodeWithText(choice).assertIsDisplayed()
+                compose.onNode(hasText(choice) and !hasText("Turn off inactive toys")).assertIsDisplayed()
             }
             compose.onNodeWithText("Off until enabled again").performClick()
             compose.onNodeWithText("Off until enabled again.", substring = true).assertIsDisplayed()
@@ -52,7 +54,7 @@ class ToyTimeoutSettingsTest {
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             row.performClick()
             compose.onNodeWithText("Never").performClick()
-            compose.onNodeWithText("Never.", substring = true).assertIsDisplayed()
+            row.assertTextContains("Never").assertIsDisplayed()
             assertEquals(0, AndroidPrefs(activity.get()).getInt(PrefKeys.TOY_TIMEOUT, -1))
         } finally {
             activity.close()

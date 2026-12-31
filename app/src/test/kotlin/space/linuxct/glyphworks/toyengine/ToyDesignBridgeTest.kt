@@ -258,6 +258,11 @@ class AnimationDesignTest {
         assertNotEquals(d.id, ToyDesignBridge.animationDesign(shared, "Sunrise", "ann").id)
     }
 
+    @Test fun disabledPressActionsDoNotTurnOffLoopingPlayback() {
+        val once = shared.copy(code = "def on_press():\n #play_anim(\"main\",0.2,False)")
+        assertEquals(space.linuxct.glyphworks.core.design.KeyMode.PLAY_PAUSE, ToyDesignBridge.animationDesign(once, "x", "").keyMode)
+    }
+
     @Test fun aPressToPlayAnimationStaysPressToPlay() {
         val once = shared.copy(animation = mapOf("main" to ToyAnimation(listOf("f1", "f2"), 0.2, loop = false)), code = "def on_start():\n show_frame(\"f1\")\ndef on_press():\n play_anim(\"main\",0.2,False)")
         assertEquals(space.linuxct.glyphworks.core.design.KeyMode.PLAY_ONCE, ToyDesignBridge.animationDesign(once, "x", "").keyMode)

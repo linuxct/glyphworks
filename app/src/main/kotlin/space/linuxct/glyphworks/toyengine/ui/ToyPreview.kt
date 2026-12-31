@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,17 +45,22 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.toyengine.CELLS
 import space.linuxct.glyphworks.toyengine.DemoSensors
+import space.linuxct.glyphworks.toyengine.DemoToyData
 import space.linuxct.glyphworks.toyengine.GRID
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyClock
+import space.linuxct.glyphworks.toyengine.ToyData
 import space.linuxct.glyphworks.toyengine.ToyGameLoop
 import space.linuxct.glyphworks.toyengine.ToyParseException
+import space.linuxct.glyphworks.toyengine.ToyParser
 import space.linuxct.glyphworks.toyengine.ToyRuntime
 import space.linuxct.glyphworks.ui.design.FloatingPreviewChrome
 import space.linuxct.glyphworks.ui.design.FloatingPreviewDisc
@@ -69,7 +77,9 @@ val AndroidToyClock = ToyClock { SystemClock.elapsedRealtime() }
 private val BLANK_PREVIEW_CELLS = IntArray(CELLS)
 
 /** A running toy on its own game-loop thread. Close it to end the thread. */
-class ToySession(toy: Toy) {
+class ToySession(toy: Toy, data: ToyData = DemoToyData) {
+    internal var androidKeys: List<String> = emptyList()
+        private set
     private val loop: ToyGameLoop?
     private val closed = AtomicBoolean()
     var frame by mutableStateOf(ToyGameLoop.Frame(IntArray(CELLS), false, emptyList()))
@@ -77,7 +87,10 @@ class ToySession(toy: Toy) {
 
     init {
         val runtime = try {
-            ToyRuntime(toy, AndroidToyClock, sensors = DemoSensors(AndroidToyClock))
+            val parser = ToyParser(toy.code)
+            val program = parser.parseProgram()
+            androidKeys = parser.requests.customKeys
+            ToyRuntime(toy, AndroidToyClock, program, sensors = DemoSensors(AndroidToyClock), data = data)
         } catch (e: ToyParseException) {
             frame = ToyGameLoop.Frame(frame.cells, stopped = true, errors = listOf(e.message.orEmpty()))
             null
@@ -122,7 +135,7 @@ private fun PanelDisc(panel: IntArray, modifier: Modifier = Modifier) {
 
 /** Both preview surfaces run the same debounced, foreground-only toy session. */
 @Composable
-private fun LiveToyPreview(toy: Toy, content: @Composable (ToySession?, () -> Unit) -> Unit) {
+private fun LiveToyPreview(toy: Toy, data: ToyData = DemoToyData, content: @Composable (ToySession?, () -> Unit) -> Unit) {
     var settled by remember { mutableStateOf(toy) }
     var restarts by remember { mutableIntStateOf(0) }
     LaunchedEffect(toy) {
@@ -132,15 +145,16 @@ private fun LiveToyPreview(toy: Toy, content: @Composable (ToySession?, () -> Un
         }
     }
     var session by remember { mutableStateOf<ToySession?>(null) }
-    LifecycleResumeEffect(settled, restarts) {
-        val running = ToySession(settled)
+    val current = settled == toy
+    LifecycleResumeEffect(settled, restarts, data, current) {
+        val running = if (current) ToySession(settled, data) else null
         session = running
         onPauseOrDispose {
-            running.close()
+            running?.close()
             session = null
         }
     }
-    content(session) {
+    content(if (current) session else null) {
         settled = toy
         restarts++
     }
@@ -150,7 +164,20 @@ private fun LiveToyPreview(toy: Toy, content: @Composable (ToySession?, () -> Un
 @Composable
 internal fun ToyCornerPreview(toy: Toy, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    LiveToyPreview(toy) { session, onRestart ->
+    val live = rememberPreviewSession()
+    var snapshot by remember(toy.code, expanded, live) { mutableStateOf<PreviewSnapshot?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { snapshot = null }
+    val approved = rememberPreviewData(live)
+    val approvedKeys = live?.requests?.keys
+    val data = remember(approved, snapshot) {
+        val once = snapshot
+        if (once == null) approved ?: DemoToyData
+        else if (approved == null) once
+        else object : ToyData by approved {
+            override fun read(key: String) = if (key in approvedKeys.orEmpty()) approved.read(key) else once.read(key)
+        }
+    }
+    LiveToyPreview(toy, data) { session, onRestart ->
         val frame = session?.frame
         val cells = frame?.cells
         val panel = remember(cells) { cells?.let(::panelCells) ?: BLANK_PREVIEW_CELLS }
@@ -164,7 +191,8 @@ internal fun ToyCornerPreview(toy: Toy, modifier: Modifier = Modifier) {
             PanelDisc(panel)
         }
         if (expanded) {
-            ToyPreviewDialog(panel, frame, session, onRestart, onDismiss = { expanded = false })
+            ToyPreviewDialog(panel, frame, session, onRestart, snapshot, approvedKeys,
+                onRead = { snapshot = it }, onDismiss = { expanded = false })
         }
     }
 }
@@ -175,10 +203,15 @@ private fun ToyPreviewDialog(
     frame: ToyGameLoop.Frame?,
     session: ToySession?,
     onRestart: () -> Unit,
+    snapshot: PreviewSnapshot?,
+    approved: Set<String>?,
+    onRead: (PreviewSnapshot) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val keys = session?.androidKeys.orEmpty().filterNot { it in approved.orEmpty() }
+    var reviewing by remember(keys) { mutableStateOf(false) }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (reviewing) reviewing = false else onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         DialogBackdropBlur()
@@ -193,12 +226,22 @@ private fun ToyPreviewDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (reviewing) {
+                    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        PreviewReadReview(keys, onCancel = { reviewing = false }) {
+                            reviewing = false
+                            onRead(it)
+                        }
+                    }
+                    return@Column
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(start = 8.dp, top = 16.dp, end = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.toy_preview_title), style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.toy_preview_title), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.toy_preview_close))
                     }
@@ -208,6 +251,24 @@ private fun ToyPreviewDialog(
                     FloatingPreviewDisc(Modifier.size(diameter), expansion = 1f) { PanelDisc(panel) }
                 }
                 ToyPreviewFeedback(frame)
+                if (approved != null && keys.isEmpty()) {
+                    Text(stringResource(R.string.system_source_approved),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (keys.isNotEmpty()) {
+                    val status = when {
+                        snapshot == null && approved != null -> R.string.system_source_some_pending
+                        snapshot == null -> R.string.system_source_using_fallback
+                        snapshot.count == 0 -> R.string.system_source_no_sample
+                        snapshot.count < keys.size -> R.string.system_source_partial
+                        else -> R.string.system_source_using_sample
+                    }
+                    Text(stringResource(status), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextButton(onClick = { reviewing = true }, modifier = Modifier.testTag("preview-phone-values")) {
+                        Text(stringResource(R.string.system_source_review))
+                    }
+                }
                 ToyPreviewControls(session, frame, onRestart)
             }
         }
@@ -256,6 +317,7 @@ private fun ToyPreviewFeedback(frame: ToyGameLoop.Frame?) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ToyPreviewControls(
     session: ToySession?,
@@ -263,7 +325,7 @@ private fun ToyPreviewControls(
     onRestart: () -> Unit,
     interactive: Boolean = true,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         if (interactive) {
             Button(onClick = { session?.press() }, enabled = frame?.stopped == false) {
                 Text(stringResource(R.string.toy_preview_press))

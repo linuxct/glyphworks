@@ -95,7 +95,8 @@ object ToyDesignBridge {
             id = space.linuxct.glyphworks.core.design.newDesignId(),
             name = title.trim().take(DesignCodec.MAX_NAME_LENGTH), author = author.take(DesignCodec.MAX_AUTHOR_LENGTH),
             createdAt = nowIsoUtc(), modifiedAt = nowIsoUtc(), createdWith = "GlyphWorks community",
-            keyMode = if (toy.code.contains("def on_press")) KeyMode.PLAY_ONCE else KeyMode.PLAY_PAUSE,
+            keyMode = if ("on_press" in toy.code && ToyCode.parse(toy.code).executable().onPress.isNotEmpty())
+                KeyMode.PLAY_ONCE else KeyMode.PLAY_PAUSE,
         )
     }
 

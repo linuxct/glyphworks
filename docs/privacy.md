@@ -1,12 +1,12 @@
 # Privacy Policy — GlyphWorks for Nothing
 
-Last updated: December 9, 2026.
+Last updated: December 30, 2026.
 
 Applies to **GlyphWorks for Nothing** (`space.linuxct.glyphworks`) as distributed on Google Play and
 GitHub. The Community gallery described below is available only in GitHub builds that include it.
 
 GlyphWorks is an independent, noncommercial, open-source app under AGPL-3.0. It has no advertising,
-analytics, or crash-report uploads. The optional Weather toy uses the network in both builds. The
+analytics, or crash-report uploads. Weather and optional online toy data use the network in both builds. The
 GitHub build also includes the features described under [GitHub builds](#github-builds).
 
 ## Weather and location
@@ -66,7 +66,12 @@ Only while Now Playing is active on the Glyph Matrix, GlyphWorks uses the same l
 to observe Android media sessions. It reads playback state and the playing session’s title and
 artist, not notification text or microphone audio. These details can appear on the back of your
 phone while locked. They are never logged, saved or transmitted. Leaving the toy or disconnecting
-the listener ends observation; no listening history is kept. The toy does not control playback.
+the listener ends observation; no listening history is kept.
+
+If you enable **Play or pause on a single press** in Now Playing or Music Visualizer, the shortcut
+works in both toys and while Ambient shows the visualizer. With notification access, GlyphWorks
+checks playback state on each press to control the active player directly. This doesn’t require
+track details. Without access or a suitable session, it sends Android a play or pause key instead.
 
 ## Microphone
 
@@ -80,7 +85,6 @@ output mix. GlyphWorks does not change audio settings. Android accounts for this
 microphone app operation, so the privacy indicator can appear and background restrictions apply.
 The input is audio already playing on the phone, not sound from the room; GlyphWorks does not use
 `AudioRecord` or `MediaRecorder`. The Timer uses `RingtoneManager` for its chime.
-If you enable the visualizer’s play/pause shortcut, GlyphWorks sends Android a standard media button press. This does not require notification access.
 
 ## The Essential Key and accessibility service
 
@@ -98,7 +102,7 @@ hardware key codes, click counts, toy actions, and service events; they are not 
 GlyphWorks. The service does not use accessibility information for advertising or profiling, or
 send it with weather requests. You can disable it in Android's Accessibility settings.
 
-Alternatively, choose **Use Tasker instead** during setup or under **Settings → Automation**. This explicitly opts out of the service and allows local automation commands. Any installed app can send one of the [documented toy and key-handoff commands](AUTOMATION.md) while access is enabled. No account is involved and the receiver does not return your toy files or playback information. Turn **Allow automation commands** off to revoke access.
+In **Settings → Toy controls**, **Tasker only** turns off the accessibility service, while **GlyphWorks and Tasker** keeps it available. Either option lets any installed app send the [documented toy and key-handoff commands](AUTOMATION.md). No account is involved and the receiver does not return your toy files or playback information. Choose **GlyphWorks only** or **Neither** to block external commands.
 
 ### Optional AI app icons
 
@@ -128,6 +132,38 @@ for the mobile network type; it does not read phone numbers, call logs, or conta
 does not read Wi-Fi names or addresses for these toys. Status stays on-device, with no history or
 transmission. Ambient status indicators are off by default.
 
+## Custom toy data
+
+Custom toys can read the clock, sensors, phone status and, if enabled, Weather as described above.
+**Local Weather (°C)** uses the same Open-Meteo request and cache as Weather.
+
+When you apply an Android query in Blocks or save one in Code, GlyphWorks allows that specific
+query for that copy of the toy. This includes queries you paste into Code. Downloaded queries
+and those written by the assistant still need your approval, even after you edit other parts of
+the toy. Website requests always need approval. Android queries run with the app’s current
+permissions. Results can appear on the back of your phone, including while locked. Only add
+or approve queries you trust.
+
+Each approved website sees your IP address, the requested URL and when the request was made.
+For example, **USD to EUR** reads the latest exchange rate from [Frankfurter](https://frankfurter.dev/).
+Toy code can’t add readings to the URL or supply cookies or request headers. URLs can contain
+identifiers chosen by the author. All declared URLs may be requested while the toy is running,
+even if it doesn’t display their values. Once you allow **Toy data access**, the editor’s
+corner and enlarged previews, its data fields and the selected preview in Glyph Toys can
+read the same approved sources automatically. Thumbnails, community previews and assistant
+checks stay offline. Loading fields from a URL manually sends a single request to that site.
+It doesn’t grant the toy access.
+
+**Preview value** checks one reading on this phone. In the enlarged toy preview, **Read once**
+checks the listed Android queries and restarts the preview with those results. Neither action
+grants ongoing access, contacts a website or sends the values to the assistant. The preview
+discards the snapshot when you close it or leave the app.
+
+The app keeps recent replies in memory. Approval is stored locally for that copy of the toy
+and the specific queries, URLs and JSON fields you reviewed. Revoke it under **Your toys and designs → ⋮ →
+Toy data access**. Sharing or uploading a toy includes its code, queries and URLs, not your
+approval or the readings. Don’t include secrets in URLs.
+
 ## Designs, settings and alarms
 
 Designs in the Create tab are `glyph.design` JSON files in app-private device-protected storage.
@@ -154,7 +190,7 @@ Timer data stays on the device.
 | `MODIFY_AUDIO_SETTINGS` | Required by Android to analyse the output mix; no audio settings are changed. |
 | `ACCESS_COARSE_LOCATION` | Compass declination, Solar Path and optional Weather. |
 | `ACCESS_BACKGROUND_LOCATION` | Follow approximate-location changes for Weather while locked or on AOD. Optional and granted separately. |
-| `INTERNET` | Request Weather from Open-Meteo in both builds; also used by the GitHub-only features below. |
+| `INTERNET` | Request Weather from Open-Meteo and approved online toy data in both builds; also used by the GitHub-only features below. |
 | `ACCESS_NETWORK_STATE` | Read Wi-Fi/cellular connection state for the connection-status background and network availability. |
 | `POST_NOTIFICATIONS` | Post Timer notifications; the GitHub build can also post update notices. Optional. |
 | `SCHEDULE_EXACT_ALARM` | The Timer's backstop alarm. Optional. |
@@ -171,6 +207,8 @@ The GitHub build includes three additional network features whose code is absent
 - The **assistant for designs and toys** uses your OpenAI account. When you send a message,
   OpenAI receives your prompt, recent conversation and any images you attach over HTTPS.
   The assistant can read the open design or toy, including its code, frames and animations.
+  For Android API lookups, OpenAI receives matching public API names, argument signatures and
+  return types, not the values on your phone. The lookup does not run the getters.
   Toy previews use simulated sensor readings. GlyphWorks keeps a local conversation for each
   design or toy. Reset the chat or delete the item to remove that copy. Attached images are
   left out of the saved conversation. Review the setup information and

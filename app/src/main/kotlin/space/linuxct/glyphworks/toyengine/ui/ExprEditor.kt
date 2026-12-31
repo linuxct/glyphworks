@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -30,16 +29,16 @@ import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.EditorContext
 import space.linuxct.glyphworks.toyengine.editor.ExprKind
 import space.linuxct.glyphworks.toyengine.editor.ExprKinds
+import space.linuxct.glyphworks.ui.SettingsLink
 
-val CONDITION_KINDS = listOf(ExprKind.COMPARE, ExprKind.LOGIC, ExprKind.NOT, ExprKind.TOUCHING, ExprKind.POLY_PROP, ExprKind.ANIM_DONE, ExprKind.SENSOR, ExprKind.BOOL, ExprKind.VARIABLE)
-val VALUE_KINDS = listOf(ExprKind.NUMBER, ExprKind.VARIABLE, ExprKind.POLY_PROP, ExprKind.RANDOM, ExprKind.SENSOR, ExprKind.MATH, ExprKind.BOOL, ExprKind.TEXT)
-val NUMBER_KINDS = listOf(ExprKind.NUMBER, ExprKind.VARIABLE, ExprKind.POLY_PROP, ExprKind.RANDOM, ExprKind.SENSOR, ExprKind.MATH)
-val COORD_KINDS = listOf(ExprKind.NUMBER, ExprKind.RANDOM, ExprKind.SENSOR, ExprKind.VARIABLE, ExprKind.MATH)
+internal val DATA_KINDS = listOf(ExprKind.SYSTEM_READ, ExprKind.WEB_JSON)
+internal val TEXT_KINDS = listOf(ExprKind.TEXT, ExprKind.VARIABLE, ExprKind.MATH) + DATA_KINDS
+val CONDITION_KINDS = listOf(ExprKind.COMPARE, ExprKind.LOGIC, ExprKind.NOT, ExprKind.TOUCHING, ExprKind.POLY_PROP, ExprKind.ANIM_DONE, ExprKind.SENSOR, ExprKind.BOOL, ExprKind.VARIABLE) + DATA_KINDS
+val NUMBER_KINDS = listOf(ExprKind.NUMBER, ExprKind.VARIABLE, ExprKind.POLY_PROP, ExprKind.RANDOM, ExprKind.SENSOR, ExprKind.MATH) + DATA_KINDS
+val VALUE_KINDS = NUMBER_KINDS + listOf(ExprKind.BOOL, ExprKind.TEXT)
+val COORD_KINDS = listOf(ExprKind.NUMBER, ExprKind.RANDOM, ExprKind.SENSOR, ExprKind.VARIABLE, ExprKind.MATH) + DATA_KINDS
 
-/**
- * Builds an expression by tapping: pick what kind of thing it is, then fill in its parts. There is
- * no text box for syntax anywhere; numbers are the only typed input.
- */
+/** Pick the shape of an expression, then fill in its parts without typing syntax. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExprEditor(
@@ -51,30 +50,29 @@ fun ExprEditor(
     depth: Int = 0,
 ) {
     val kind = ExprKinds.kindOf(expr)
-    // a shape outside the chips (say `-x`) keeps its own entry so it stays visible until replaced
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (k in kinds) {
-                FilterChip(
-                    selected = kind == k,
-                    onClick = { if (kind != k) onChange(ExprKinds.convert(expr, k, ctx)) },
-                    label = { Text(stringResource(kindRes(k))) },
-                )
-            }
-        }
+    val textOnly = kinds == TEXT_KINDS
+    val choose = LocalValuePicker.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SettingsLink(
+            title = stringResource(if (textOnly && kind == ExprKind.MATH) R.string.toy_join_text
+                else kind?.let(::kindRes) ?: R.string.toy_value_choose),
+            summary = if (kind in DATA_KINDS) expressionSummary(expr) else null,
+        ) { choose(ValueRequest(expr, ctx, kinds, onChange)) }
         if (kind == null) {
             Text(stringResource(R.string.toy_custom_expr, ExprKinds.pretty(expr)), style = MaterialTheme.typography.bodySmall)
             return@Column
         }
         when (kind) {
             ExprKind.NUMBER -> NumberField(expr, onChange)
-            ExprKind.TEXT -> TextField((expr as StrLit).v, ctx.tags, onChange = { onChange(StrLit(it)) })
-            ExprKind.BOOL -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (b in listOf(true, false)) FilterChip(
-                    selected = (expr as BoolLit).v == b, onClick = { onChange(BoolLit(b)) },
-                    label = { Text(stringResource(if (b) R.string.toy_true else R.string.toy_false)) },
+            ExprKind.TEXT -> if (textOnly) {
+                OutlinedTextField(
+                    value = (expr as StrLit).v, onValueChange = { onChange(StrLit(it)) },
+                    label = { Text(stringResource(R.string.toy_text_message)) },
+                    maxLines = 3, modifier = Modifier.fillMaxWidth(),
                 )
-            }
+            } else TextField((expr as StrLit).v, ctx.tags, onChange = { onChange(StrLit(it)) })
+            ExprKind.BOOL -> BooleanChips(expr as BoolLit, onChange)
+            ExprKind.SYSTEM_READ, ExprKind.WEB_JSON -> Unit
             ExprKind.VARIABLE -> NamePicker((expr as Name).id, ctx.vars, R.string.toy_no_variables) { onChange(Name(it)) }
             ExprKind.POLY_PROP -> {
                 val a = expr as Attr
@@ -90,10 +88,16 @@ fun ExprEditor(
             }
             ExprKind.MATH, ExprKind.COMPARE, ExprKind.LOGIC -> {
                 val b = expr as Bin
+                val join = textOnly && kind == ExprKind.MATH
                 val ops = when (kind) { ExprKind.MATH -> ExprKinds.MATH_OPS; ExprKind.COMPARE -> ExprKinds.COMPARE_OPS; else -> ExprKinds.LOGIC_OPS }
-                val operandKinds = if (kind == ExprKind.LOGIC) CONDITION_KINDS else if (kind == ExprKind.COMPARE) VALUE_KINDS else NUMBER_KINDS
+                val operandKinds = when {
+                    join -> TEXT_KINDS
+                    kind == ExprKind.LOGIC -> CONDITION_KINDS
+                    kind == ExprKind.COMPARE -> VALUE_KINDS
+                    else -> NUMBER_KINDS
+                }
                 Operand(null, depth) { ExprEditor(b.l, ctx, operandKinds, { onChange(b.copy(l = it)) }, depth = depth + 1) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!join) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (op in ops) FilterChip(selected = b.op == op, onClick = { onChange(b.copy(op = op)) }, label = { Text(op) })
                 }
                 Operand(null, depth) { ExprEditor(b.r, ctx, operandKinds, { onChange(b.copy(r = it)) }, depth = depth + 1) }
@@ -116,6 +120,17 @@ fun ExprEditor(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BooleanChips(expr: BoolLit, onChange: (Expr) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (b in listOf(true, false)) FilterChip(
+            selected = expr.v == b, onClick = { onChange(BoolLit(b)) },
+            label = { Text(stringResource(if (b) R.string.toy_true else R.string.toy_false)) },
+        )
     }
 }
 

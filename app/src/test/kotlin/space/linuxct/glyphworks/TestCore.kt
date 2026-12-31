@@ -2,6 +2,17 @@ package space.linuxct.glyphworks
 
 import android.os.HandlerThread
 
+/** The refresh-rate observer needs a visual Activity context, not Robolectric's default Application. */
+internal fun <T> withDisplay(create: () -> T): T {
+    val key = "robolectric.createActivityContexts"
+    val previous = System.setProperty(key, "true")
+    return try {
+        create()
+    } finally {
+        if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)
+    }
+}
+
 /**
  * Robolectric can reuse a classloader across tests while replacing the Application.
  * A test that called Core.init must release its workers and let the next test

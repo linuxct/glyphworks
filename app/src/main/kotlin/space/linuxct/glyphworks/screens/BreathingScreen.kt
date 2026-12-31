@@ -60,11 +60,13 @@ class BreathingScreen : GlyphScreen {
     companion object {
         const val STEPS = 12
         private const val HOLD = 2
+        private const val CYCLE_STEPS = 2 * (STEPS + HOLD)
 
         private const val MIN_PACE = 1
         private const val MAX_PACE = 20
         private const val DEFAULT_PACE = 4
         private const val MS_PER_PACE_UNIT = 125L
+        internal const val CYCLE_MS_PER_PACE_UNIT = CYCLE_STEPS * MS_PER_PACE_UNIT
 
         private const val IDLE_DISC = 1500
 
@@ -72,8 +74,7 @@ class BreathingScreen : GlyphScreen {
         private fun maxRadius(size: Int) = if (size >= 25) 11.5f else 5.8f
 
         fun radiusIndexFor(step: Int): Int {
-            val period = 2 * STEPS + 2 * HOLD
-            val m = ((step % period) + period) % period
+            val m = ((step % CYCLE_STEPS) + CYCLE_STEPS) % CYCLE_STEPS
             return when {
                 m < STEPS -> m
                 m < STEPS + HOLD -> STEPS - 1

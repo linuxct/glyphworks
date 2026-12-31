@@ -9,7 +9,7 @@ import space.linuxct.glyphworks.toyengine.*
 class ToyAiToolsTest {
     private val toy = Toy(author = "Owner")
     private val context = GlyphToolContext(design = TestDesigns.bellsproutOnly(), toy = toy)
-    private val tools = ToyAiTools(toy).build()
+    private val tools = ToyAiTools(toy, search = { error("Unexpected search: $it") }) { error("Unexpected API lookup: $it") }.build()
     private fun call(name: String, args: String, ctx: GlyphToolContext = context): GlyphToolResult =
         tools.single { it.name == name }.run(args, ctx)
 
@@ -77,10 +77,24 @@ class ToyAiToolsTest {
     }
 
     @Test fun `prompt example and shipped samples pass the real checks`() {
-        val example = ToyAiChecks.check(toy.copy(code = ToyAiPrompt.example))
+        val checks = ToyAiChecks { error("Unexpected API lookup: $it") }
+        val example = checks.check(toy.copy(code = ToyAiPrompt.example))
         assertNotEquals(example.preview["0ms"], example.preview["300ms"])
-        for (sample in ToySamples.all()) ToyAiChecks.check(sample.toy)
+        for (sample in ToySamples.all()) checks.check(sample.toy)
         ToyCode.BUILTINS.forEach { assertTrue(it, it in ToyAiPrompt.instructions) }
+    }
+
+    @Test fun `disabled calls stay in assistant drafts but are not looked up or run`() {
+        val checks = ToyAiChecks { error("Disabled read reached discovery: $it") }
+        val checked = checks.check(toy.copy(code = """
+            def on_start():
+             #if system_read("android.os.PowerManager.isPowerSaveMode",False):
+              #play_anim("missing")
+             show_text("active")
+        """.trimIndent()))
+        assertTrue(checked.customKeys.isEmpty())
+        assertTrue(checked.toy.code.contains("#play_anim(\"missing\")"))
+        assertNotEquals(checked.preview["0ms"], checked.preview["300ms"])
     }
 
     @Test fun `bad calls missing dormant references runtime errors and oversized payloads never apply`() {

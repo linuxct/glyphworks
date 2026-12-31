@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.ai.ChatMessage
 import space.linuxct.glyphworks.core.ai.ChatToolNote
@@ -235,6 +236,13 @@ class GlyphAiViewModel(app: Application) : AndroidViewModel(app) {
      * chat storage, which needs the first unlock. See [ChatStore].
      */
     fun openChat(designId: String) = session.openChat(designId)
+
+    /** Owned by the picker, not the background chat or its editor bridge. */
+    internal suspend fun findReading(question: String): ReadAnswer {
+        val auth = state.value
+        if (aiGate(auth.consented, auth.signedIn) != AiGate.CHAT) return ReadAnswer.Failed
+        return findToyReading(getApplication(), GlyphAiClient(tokens), Core.prefs, question)
+    }
 
     fun resetChat(): Boolean = session.resetChat()
 

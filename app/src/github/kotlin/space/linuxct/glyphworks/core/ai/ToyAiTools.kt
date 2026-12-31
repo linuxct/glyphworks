@@ -9,7 +9,12 @@ import space.linuxct.glyphworks.toyengine.*
  * A private workbench for one turn. Frame tools work on a scratch design, never a library
  * design. Only apply_toy can return an edit to the orchestrator, after checking the whole toy.
  */
-internal class ToyAiTools(private val original: Toy) {
+internal class ToyAiTools(
+    private val original: Toy,
+    private val search: (String) -> List<AndroidToyRead.Member>,
+    discover: (String) -> List<AndroidToyRead.Member>,
+) {
+    private val checks = ToyAiChecks(discover)
     private var draft = original
     private val panel = PokemonCodename.BELLSPROUT
 
@@ -22,6 +27,61 @@ internal class ToyAiTools(private val original: Toy) {
                 put("animation", payload["animation"] ?: JsonObject(emptyMap()))
             }
         })
+        add(androidReads())
+        addEditingTools()
+    }
+
+    /** Deliberately excludes all document, rendering and mutation tools. */
+    fun pickerTools(onSelected: (String) -> Unit): List<GlyphTool> = listOf(
+        androidReads(),
+        tool(SELECT, "Choose one complete read for the draft, without applying it.", properties("""
+            "key":{"type":"string","description":"Exact system_read key, with any fixed integer in parentheses. No wrapper or fallback."}
+        """)) { args, _ ->
+            val key = args.getValue("key").jsonPrimitive.content
+            require(ToySources.validKey(key)) { "Use a registered reading or a supported Android getter or field." }
+            val kind = checks.readKind(key)
+            onSelected(key)
+            GlyphToolResult(buildJsonObject { put("ok", true); put("type", kind.toString()) }.toString())
+        },
+    )
+
+    private fun androidReads() =
+        tool(ANDROID, "Find supported system_read keys on this Android version. Signatures only, never values.",
+            properties("""
+                "prefix":{"type":"string","description":"Empty for device-wide search, or a full class or object read path, e.g. android.os.PowerManager."},
+                "filter":{"type":"string","description":"Task such as media volume or battery saver. With a prefix, a member name substring. Empty lists available reads."}
+            """)) { args, _ ->
+            val prefix = args.getValue("prefix").jsonPrimitive.content.trim()
+            val filter = args.getValue("filter").jsonPrimitive.content.trim()
+            require(prefix.length <= 192 && filter.length <= 192) { "Use a class or getter path and a short name filter." }
+            val matches = if (prefix.isEmpty()) search(filter) else checks.members(prefix).asSequence()
+                .filter { filter.isEmpty() || it.key.substringAfterLast('.').contains(filter, ignoreCase = true) }
+                .take(MAX_MEMBERS + 1).toList()
+            require(matches.isNotEmpty()) { "No readable matches. Check the class or getter prefix and try a shorter filter." }
+            GlyphToolResult(buildJsonObject {
+                put("ok", true)
+                put("truncated", matches.size > MAX_MEMBERS)
+                putJsonArray("members") {
+                    for (i in 0 until minOf(matches.size, MAX_MEMBERS)) {
+                        val member = matches[i]
+                        add(buildJsonObject {
+                            put("key", member.key)
+                            put("type", member.type)
+                            put("takes_int", member.takesInt)
+                            put("continues", member.continues)
+                            val description = AndroidReadIndex.describe(member)
+                            put("title", description.title)
+                            description.hint?.let { put("hint", it) }
+                            if (description.arguments.isNotEmpty()) putJsonObject("arguments") {
+                                description.arguments.forEach { (value, label) -> put(value.toString(), label) }
+                            }
+                        })
+                    }
+                }
+            }.toString())
+        }
+
+    private fun MutableList<GlyphTool>.addEditingTools() {
         add(tool(GlyphAiTools.SET_FRAMES, "Draw or replace one named frame or a complete named animation. Stages only.",
             targets + properties("""
                 "kind":{"type":"string","enum":["frame","animation"]},
@@ -103,7 +163,7 @@ internal class ToyAiTools(private val original: Toy) {
         // recheck those edits rather than silently saving just the art and older logic.
         require(source.length <= 32_768) { "Source too long. The entire compact toy must fit in 5120 bytes." }
         draft = draft.copy(code = source)
-        val checked = ToyAiChecks.check(draft)
+        val checked = checks.check(draft)
         draft = checked.toy
         val changed = draft.copy(modified = original.modified) != original
         val commit = apply && changed
@@ -111,6 +171,9 @@ internal class ToyAiTools(private val original: Toy) {
             put("applied", commit)
             put("changed", changed)
             put("preview", checked.preview)
+            if (checked.customKeys.isNotEmpty()) {
+                putJsonArray("preview_uses_fallback_for") { checked.customKeys.forEach { add(it) } }
+            }
         }.copy(toy = if (commit) draft else null)
     }
 
@@ -161,7 +224,7 @@ internal class ToyAiTools(private val original: Toy) {
             val frame = requireNotNull(ToyDesignBridge.framesFromDesign(draft, name, design)?.get(name))
             require(name in draft.framedata || draft.framedata.size < ToyJson.MAX_FRAMES) { "Too many frames." }
             draft = draft.copy(framedata = draft.framedata + (name to frame))
-            return success { put("frame", name); put("picture", ToyAiChecks.picture(frame.toBuffer())) }
+            return success { put("frame", name); put("picture", checks.picture(frame.toBuffer())) }
         }
         // Keep existing names and timing when possible. An animation edit must never silently
         // change a frame another animation or show_frame still displays.
@@ -200,7 +263,7 @@ internal class ToyAiTools(private val original: Toy) {
             put("loop", sequence.loop)
             putJsonArray("steps") { sequence.frames.forEach { add(it) } }
             putJsonObject("pictures") {
-                for (id in sequence.frames.distinct().take(8)) put(id, ToyAiChecks.picture(frames.getValue(id).toBuffer()))
+                for (id in sequence.frames.distinct().take(8)) put(id, checks.picture(frames.getValue(id).toBuffer()))
             }
         }
     }
@@ -220,6 +283,9 @@ internal class ToyAiTools(private val original: Toy) {
 
     companion object {
         const val READ = "get_current_toy"
+        const val ANDROID = "list_android_reads"
+        const val SELECT = "select_reading"
+        private const val MAX_MEMBERS = 24
         const val CHECK = "validate_toy"
         const val APPLY = "apply_toy"
         const val ANIMATE = "set_toy_animation"

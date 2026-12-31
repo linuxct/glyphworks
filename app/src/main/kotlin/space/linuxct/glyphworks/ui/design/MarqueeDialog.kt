@@ -1,11 +1,12 @@
 package space.linuxct.glyphworks.ui.design
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -19,6 +20,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.R
@@ -41,6 +46,19 @@ internal fun MarqueeDialog(state: EditorState, onDismiss: () -> Unit, onGenerate
         if (fasterIsNeeded) marqueePlanFor(state, text, step) else defaultSpeedPlan
     }
     val ready = plan as? MarqueePlan.Ready
+    val problem = when (plan) {
+        is MarqueePlan.Unsupported -> stringResource(
+            R.string.marquee_unsupported,
+            plan.characters.joinToString(" ") { "“$it”" },
+        )
+        is MarqueePlan.TooLong -> pluralStringResource(
+            R.plurals.marquee_too_long,
+            plan.framesNeeded,
+            plan.framesNeeded,
+            plan.maxFrames,
+        )
+        else -> null
+    }
     val drawnFrames = remember(state) { drawnFrameCount(state) }
 
     GlyphAlertDialog(
@@ -48,15 +66,24 @@ internal fun MarqueeDialog(state: EditorState, onDismiss: () -> Unit, onGenerate
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.marquee_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.replace('\n', ' ') },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics { if (problem != null) error(problem) },
                     label = { Text(stringResource(R.string.marquee_field)) },
+                    isError = problem != null,
                     singleLine = true,
                 )
                 Spacer(Modifier.height(8.dp))
+                if (problem != null) {
+                    Text(
+                        problem,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 MarqueeStatus(
                     plan = plan,
                     drawnFrames = drawnFrames,
@@ -113,37 +140,19 @@ private fun MarqueeStatus(
             }
         }
 
-        is MarqueePlan.Unsupported -> Text(
-            stringResource(
-                R.string.marquee_unsupported,
-                plan.characters.joinToString(" ") { "“$it”" },
-            ),
-            style = caption,
-            color = muted,
-        )
+        is MarqueePlan.Unsupported -> Unit
 
-        is MarqueePlan.TooLong -> Column {
-            Text(
-                pluralStringResource(
-                    R.plurals.marquee_too_long,
-                    plan.framesNeeded,
-                    plan.framesNeeded,
-                    plan.maxFrames,
-                ),
-                style = caption,
-                color = muted,
-            )
-            Row(Modifier.fillMaxWidth()) {
-                if (plan.prefix.isNotEmpty()) {
-                    TextButton(onClick = { onTrim(plan.prefix) }) {
-                        Text(stringResource(R.string.marquee_trim, plan.prefix))
-                    }
+        is MarqueePlan.TooLong -> {
+            // The suggested prefix can fill the whole width. Keep the non-truncating option
+            // first, on its own line, rather than squeezing it beside that variable label.
+            plan.stepThatFits?.let { faster ->
+                TextButton(onClick = { onFaster(faster) }) {
+                    Text(stringResource(R.string.marquee_faster))
                 }
-                val faster = plan.stepThatFits
-                if (faster != null) {
-                    TextButton(onClick = { onFaster(faster) }) {
-                        Text(stringResource(R.string.marquee_faster))
-                    }
+            }
+            if (plan.prefix.isNotEmpty()) {
+                TextButton(onClick = { onTrim(plan.prefix) }) {
+                    Text(stringResource(R.string.marquee_trim, plan.prefix))
                 }
             }
         }
@@ -184,4 +193,4 @@ internal fun applyMarquee(state: EditorState, frames: List<DesignFrame>): Boolea
 }
 
 internal fun drawnFrameCount(state: EditorState): Int =
-    state.frames.count { entry -> entry.frame.copyOfCells().any { it != 0 } }
+    state.frames.count { entry -> entry.frame.cellsForDraw().any { it != 0 } }

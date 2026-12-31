@@ -25,6 +25,9 @@ class EditorHolder(val state: ToyEditorState, private val onChanged: (Toy) -> Un
     var selection by mutableStateOf<Selection>(Selection.None)
     var alert by mutableStateOf<Alert?>(null)
 
+    /** Only explicit block edits and applied Code drafts count as the person's own choices. */
+    internal var onUserEdit: ((before: Toy, after: Toy) -> Unit)? = null
+
     /** Opens the app's frame editor on animation [name] (set by the screen's host). */
     var editArtwork: (String) -> Unit = {}
 
@@ -34,20 +37,24 @@ class EditorHolder(val state: ToyEditorState, private val onChanged: (Toy) -> Un
     data class Alert(val limit: Boolean, val message: String)
 
     fun run(op: () -> EditResult): EditResult {
-        val r = op()
+        val r = runQuiet(userEdit = true, op)
         when (r) {
-            is EditResult.Applied -> onChanged(state.toy)
+            is EditResult.Applied -> dismissAlert()
             is EditResult.Blocked -> alert = Alert(true, r.message)
             is EditResult.Rejected -> alert = Alert(false, r.reason)
         }
-        rev++
         return r
     }
 
-    /** Like [run], but the caller shows the outcome itself (the code editor shows it under the text). */
-    fun runQuiet(op: () -> EditResult): EditResult {
+    /** Like [run], but the caller shows the outcome itself. An assistant replacement
+     * is not a user decision about the individual queries it contains. */
+    fun runQuiet(userEdit: Boolean, op: () -> EditResult): EditResult {
+        val before = state.toy
         val r = op()
-        if (r is EditResult.Applied) onChanged(state.toy)
+        if (r is EditResult.Applied) {
+            if (userEdit && before.code != state.code) onUserEdit?.invoke(before, state.toy)
+            onChanged(state.toy)
+        }
         rev++
         return r
     }

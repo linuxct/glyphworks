@@ -19,6 +19,8 @@ import space.linuxct.glyphworks.screens.EyesScreen
 import space.linuxct.glyphworks.screens.ScreenRegistry
 import space.linuxct.glyphworks.screens.ToyScreen
 import space.linuxct.glyphworks.screens.ambient.BackgroundRenderers
+import space.linuxct.glyphworks.toyengine.DemoToyData
+import space.linuxct.glyphworks.toyengine.ToyDataProvider
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.PriorityQueue
@@ -163,6 +165,8 @@ class ToyPreview(
     private fun demoPorts(clock: PreviewClock, id: String): Ports {
         val random = Random(42L + id.hashCode())
         var musicPlaying = true
+        var showTrack: ((String) -> Unit)? = null
+        fun demoTrack() = if (musicPlaying) trackText("Orbit", "Luma") else MediaState.PAUSED.label
         val demoBands = if (id == "visualizer") FloatArray(size) else null
         return Ports(
             clock = clock,
@@ -211,10 +215,15 @@ class ToyPreview(
             },
             design = object : DesignPort { override fun selected() = design },
             notifications = NotificationPort { NOTIFICATION_COUNTS[(clock.elapsed / 3_000 % NOTIFICATION_COUNTS.size).toInt()] },
-            mediaControl = MediaControlPort { musicPlaying = !musicPlaying },
+            mediaControl = MediaControlPort {
+                musicPlaying = !musicPlaying
+                showTrack?.invoke(demoTrack())
+            },
+            toyData = ToyDataProvider { _, _ -> DemoToyData },
             playback = PlaybackPort { show ->
-                show(trackText("Orbit", "Luma"))
-                object : Cancelable { override fun cancel() = Unit }
+                showTrack = show
+                show(demoTrack())
+                object : Cancelable { override fun cancel() { showTrack = null } }
             },
             weather = object : WeatherPort {
                 override fun snapshot() = WeatherSnapshot(WeatherStatus.READY, 24.0, WeatherCondition.PARTLY_CLOUDY,
@@ -225,10 +234,10 @@ class ToyPreview(
                 AmbientAiAppState().apply { onWindow(AI_APP_DEMO_PACKAGES.first()) }
             } else null,
             // Ambient demonstrates its selected backgrounds. Status toys have their own demos.
-            phoneStatus = if (PhoneStatusKind.entries.any { it.id == id }) PhoneStatusPort {
+            phoneStatus = if (PhoneStatusKind.entries.any { it.id == id } || id.startsWith(FeedIds.TOY)) PhoneStatusPort {
                 val elapsed = clock.elapsed
                 PhoneStatusSnapshot(
-                    cellular = if (cellularAvailable && id == PhoneStatusKind.CELLULAR.id) CellularStatus(true, "5G", 4) else null,
+                    cellular = if (id.startsWith(FeedIds.TOY) || cellularAvailable && id == PhoneStatusKind.CELLULAR.id) CellularStatus(true, "5G", 4) else null,
                     wifi = if (id == PhoneStatusKind.WIFI.id) WifiStatus(true, 5) else null,
                     ringer = when (clock.elapsed / 3_000 % 3) {
                         0L -> RingerStatus.SOUND

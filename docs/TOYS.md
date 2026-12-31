@@ -12,19 +12,19 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Solar Path | – | Where the sun sits on today's arc for your location. Without location access it falls back to a 06:00/18:00 day. |
 | Moon Phase | – | Tonight's moon on a textured lunar surface: dim maria, bright highlands, a soft terminator and faint earthshine. |
 | Notifications | – | Outstanding dismissible notifications: 0–9, then 9+. Choose a large envelope, lowercase “txt”, count with notification dot, or full-size bell/count marquee. Requires Android notification access; unavailable access is different from zero. |
-| Now Playing | – | Scrolls the current track title and artist across the matrix. Reads the active player's media session with optional notification access, not microphone access. |
+| Now Playing | Optional | Scrolls the current track title and artist across the matrix. Press once to play or pause if enabled. |
 | Weather | – | Current conditions and temperature (°C or °F) from Open-Meteo, with optional local atmospheric pressure (hPa). Requires opt-in and approximate location. |
 | Dice | ✅ | D4, D6, D8, D12 or D20. Press or shake to roll. |
 | Coin Flip | ✅ | Press or shake to flip. Two looks: H/T letters, or a monarch's profile and a euro-style "1". |
 | Dino Run | ✅ | An endless runner. Press to start, press to jump. Clip a cactus and your score blinks; one more press starts again. |
 | Spin the Bottle | ✅ | Press and the bottle spins about the centre for ~3 s, four or five turns, then ratchets to a stop and bursts. |
 | Counter | ✅ | Press for +1, wrapping at 999. Shake to reset. |
-| Breathing | ✅ | Press to start or stop a guided breathing pulse. |
+| Breathing | ✅ | Press to start or stop a guided breathing pulse. **Time per breath** sets the length of one full cycle, including the pauses. |
 | Timer | ✅ | Press to start. The matrix is an hourglass with no hourglass in it: grains fall and the sand rises until every LED is lit, then it chimes. Survives toy switches and process death. |
 | Compass | – | A sensor-fused needle with a cardinal ring. |
 | Level | – | A bubble that centres in a target ring when the phone is flat and rolls toward the low edge when it isn't. The ring lights up within a few degrees of level. |
 | Fluid Simulation | – | Tilt the phone to pour loose grains of sand, a pool of water, or slower, thicker goo around the matrix. Water and goo stay together as they move. Pick a material in Toy settings. |
-| Music Visualizer | Optional | An FFT spectrum with three themes and adjustable response. Enable **Single press plays or pauses media** to control the current player from the matrix. |
+| Music Visualizer | Optional | An FFT spectrum with three themes and adjustable response. Enable **Play or pause on a single press** to control the current player from the matrix. |
 | AI App | – | Shows an animated icon while ChatGPT, Claude, or Gemini is open; otherwise the matrix is blank. Turn on **Detect open AI apps** in Toy settings. |
 | Custom Design | ✅ | Plays a design you drew in the Create tab. Its cog picks which one; a press plays, pauses or replays it depending on the design's key mode. |
 | Cellular | – | Scrolls the mobile network generation or `OFF` into five signal bars. Without Phone permission the toy and its preview show `?`. Grant access during setup or in **Cellular → Toy settings**. |
@@ -34,7 +34,9 @@ What each toy in GlyphWorks does. ✅ means a single press of the Essential Key 
 | Flashlight | – | A flashlight icon with rays when the torch is on. |
 | Hotspot | – | A dot when off. Rings spread outward when enabled and retract when disabled. |
 
-Swipe through the card stack in Glyph Toys to preview each toy with sample data. Use **Active** (Lucent) or the check on the centered card (Classic) to include it in your rotation; keep at least one toy enabled. To reorder, press and hold a toy card, choose **Edit order**, then drag the handles beside the previews and tap **Save order**. The first card is your home toy. **Play on Glyph** and **Toy settings** sit above the cards. Browsing previews does not change the active toy.
+Swipe through the card stack in Glyph Toys to preview each toy. The large preview uses sample data unless you’ve approved a custom toy’s data sources. It then reads those sources automatically. The small cards stay offline.
+
+Use **Active** (Lucent) or the check on the centered card (Classic) to include it in your rotation; keep at least one toy enabled. To reorder, press and hold a toy card, choose **Edit order**, then drag the handles beside the previews and tap **Save order**. The first card is your home toy. **Play on Glyph** and **Toy settings** sit above the cards. Browsing previews does not change the active toy.
 
 To give a local toy or design its own card in that stack, open **Your toys and designs** and use
 the entry’s **⋮** menu to add it to Glyph Toys. A new or re-added entry is the last playable card
@@ -52,7 +54,7 @@ automatic changing starts off. One selected background stays fixed, and none lea
 background while music and charging can still appear.
 
 A press advances the selected background even under an overlay, unless the music visualizer is
-showing and you have enabled **Single press plays or pauses media**. Turn off **Show music
+showing and you have enabled **Play or pause on a single press**. Turn off **Show music
 visualizer** in Ambient settings if you prefer to keep seeing your background during music. Automatic
 cycling pauses while an overlay, night setting, or shake setting hides the background. It gives the
 background a fresh 15 seconds when it returns, and a manual press also restarts that interval.
@@ -103,6 +105,10 @@ when switching styles. Counts continue updating during the animation. The defaul
 Select **Now Playing → Toy settings → Notification access** to allow GlyphWorks to read Android
 media sessions. Start a track in a media player and choose **Play on Glyph** to show its title
 and artist. The card preview uses a sample track, never your real listening activity.
+
+Turn on **Play or pause on a single press** in either Now Playing or Music Visualizer.
+One Essential Key press pauses the track, another resumes it. Tapping the preview only
+pauses or resumes the sample track.
 
 The toy prefers a playing session to paused or stopped sessions. If the player omits a field,
 only the available detail appears; if both are missing it shows “Playing”. Pausing or stopping

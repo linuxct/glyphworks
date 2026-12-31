@@ -88,6 +88,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -137,6 +138,7 @@ import space.linuxct.glyphworks.ui.showDesignOnMatrix
 import space.linuxct.glyphworks.ui.ShowOnMatrix
 import space.linuxct.glyphworks.ui.theme.GlyphSlider
 import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
+import space.linuxct.glyphworks.ui.PendingToyAccess
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import kotlin.math.ceil
@@ -160,6 +162,7 @@ class DesignEditorActivity : ComponentActivity() {
         }
         setContent {
             GlyphWorksTheme {
+                PendingToyAccess()
                 PageBackdrop(Modifier.fillMaxSize()) {
                     DesignEditor(designId = designId, scratchDir = scratch, onClose = ::finish)
                 }
@@ -373,7 +376,7 @@ private fun EditorTopBar(
     onSettings: () -> Unit,
 ) {
     TopAppBar(
-        title = { Text(title) },
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
             IconButton(onClick = onClose) {
                 Icon(
@@ -863,7 +866,7 @@ private fun ShadeDialog(state: EditorState, index: Int, onChanged: () -> Unit, o
             shape = RoundedCornerShape(28.dp),
         ) {
             Column(
-                Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

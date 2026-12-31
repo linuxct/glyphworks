@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="system_source_reference">Android API reference</string>
+    <string name="system_source_readings_reference">Phone readings reference</string>
+    <string name="system_source_open_failed">Couldn’t open the reference. Check that you have a browser installed.</string>
+    <string name="system_source_search">Search or enter a path</string>
+    <string name="system_source_example">Media volume, battery saver…</string>
+    <string name="system_source_clear">Clear reading or search</string>
+    <string name="system_source_apis">Android APIs</string>
+    <string name="system_source_readings">GlyphWorks readings</string>
+    <string name="system_source_reading">GlyphWorks reading</string>
+    <string name="system_source_api">Android API</string>
+    <string name="system_source_class_reference">%1$s reference</string>
+    <string name="system_source_java">Java time</string>
+    <string name="system_source_switch_api">Use Android API instead</string>
+    <string name="system_source_switch_time">Use Java time instead</string>
+    <string name="system_source_preview">Preview value</string>
+    <string name="system_source_refresh">Refresh value</string>
+    <string name="system_source_loading">Reading…</string>
+    <string name="system_source_approved">Using approved data sources</string>
+    <string name="system_source_some_pending">Some Android queries still need approval</string>
+    <string name="system_source_denied">Android denied access. Check GlyphWorks permissions.</string>
+    <string name="system_source_missing">No value returned. The toy will use your fallback.</string>
+    <string name="system_source_battery_capacity">Battery remaining</string>
+    <string name="system_source_battery_property">Battery %1$s</string>
+    <string name="system_source_number_percent">Number · 0–100%</string>
+    <string name="system_source_review">Preview phone values</string>
+    <string name="system_source_review_body">Read these Android values once for this preview. This won’t grant the toy access or contact websites.</string>
+    <string name="system_source_read_once">Read once</string>
+    <string name="system_source_using_fallback">Using fallback values for Android APIs</string>
+    <string name="system_source_using_sample">Using a snapshot from this phone</string>
+    <string name="system_source_partial">Some readings were unavailable. Their fallbacks are shown.</string>
+    <string name="system_source_no_sample">No readings were available. Showing fallbacks.</string>
+    <string name="system_source_no_members">No supported reads here. Check the class and path in the Android API reference.</string>
+    <string name="system_source_no_matches">No matches. Try a different name or enter a full class path.</string>
+    <string name="system_source_argument">Integer for %1$s</string>
+    <string name="system_source_argument_error">Enter a whole number with up to 9 digits.</string>
+    <string name="system_source_argument_choice">%1$s (%2$d)</string>
+    <string name="system_source_use">Use</string>
+</resources>

@@ -30,6 +30,8 @@ class ToyEditorStateTest {
         s.add(Slot.Body(fe.id), Action.STOP)
         s.add(Slot.Root(Hook.START), Action.SHOW_FRAME)
         s.add(Slot.Root(Hook.START), Action.PLAY_ANIM)
+        s.add(Slot.Branch(iff.id, 0), Action.SHOW_NUMBER)
+        s.add(Slot.Root(Hook.PRESS), Action.SHOW_TEXT)
         // an else only exists once the If has one
         assertTrue(s.insert(Slot.Else(iff.id), s.starter(Action.STOP).first!!) is EditResult.Rejected)
         s.ok(s.replace(TIf(iff.id, (s.find(iff.id) as TIf).branches, emptyList())))
@@ -38,7 +40,19 @@ class ToyEditorStateTest {
         assertEquals(program, s.tree.toProgram())
         assertEquals(s.code, ToyCode.serialize(program))
         assertNotNull(s.find(p.id))
-        assertEquals(10, s.nodeCount())
+        assertEquals(12, s.nodeCount())
+    }
+
+    @Test fun aThirdWebEndpointCannotMakeTheSavedToyUnreadable() {
+        val state = state("def on_start():\n x=web_json(\"https://example.org/a\",\"value\",0)\n y=web_json(\"https://example.org/b\",\"value\",0)\n z=0")
+        val previous = state.toy
+        val target = state.tree.start.last() as TSet
+        val newValue = ExprKinds.default(ExprKind.WEB_JSON, state.context())
+        val result = state.replace(TSet(target.id, target.target, newValue))
+        assertTrue(result is EditResult.Rejected)
+        assertEquals(previous, state.toy)
+        assertSame(target, state.find(target.id))
+        assertFalse(state.canUndo)
     }
 
     @Test fun startersExplainWhenTheyCannotBeMade() {

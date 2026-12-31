@@ -12,20 +12,18 @@
     <string name="section_ai_settings">AI settings</string>
     <!-- Assistant model (the model id the design assistant is asked for) -->
     <string name="pref_ai_model">Assistant model</string>
-    <string name="pref_ai_model_summary">The model used for designs and toys. If it stops answering, put a working model id here — it applies to your next message.</string>
-    <string name="pref_ai_model_hint">Leave empty for %1$s</string>
-    <string name="pref_ai_model_current">Asking for %1$s</string>
-    <string name="pref_ai_rounds">Assistant tool rounds</string>
-    <string name="pref_ai_rounds_summary">How many steps the assistant may take before it has to answer. A drawing usually lands well inside the default; a long animation may need more. Every step is another request, so higher costs more and takes longer.</string>
+    <string name="pref_ai_model_summary">Enter a model ID for designs and toys. It applies to your next message.</string>
+    <string name="pref_ai_model_hint">Clear to use %1$s</string>
+    <string name="pref_ai_model_current">Using %1$s</string>
+    <string name="pref_ai_rounds">Tool round limit</string>
+    <string name="pref_ai_rounds_summary">Each round sends another request. More rounds can help with longer animations but take longer and cost more.</string>
     <string name="pref_ai_rounds_value">%1$d rounds</string>
     <string name="pref_ai_rounds_default">%1$d rounds (default)</string>
     <!-- Assistant reasoning effort. The labels are display names ONLY; the token
          each one sends lives in core/ai/ChatWire.kt (ReasoningEffort.wire), so
-         the two can never drift. Low, Medium and High are the levels the service
-         documents; the three above them may not be accepted, which is what the
-         hint under the section says out loud rather than hiding. -->
-    <string name="pref_ai_effort">Assistant reasoning effort</string>
-    <string name="pref_ai_effort_summary">How long the assistant thinks before it answers. Higher is slower and costs more. It applies to your next message.</string>
+         the two can never drift. The hint explains what to do if a model rejects a level. -->
+    <string name="pref_ai_effort">Reasoning effort</string>
+    <string name="pref_ai_effort_summary">Higher levels give the assistant more time to think and cost more. Applies to your next message.</string>
     <string name="pref_ai_effort_low">Low</string>
     <string name="pref_ai_effort_medium">Medium</string>
     <string name="pref_ai_effort_high">High</string>
@@ -40,18 +38,29 @@
          is invisible to a screen reader, so this is the only form the warning
          takes for anybody using one. -->
     <string name="pref_ai_effort_unverified">May not be supported by every model</string>
-    <string name="pref_ai_effort_hint">Low, Medium and High are the levels the service documents. Extra-High, Max and Ultra may not be accepted — if a message then fails with an error mentioning “effort”, come back and choose High.</string>
+    <string name="pref_ai_effort_hint">Some models reject Extra-High, Max or Ultra. If an error mentions “effort”, try High, Medium or Low.</string>
     <!-- Design assistant.
-         Three doors behind one sparkles button, in this order: the disclosure,
+         Three doors behind one chat button, in this order: the disclosure,
          the sign-in, the conversation. The copy names OpenAI explicitly wherever
          it appears, because that is who the account belongs to and where the
          design, the messages and any attached photo actually go. -->
-    <string name="ai_action">Design with an assistant</string>
-    <string name="ai_title">Design with an assistant</string>
+    <string name="ai_action">Open design assistant</string>
+    <string name="ai_toy_action">Open toy assistant</string>
+    <string name="ai_read_action">Ask assistant</string>
+    <string name="ai_read_title">Find a reading</string>
+    <string name="ai_read_question">What do you want to show?</string>
+    <string name="ai_read_example">Example: How loud is my alarm?</string>
+    <string name="ai_read_notice">OpenAI gets your question and supported API names and types, not live readings or toy code. Review the result before you tap Apply.</string>
+    <string name="ai_read_find">Find reading</string>
+    <string name="ai_read_working">Checking available APIs…</string>
+    <string name="ai_read_error">Couldn’t get a suggestion. Check your connection and sign-in, then try again.</string>
+    <string name="ai_read_none">No supported reading found. Try describing the value another way.</string>
+    <string name="ai_title">Design assistant</string>
     <string name="ai_body_signed_out">Sign in with your OpenAI account to draw frames, make animations and write toy code together. Signing in opens your browser.</string>
     <string name="ai_body_signed_in">You\'re signed in with OpenAI. Opening the assistant…</string>
     <string name="ai_waiting">Waiting for you to finish in the browser…</string>
     <string name="ai_sign_in">Sign in</string>
+    <string name="ai_cancel_sign_in">Cancel sign-in</string>
     <string name="ai_retry">Try again</string>
     <string name="ai_sign_out">Sign out</string>
     <string name="ai_cancel">Cancel</string>
@@ -63,22 +72,22 @@
          It has to answer three questions: what is sent, to whom, and what stays
          here. Declining is simply closing it — nothing is stored either way. -->
     <string name="ai_consent_title">Before you start</string>
-    <string name="ai_consent_body">When you send a message, the assistant can read and edit the open design or toy. OpenAI receives your messages, any photos you attach and the artwork or toy code the assistant reads. OpenAI’s terms and privacy policy apply.</string>
-    <string name="ai_consent_storage">GlyphWorks keeps a copy of the conversation on this phone until you reset it or delete the design or toy. Attached photos are not stored.</string>
+    <string name="ai_consent_body">The assistant can read and edit the open design or toy. OpenAI receives your messages, attached photos and any artwork or code the assistant reads. Android API lookups share supported names and types, not live readings. OpenAI’s terms and privacy policy apply.</string>
+    <string name="ai_consent_storage">GlyphWorks keeps chats on this phone until you reset them or delete the design or toy. It doesn’t save attached photos or questions from Find a reading.</string>
     <string name="ai_consent_accept">I understand</string>
     <string name="ai_consent_decline">Not now</string>
     <!-- The conversation itself. -->
     <string name="ai_chat_empty_title">Describe what you want</string>
-    <string name="ai_chat_empty_body">Ask for a design in words — “a smiley face”, “make it blink”, “turn this photo into art” — and the assistant reads what is on your canvas and draws it. You can undo anything it changes.</string>
+    <string name="ai_chat_empty_body">Ask the assistant to draw on your canvas, animate a frame or turn a photo into art. You can undo its last edit.</string>
     <string name="ai_chat_hint">Ask for a design…</string>
     <string name="ai_chat_send">Send</string>
     <string name="ai_chat_stop">Stop waiting</string>
     <string name="ai_chat_attach">Attach a photo</string>
-    <string name="ai_chat_remove_photo">Remove this photo</string>
-    <string name="ai_chat_attach_failed">That image could not be read.</string>
+    <string name="ai_chat_remove_photo">Remove photo %1$d</string>
+    <string name="ai_chat_attach_failed">Couldn’t read this photo. Try a different one.</string>
     <string name="ai_chat_interrupted">This reply was cut short when the app stopped.</string>
     <string name="ai_chat_changed">The assistant changed your design.</string>
-    <string name="ai_chat_undo">Undo AI change</string>
+    <string name="ai_chat_undo">Undo edit</string>
     <string name="ai_chat_copy">Copy</string>
     <string name="ai_chat_dismiss">Dismiss</string>
     <!-- The header's overflow. Clearing a conversation is destructive and gets a
@@ -87,8 +96,8 @@
     <string name="ai_chat_menu">More options for this conversation</string>
     <string name="ai_chat_reset">Reset this chat</string>
     <string name="ai_chat_reset_title">Reset this chat?</string>
-    <string name="ai_chat_reset_body">The conversation about this design is deleted from this phone and the assistant starts again with no memory of it. Your design is not touched — anything it already drew stays on the canvas.</string>
-    <string name="ai_chat_reset_confirm">Reset</string>
+    <string name="ai_chat_reset_body">This deletes the conversation from your phone. The assistant starts over, but your design and all its edits stay as they are.</string>
+    <string name="ai_chat_reset_confirm">Reset chat</string>
     <plurals name="ai_chat_photo_count">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
@@ -168,12 +177,15 @@
     <string name="ai_chat_notice_deferred_missing">Correction: I finished that drawing while you were away, but I couldn\'t find the design it was for when the time came to put it on your canvas, so I dropped it.</string>
     <string name="notif_ai_toy_title">Working on your toy</string>
     <string name="ai_toy_trace_read">Reading the code and artwork…</string>
+    <string name="ai_toy_trace_android">Checking which Android APIs are available…</string>
+    <string name="ai_toy_android">Checked available Android APIs</string>
+    <string name="ai_toy_android_failed">No matching Android API found</string>
     <string name="ai_toy_trace_check">Trying the toy with a button press…</string>
     <string name="ai_toy_trace_apply">Updating your toy…</string>
     <string name="ai_toy_check_failed">The draft didn’t pass the toy checks</string>
     <string name="ai_toy_apply_failed">Couldn’t apply this edit</string>
     <string name="notif_ai_toy_body">Working on “%1$s”. Tap to open Toy Builder.</string>
-    <string name="ai_toy_title">Build a toy</string>
+    <string name="ai_toy_title">Toy assistant</string>
     <string name="ai_toy_empty_title">What should your toy do?</string>
     <string name="ai_toy_empty_body">Describe what you want to see on the back of your phone and what should happen when you press the button. Tap the preview above to try it.</string>
     <string name="ai_toy_example_bounce">Make a ball bounce around the edge. Reverse it when I press the button.</string>

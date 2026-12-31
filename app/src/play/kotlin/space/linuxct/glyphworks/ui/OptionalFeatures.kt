@@ -29,6 +29,10 @@ internal fun ToyAssistantAction(
 ) = Unit
 
 @Composable
+@Suppress("UNUSED_PARAMETER")
+internal fun ReadAssistantAction(query: String, onSelected: (String) -> Unit) = Unit
+
+@Composable
 internal fun ColumnScope.AiSettingsSection() = Unit
 
 internal fun SectionCardScope.updateSettingsItem() = Unit

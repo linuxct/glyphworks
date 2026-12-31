@@ -28,6 +28,7 @@ import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.ui.NewDesignDialog
 import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
+import space.linuxct.glyphworks.withDisplay
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -104,18 +105,6 @@ class ToyDemoUiTest {
                 activity.pause().stop().destroy()
             }
             assertEquals(before, Core.toyStore.load(id))
-        }
-    }
-
-    private fun <T> withDisplay(create: () -> T): T {
-        // The real activity reads its display's refresh rate on start. Robolectric
-        // normally reuses a non-visual Application context for every activity.
-        val key = "robolectric.createActivityContexts"
-        val previous = System.setProperty(key, "true")
-        return try {
-            create()
-        } finally {
-            if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)
         }
     }
 

@@ -33,7 +33,7 @@ internal class ToyEditorBridge(
 
     fun replace(expected: Toy, next: Toy): String? {
         if (!matches(expected)) return "The user is editing the toy or it changed. Keep their work and ask them to retry."
-        return when (val result = holder.runQuiet {
+        return when (val result = holder.runQuiet(userEdit = false) {
             holder.state.replaceContent(next.code, next.framedata, next.animation)
         }) {
             EditResult.Applied -> null

@@ -10,6 +10,7 @@ class ScreenManager(
     private val size: Int,
     /** Screens that can be shown on request but are not part of the rotation (a toy being played, not added). */
     private val extraScreens: () -> List<GlyphScreen> = { emptyList() },
+    private val canSelect: (id: String, once: Boolean) -> Boolean = { _, _ -> true },
     private val output: (IntArray) -> Unit,
 ) {
     constructor(
@@ -39,6 +40,7 @@ class ScreenManager(
         private set
 
     private var transientId: String? = null
+    private var skippedId: String? = null
     @Volatile
     private var activeScreen: GlyphScreen? = null
     private var lastPushed: IntArray? = null
@@ -179,8 +181,14 @@ class ScreenManager(
             prefs.putBoolean(PrefKeys.screenEnabled(it.id), true)
         }
         val savedId = prefs.getString(PrefKeys.CURRENT_SCREEN, PrefKeys.CURRENT_SCREEN_DEF)
-        val saved = ordered.firstOrNull { it.id == savedId && enabled(it) } ?: first.also {
-            prefs.putString(PrefKeys.CURRENT_SCREEN, it.id)
+        val saved = ordered.firstOrNull { it.id == savedId && enabled(it) } ?: run {
+            // Removing the current toy can also promote a custom toy to the matrix.
+            val replacement = if (canSelect(first.id, false)) first else {
+                ordered.firstOrNull { enabled(it) && FeedIds.kindOf(it.id) != FeedKind.TOY }
+                    ?: ordered.first { !FeedIds.isFeed(it.id) }.also { prefs.putBoolean(PrefKeys.screenEnabled(it.id), true) }
+            }
+            prefs.putString(PrefKeys.CURRENT_SCREEN, replacement.id)
+            replacement
         }
         val temporary = transientId?.let { id ->
             if (id == disabledId) null
@@ -208,17 +216,17 @@ class ScreenManager(
     }
 
     fun next() {
-        if (sessionLive) persistAndShow(nextEnabled())
+        if (sessionLive) persistAndShow(nextEnabled(skippedId))
     }
 
     fun home() {
         if (sessionLive) persistAndShow(enabledScreens().first())
     }
 
-    private fun nextEnabled(): GlyphScreen {
+    private fun nextEnabled(after: String? = null): GlyphScreen {
         val screens = enabledScreens()
-        val current = activeScreen ?: currentScreen()
-        val idx = screens.indexOfFirst { it.id == current.id }
+        val current = after ?: (activeScreen ?: currentScreen()).id
+        val idx = screens.indexOfFirst { it.id == current }
         // From a play-once screen outside the rotation, start at the first enabled toy.
         return screens[(idx + 1) % screens.size]
     }
@@ -226,6 +234,16 @@ class ScreenManager(
     private fun persistAndShow(screen: GlyphScreen) {
         val wasInMenu = inMenu
         if (wasInMenu) exitMenuState()
+        if (!canSelect(screen.id, false)) {
+            // Another press must still let the person move past a blocked card.
+            skippedId = screen.id
+            if (wasInMenu) {
+                transientId = null
+                forceActivate(currentScreen())
+            }
+            return
+        }
+        skippedId = null
         transientId = null
         prefs.putString(PrefKeys.CURRENT_SCREEN, screen.id)
         // The highlight might have blinked off, even if the carousel has just one toy.
@@ -245,6 +263,8 @@ class ScreenManager(
     fun selectScreen(id: String) {
         val screen = enabledScreens().firstOrNull { it.id == id }
             ?: allScreens.firstOrNull { it.id == id } ?: return
+        if (!canSelect(id, false)) return
+        skippedId = null
         DebugLog.i(C, "select '${screen.id}'")
         transientId = null
         prefs.putString(PrefKeys.CURRENT_SCREEN, screen.id)
@@ -254,6 +274,8 @@ class ScreenManager(
     /** Shows [id] now, whether or not it is in the rotation. The next change of screen leaves it. */
     fun play(id: String) {
         val screen = allScreens.firstOrNull { it.id == id } ?: return
+        if (!canSelect(id, true)) return
+        skippedId = null
         DebugLog.i(C, "play '${screen.id}'")
         transientId = screen.id
         if (sessionLive && !livePreviewActive) forceActivate(screen)

@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
@@ -29,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,7 +83,10 @@ internal fun GlyphAiSignInDialog(forToy: Boolean = false, onDismiss: () -> Unit)
 
                 if (state.busy) {
                     Spacer(Modifier.height(14.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
@@ -98,6 +106,7 @@ internal fun GlyphAiSignInDialog(forToy: Boolean = false, onDismiss: () -> Unit)
                     Spacer(Modifier.height(14.dp))
                     Text(
                         stringResource(failure.messageRes()),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -112,21 +121,20 @@ internal fun GlyphAiSignInDialog(forToy: Boolean = false, onDismiss: () -> Unit)
                 }
 
                 Spacer(Modifier.height(6.dp))
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                 ) {
+                    TextButton(onClick = dismiss) { Text(stringResource(R.string.tut_close)) }
                     when {
-                        // Mid-flight the close button is the other useful action: leave the
-                        // sign-in running and go back to the browser.
+                        // Cancel stays here so the user can start again; Close also exits.
                         state.busy -> TextButton(onClick = { viewModel.cancelSignIn() }) {
-                            Text(stringResource(R.string.ai_cancel))
+                            Text(stringResource(R.string.ai_cancel_sign_in))
                         }
                         state.signedIn -> TextButton(onClick = { viewModel.signOut() }) {
                             Text(stringResource(R.string.ai_sign_out))
                         }
-                        else -> TextButton(
+                        else -> Button(
                             onClick = {
                                 viewModel.signIn { url ->
                                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -141,8 +149,6 @@ internal fun GlyphAiSignInDialog(forToy: Boolean = false, onDismiss: () -> Unit)
                             )
                         }
                     }
-                    Spacer(Modifier.width(4.dp))
-                    TextButton(onClick = dismiss) { Text(stringResource(R.string.tut_close)) }
                 }
             }
         }

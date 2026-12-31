@@ -7,42 +7,51 @@ internal object ToySerializer {
     fun program(p: ToyProgram): String {
         val sb = StringBuilder()
         fun hook(name: String, body: List<Stmt>) {
-            if (body.isEmpty()) return
+            val disabled = name in p.disabledHooks
+            if (body.isEmpty() && !disabled) return
             if (sb.isNotEmpty()) sb.append('\n')
+            if (disabled) sb.append('#')
             sb.append("def ").append(name).append("():")
-            block(sb, body, 1)
+            block(sb, body, 1, if (disabled) 1 else 0)
         }
         hook("on_start", p.onStart); hook("on_press", p.onPress); hook("on_tick", p.onTick)
         return sb.toString()
     }
 
-    private fun block(sb: StringBuilder, body: List<Stmt>, d: Int) {
-        if (body.isEmpty()) { line(sb, d, "pass"); return }
-        for (s in body) stmt(sb, s, d)
-    }
-
-    private fun line(sb: StringBuilder, d: Int, text: String) {
-        sb.append('\n'); repeat(d) { sb.append(' ') }; sb.append(text)
-    }
-
-    private fun stmt(sb: StringBuilder, s: Stmt, d: Int) {
-        when (s) {
-            is Assign -> line(sb, d, "${expr(s.target)}=${expr(s.value)}")
-            is ExprStmt -> line(sb, d, expr(s.e))
-            is If -> {
-                s.branches.forEachIndexed { n, (c, b) ->
-                    line(sb, d, (if (n == 0) "if " else "elif ") + expr(c) + ":"); block(sb, b, d + 1)
+    private fun block(sb: StringBuilder, body: List<Stmt>, d: Int, inherited: Int) {
+        fun line(text: String, marks: Int) {
+            sb.append('\n')
+            repeat(d) { sb.append(' ') }
+            repeat(marks) { sb.append('#') }
+            sb.append(text)
+        }
+        fun suite(header: String, children: List<Stmt>, marks: Int) {
+            line(header, marks)
+            block(sb, children, d + 1, marks)
+        }
+        var empty = true
+        for (s in body) {
+            val marks = if (s.disabled) inherited + 1 else inherited
+            if (!s.disabled) empty = false
+            when (s) {
+                is Assign -> line("${expr(s.target)}=${expr(s.value)}", marks)
+                is ExprStmt -> line(expr(s.e), marks)
+                is If -> {
+                    s.branches.forEachIndexed { n, (c, b) ->
+                        val header = (if (n == 0) "if " else "elif ") + expr(c) + ":"
+                        suite(header, b, if (n in s.disabledElifs) marks + 1 else marks)
+                    }
+                    s.orelse?.let { suite("else:", it, if (s.elseDisabled) marks + 1 else marks) }
                 }
-                s.orelse?.let { line(sb, d, "else:"); block(sb, it, d + 1) }
-            }
-            is ForEach -> {
-                line(sb, d, "for ${s.v} in polys(${s.tag?.let { str(it) } ?: ""}):"); block(sb, s.body, d + 1)
-            }
-            is While -> {
-                val fn = if (s.mode == LoopMode.HOLD) "every" else "every_bg"
-                line(sb, d, "while $fn(${num(s.every)},${expr(s.cond)}):"); block(sb, s.body, d + 1)
+                is ForEach -> suite("for ${s.v} in polys(${s.tag?.let { str(it) } ?: ""}):", s.body, marks)
+                is While -> {
+                    val fn = if (s.mode == LoopMode.HOLD) "every" else "every_bg"
+                    suite("while $fn(${num(s.every)},${expr(s.cond)}):", s.body, marks)
+                }
             }
         }
+        // Keep the active code valid even for readers that simply strip comments.
+        if (empty) line("pass", inherited)
     }
 
     fun num(d: Double): String {

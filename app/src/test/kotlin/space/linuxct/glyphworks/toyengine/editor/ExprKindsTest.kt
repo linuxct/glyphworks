@@ -28,6 +28,7 @@ class ExprKindsTest {
         for (bad in listOf("", "-", "1.", ".5", "1e3", "--2", "abc", "1 2", "+3", "99999999999999999999")) assertNull(bad, ExprKinds.parseNumber(bad))
         for (t in listOf("0", "-3", "2.5", "-0.25", "120")) assertEquals(t, ExprKinds.numberText(ExprKinds.parseNumber(t)!!))
         assertNull(ExprKinds.numberText(Name("x")))
+        assertNull(ExprKinds.parseNumber("9".repeat(400) + ".0"))
     }
 
     @Test fun convertKeepsOperandsAcrossTwoOperandShapes() {
@@ -37,6 +38,40 @@ class ExprKindsTest {
         assertEquals(Unary("not", Name("n")), ExprKinds.convert(Name("n"), ExprKind.NOT, ctx).let { Unary("not", Name("n")) })
         assertEquals(cmp, ExprKinds.convert(cmp, ExprKind.COMPARE, ctx))
         assertEquals(ExprKinds.default(ExprKind.NUMBER, ctx), ExprKinds.convert(cmp, ExprKind.NUMBER, ctx))
+    }
+
+    @Test fun dataSourcesRemainEditableWhenWrappedAndRoundTripped() {
+        val sources = listOf(
+            Call("system_read", listOf(StrLit("cell.bars"), Unary("-", IntLit(1)))),
+            Call("web_json", listOf(StrLit(ToySources.RATE_URL), StrLit("rates.EUR"), Unary("-", FloatLit(0.5)))),
+            Call("web_json", listOf(StrLit(ToySources.RATE_URL), StrLit("items.0.label"), StrLit("No \"label\""))),
+            Call("web_json", listOf(StrLit(ToySources.RATE_URL), StrLit("items.0.ready"), BoolLit(false))),
+        )
+        for (source in sources) {
+            val kind = if (source.fn == "system_read") ExprKind.SYSTEM_READ else ExprKind.WEB_JSON
+            val wrapped = ExprKinds.convert(source, ExprKind.COMPARE, ctx)
+            val parsed = ToyCode.parse("def on_start():\n result=${ToySerializer.expr(wrapped)}")
+            val comparison = (parsed.onStart.single() as Assign).value as Bin
+            assertEquals(source, comparison.l)
+            assertEquals(kind, ExprKinds.kindOf(comparison.l))
+        }
+    }
+
+    @Test fun presetChangesKeepCompatibleOverridesAndReplaceWrongTypes() {
+        val number = Call("system_read", listOf(StrLit("date.day"), Unary("-", IntLit(25))))
+        val temperature = ExprKinds.systemRead("weather.temperature_c", number)
+        assertEquals(number.args.last(), temperature.args.last())
+        val daylight = ExprKinds.systemRead("weather.is_day", temperature)
+        assertTrue(daylight.args.last() is BoolLit)
+        val custom = ExprKinds.systemRead("android.os.PowerManager.isPowerSaveMode", daylight)
+        assertEquals(daylight.args.last(), custom.args.last())
+        assertTrue(ExprKinds.systemRead("weather.condition", custom).args.last() is StrLit)
+    }
+
+    @Test fun nonLiteralDataArgumentsCannotBeOverwrittenByLiteralFields() {
+        assertNull(ExprKinds.kindOf(Call("system_read", listOf(Name("key"), IntLit(0)))))
+        assertNull(ExprKinds.kindOf(Call("web_json", listOf(StrLit(ToySources.RATE_URL), StrLit("rates.EUR"), Name("x")))))
+        assertNull(ExprKinds.kindOf(Call("system_read", listOf(StrLit("cell.bars")))))
     }
 
     @Test fun unusualExpressionsAreCustomNotMisclassified() {

@@ -29,9 +29,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -293,6 +295,14 @@ class CommunityScreenTest {
         assertEquals((window.top + window.bottom).value, (text.top + text.bottom).value, 1f)
     }
 
+    @Test fun unreadableResultsAreNotAnEmptyGallery() {
+        listing(2)
+        http.on(fileFor(idOf(2)), 200, "not a toy")
+        show()
+        compose.onNodeWithText("couldn’t be read", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Nothing here yet.").assertDoesNotExist()
+    }
+
     @Test fun anOfflineGalleryOffersARetry() {
         http.offline = true
         show(); compose.onNodeWithTag("community-error").assertIsDisplayed()
@@ -371,6 +381,37 @@ class CommunityScreenTest {
         if (kind == "toy") compose.onNodeWithText("Press").assertIsDisplayed()
         else compose.onNodeWithText("Press").assertDoesNotExist()
         assertTrue(store.list().isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-notnight-xhdpi", fontScale = 1.6f)
+    fun longAnimationTitleAndActionsStayReachableOnASmallPhone() {
+        val id = idOf(2)
+        val title = "A long walk through the city after sunset"
+        http.on("/v1/toys?", 200, "[${rowJson(id = id, title = title, kind = "animation")}]")
+        http.on(fileFor(id), 200, ToyJson.encode(SAMPLE_TOY))
+        show()
+        val entry = compose.onNodeWithTag("gallery-$id")
+        val install = compose.onNodeWithTag("install-$id")
+        assertTrue(entry.getUnclippedBoundsInRoot().bottom <= install.getUnclippedBoundsInRoot().top)
+        compose.onNodeWithTag("filter-animations").assertContentDescriptionEquals("Animations").performClick().assertIsSelected()
+        capture(compose.onRoot(), "gallery-large-text")
+        entry.performTouchInput { click(Offset(5.dp.toPx(), centerY)) }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(title) and hasAnyAncestor(isDialog())).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse("The full title must be readable in detail", layouts.single().hasVisualOverflow)
+        compose.onNodeWithText("Restart").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("detail-install").assertIsDisplayed()
+        compose.onNodeWithText("Close").assertIsDisplayed()
+        capture(compose.onNode(isDialog()), "animation-actions-large-text")
+        compose.onNodeWithTag("detail-report").performClick()
+        compose.onNodeWithText("Report this animation").assertIsDisplayed()
+        compose.onNodeWithTag("reason-other").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("report-submit").assertIsEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(savedDesigns.isEmpty())
+        assertTrue(http.requests.none { it.method == "POST" })
     }
 
     @Test fun reportingWithoutAnIdentityShowsTheCheckAndThenSendsTheReport() {
@@ -574,6 +615,12 @@ class CommunityScreenTest {
         val center = (disc.height / 2 - 2)..(disc.height / 2 + 2)
         assertTrue("The stored frame should light the center of the picker thumbnail",
             center.any { y -> center.any { x -> android.graphics.Color.red(disc.getPixel(x, y)) > 200 } })
+        val lastSource = maxOf(
+            compose.onNodeWithTag("share-$first").getUnclippedBoundsInRoot().bottom,
+            compose.onNodeWithTag("share-$second").getUnclippedBoundsInRoot().bottom,
+        )
+        val cancel = compose.onNodeWithText("Cancel").getUnclippedBoundsInRoot()
+        assertTrue("A short picker should end beside its choices", cancel.top - lastSource < (cancel.bottom - cancel.top) * 2)
         capture(compose.onNode(isDialog()), "picker")
         compose.onNodeWithText("Cancel").performClick()
         compose.mainClock.advanceTimeBy(200)
@@ -685,6 +732,42 @@ class CommunityScreenTest {
             .getUnclippedBoundsInRoot()
         assertTrue(code.right <= copy.left)
         assertEquals((code.top.value + code.bottom.value) / 2f, (copy.top.value + copy.bottom.value) / 2f, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-night-xhdpi", fontScale = 1.6f)
+    fun largeTextProfileKeepsAccountFieldsAndSubmissionActionsReachable() {
+        signedIn(sessions)
+        listing()
+        http.on("/v1/profile", 200, """{"username":"Hari_7"}""")
+        http.on("/v1/toys/mine", 200, "[${rowJson(idOf(7), USER, "Sunrise", status = "pending")}]")
+        show(dark = true)
+        compose.onNodeWithTag("community-profile").performClick()
+        val replace = compose.onNodeWithText("Replace mine").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val delete = compose.onNodeWithText("Delete from community").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Each submission action needs room for its whole label", replace.bottom <= delete.top)
+        capture(compose.onNode(isDialog()), "profile-large-text")
+        compose.onNodeWithTag("community-username").performClick()
+        val username = compose.onNodeWithTag("username-field")
+        username.performScrollTo().performTextReplacement("Official")
+        compose.onNodeWithText("doesn’t sound official", substring = true, useUnmergedTree = true)
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("username-save").assertIsNotEnabled()
+        capture(compose.onNode(isDialog()), "username-large-text")
+        username.performTextReplacement("Hari_8")
+        compose.onNodeWithTag("username-save").assertIsEnabled()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Hari_7").assertIsDisplayed()
+        compose.onNodeWithTag("community-recovery").performClick()
+        val recovery = compose.onNodeWithTag("recovery-field")
+        recovery.performScrollTo().performTextInput("ABCD-1234")
+        val restore = compose.onNodeWithTag("recovery-restore")
+        restore.performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        capture(compose.onNode(isDialog()), "recovery-large-text")
+        recovery.performTextReplacement("ABCD-EFGH-JKLM-NPQR-STUV-WXYZ")
+        restore.performScrollTo().assertIsEnabled()
+        compose.onNodeWithText("Close").performClick()
+        assertTrue(http.requests.all { it.method == "GET" })
     }
 
     @Test fun pullsOnlyBelowSearchRefreshEmptyAndPopulatedListsAndLeaveHorizontalPagingAlone() {
@@ -883,6 +966,31 @@ class CommunityScreenTest {
         assertTrue(rowBody.contains("\"kind\":\"animation\"")); assertTrue(rowBody.contains("\"title\":\"Sunrise\""))
         val file = http.requests.last { it.url.endsWith("/v1/toys") && it.method == "POST" }.jsonBody().getValue("toy").toString()
         assertTrue("the file is a toy file the community can run", ToyJson.decode(file) is ToyJson.Result.Ok)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h568dp-notnight-xhdpi", fontScale = 1.5f)
+    fun smallPhoneCanReviewReplacementBeforeConfirming() {
+        signedIn(sessions)
+        listing()
+        val design = design("Morning light over the hills and valleys")
+        val existing = rowJson(idOf(7), USER, "Sunrise", kind = "animation", status = "approved", sourceId = design.id)
+        http.on("/v1/toys/mine", 200, "[$existing]")
+        show(designs = listOf(design))
+        compose.onNodeWithTag("community-profile").performClick()
+        compose.onNodeWithText("Replace mine").performScrollTo().performClick()
+        awaitTag("share-design-${design.id}")
+        val source = compose.onNodeWithTag("share-design-${design.id}").performScrollTo().assertIsEnabled()
+        capture(compose.onNode(isDialog()), "replacement-picker-large-text")
+        source.performClick()
+        awaitTag("share-update")
+        compose.onNodeWithText("Upload “${design.name}”?").assertIsDisplayed()
+        compose.onNodeWithText("private Telegram chat", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Replacing “Sunrise”", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("share-update").assertIsDisplayed().assertIsEnabled()
+        capture(compose.onNode(isDialog()), "replacement-review-large-text")
+        compose.onNodeWithTag("share-cancel").performClick()
+        assertTrue(http.requests.all { it.method == "GET" })
     }
 
     @Test fun anAnimationWithNo13x13ArtworkIsNotOfferedAConfirmation() {

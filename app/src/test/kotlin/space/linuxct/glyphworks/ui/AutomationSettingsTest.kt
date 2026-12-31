@@ -6,16 +6,18 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -25,9 +27,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.automation.ToyCommandReceiver
 import space.linuxct.glyphworks.core.PrefKeys
-import space.linuxct.glyphworks.util.AndroidPrefs
+import space.linuxct.glyphworks.resetCoreAfterTest
+import space.linuxct.glyphworks.ui.theme.GlyphWorksTheme
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -36,50 +40,79 @@ import java.io.File
 class AutomationSettingsTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun `using commands does not skip setup unless the user explicitly chooses an external mapper`() {
+    @Test fun `one choice changes command access and key ownership together`() = checkModes("light")
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-night-xxhdpi", fontScale = 1.6f)
+    fun `all modes are reachable with large text`() = checkModes("dark-large")
+
+    private fun checkModes(name: String) {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java)
         try {
             val context = activity.get()
             context.setTheme(android.R.style.Theme_Material_Light_NoActionBar)
             activity.setup()
-            val prefs = AndroidPrefs(context)
+            Core.init(context)
+            val prefs = Core.prefs
+            prefs.putBoolean(PrefKeys.LUCENT_ENABLED, true)
             val component = ComponentName(context, ToyCommandReceiver::class.java)
             fun componentState() = context.packageManager.getComponentEnabledSetting(component)
-            context.setContent { MaterialTheme { Column { AutomationSettings(prefs) } } }
+            context.setContent { GlyphWorksTheme { SectionCard { item { AutomationSettings() } } } }
+            fun open() = compose.onNodeWithText("Toy controls").performClick()
+            fun select(label: String) = compose.onNodeWithText(label)
+                .performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            fun accept() = compose.onNodeWithText("Apply").performClick()
+            fun capture(dialog: Boolean) {
+                compose.mainClock.advanceTimeBy(400)
+                val node = if (dialog) compose.onNode(isDialog()) else compose.onRoot()
+                val image = node.captureToImage().asAndroidBitmap()
+                val type = if (dialog) "picker" else "row"
+                val output = File("build/reports/selector/automation-$name-$type.png")
+                output.parentFile.mkdirs()
+                output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            capture(dialog = false)
+            open()
+            compose.onNodeWithText("Apply").assertIsNotEnabled()
+            capture(dialog = true)
+            select("Tasker only")
+            compose.onNodeWithText("Cancel").performClick()
             assertTrue(PrefKeys.wantsAccessibility(prefs))
-            val toggle = compose.onNode(isToggleable())
-            toggle.performClick()
+            assertFalse(prefs.getBoolean(PrefKeys.EXTERNAL_CONTROL_ENABLED, false))
+
+            open()
+            select("GlyphWorks and Tasker")
+            accept()
             assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, componentState())
             assertTrue(PrefKeys.capturesEssentialKey(prefs))
             prefs.putBoolean(PrefKeys.EXTERNAL_KEY_OWNERSHIP, true)
             assertFalse(PrefKeys.capturesEssentialKey(prefs))
-            toggle.performClick()
+            open()
+            select("GlyphWorks only")
+            accept()
             assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, componentState())
             assertTrue(PrefKeys.capturesEssentialKey(prefs))
 
-            val tasker = compose.onNodeWithText("Use Tasker instead")
-            tasker.performClick()
-            compose.onNodeWithText("Cancel").performClick()
-            assertTrue(PrefKeys.wantsAccessibility(prefs))
-            assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, componentState())
-            tasker.performClick()
-            compose.onNodeWithText("Use external controls").performClick()
-            compose.onNodeWithText("You chose not to use", substring = true).assertIsDisplayed()
+            open()
+            select("Tasker only")
+            accept()
+            compose.onNodeWithText("Tasker only").assertIsDisplayed()
             assertFalse(PrefKeys.wantsAccessibility(prefs))
             assertFalse(PrefKeys.capturesEssentialKey(prefs))
             assertEquals(PackageManager.COMPONENT_ENABLED_STATE_ENABLED, componentState())
-            val image = compose.onRoot().captureToImage().asAndroidBitmap()
-            val output = File("build/reports/selector/automation-settings.png")
-            output.parentFile.mkdirs()
-            output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            toggle.performClick()
+            open()
+            select("Neither")
+            accept()
             assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DISABLED, componentState())
             assertFalse(PrefKeys.wantsAccessibility(prefs))
-            compose.onNodeWithText("Use the GlyphWorks accessibility service").performClick()
+            open()
+            select("GlyphWorks only")
+            accept()
             assertTrue(PrefKeys.wantsAccessibility(prefs))
             assertEquals(DisclosureActivity::class.java.name, shadowOf(context).nextStartedActivity.component?.className)
         } finally {
             activity.close()
+            resetCoreAfterTest()
         }
     }
 }

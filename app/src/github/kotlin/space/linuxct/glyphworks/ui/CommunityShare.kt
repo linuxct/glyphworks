@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.community.CaptchaGate
@@ -72,9 +74,14 @@ internal fun ShareDialogs(
     val existing = confirmed?.value
     if (!showCaptcha || gate.pending == null) CommunityAlertDialog(
         onDismissRequest = { if (!controller.busy) onDone() },
-        title = { Text(stringResource(R.string.community_share_confirm_title, request.title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(R.string.community_share_confirm_title, request.title),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Text(stringResource(if (request.kind == CommunityKind.ANIMATION) R.string.community_kind_animation else R.string.community_kind_toy), style = MaterialTheme.typography.labelLarge)
                 Text(stringResource(R.string.community_share_hint), style = MaterialTheme.typography.bodyMedium)
                 when (val status = lookup) {

@@ -41,6 +41,15 @@ class ToyScreenTest {
         assertEquals(listOf(12 to 12), lit(h.lastFrame(), 25))
     }
 
+    @Test fun aDisabledPressHookDoesNotTriggerAnAutomaticDemoPress() {
+        val h = TestHarness(13)
+        val s = screen(toy("#def on_press():\n #show_frame(\"a\")"))
+        s.onActivate(h.context)
+        assertFalse(s.demoPressOnStart)
+        s.onEvent(Events.CHANGE)
+        assertTrue(lit(h.lastFrame(), 13).isEmpty())
+    }
+
     @Test fun theEssentialKeyIsTheToysButton() {
         val h = TestHarness(13)
         val s = screen(toy("def on_start():\n p=poly((2,6))\ndef on_press():\n p.move(3,0)")).apply { onActivate(h.context) }

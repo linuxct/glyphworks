@@ -12,7 +12,7 @@ sealed interface Slot {
     data class Else(val nodeId: Int) : Slot
 }
 
-enum class Action { IF, WHILE, WAIT, SET_VAR, CREATE_POLY, MOVE_POLY, FOR_EACH, SHOW_FRAME, PLAY_ANIM, GAME_MODE, STOP }
+enum class Action { IF, WHILE, WAIT, SET_VAR, CREATE_POLY, MOVE_POLY, FOR_EACH, SHOW_FRAME, SHOW_NUMBER, SHOW_TEXT, PLAY_ANIM, GAME_MODE, STOP }
 
 sealed interface EditResult {
     data object Applied : EditResult
@@ -76,17 +76,22 @@ class ToyEditorState(
         }
         fun walk(l: List<TNode>) {
             for (n in l) {
+                if (n.disabled) continue
                 when (n) {
                     is TSet -> { (n.target as? Name)?.let { vars.add(it.id); if (isPolyCall(n.value)) polys.add(it.id) }; expr(n.value) }
                     is TDo -> expr(n.call)
-                    is TIf -> n.branches.forEach { expr(it.cond) }
-                    is TFor -> { polys.add(n.v); n.tag?.let { if (it.isNotEmpty()) tags.add(it) } }
-                    is TWhile -> expr(n.cond)
+                    is TIf -> {
+                        for (b in n.branches) if (!b.disabled) { expr(b.cond); walk(b.body) }
+                        if (!n.elseDisabled) n.orelse?.let(::walk)
+                    }
+                    is TFor -> { polys.add(n.v); n.tag?.let { if (it.isNotEmpty()) tags.add(it) }; walk(n.body) }
+                    is TWhile -> { expr(n.cond); walk(n.body) }
                 }
-                walk(children(n))
             }
         }
-        walk(tree.start); walk(tree.press); walk(tree.tick)
+        if (Hook.START.fn !in tree.disabledHooks) walk(tree.start)
+        if (Hook.PRESS.fn !in tree.disabledHooks) walk(tree.press)
+        if (Hook.TICK.fn !in tree.disabledHooks) walk(tree.tick)
         // a poly variable is also a variable, but keep plain-number variables first for chips
         val plain = vars.filter { it !in polys }
         return EditorContext(plain + polys, polys.toList(), tags.toList(), toy.framedata.keys.toList(), toy.animation.keys.toList())
@@ -122,6 +127,8 @@ class ToyEditorState(
             Action.SHOW_FRAME ->
                 if (c.frames.isEmpty()) null to "Add a frame first."
                 else TDo(id, Call("show_frame", listOf(StrLit(c.frames.first())))) to null
+            Action.SHOW_NUMBER -> TDo(id, Call("show_number", listOf(IntLit(0), IntLit(0)))) to null
+            Action.SHOW_TEXT -> TDo(id, Call("show_text", listOf(StrLit("Hello")))) to null
             Action.PLAY_ANIM ->
                 if (c.animations.isEmpty()) null to "Add an animation first."
                 else TDo(id, Call("play_anim", listOf(StrLit(c.animations.first())))) to null
@@ -147,10 +154,43 @@ class ToyEditorState(
 
     /** Replaces the node with the same id; its children come along unless [node] brings its own. */
     fun replace(node: TNode, coalesce: Boolean = false): EditResult {
-        val t = modifyContainerOf(tree, node.id) { l, i -> l.toMutableList().also { it[i] = node } }
-            ?: return EditResult.Rejected("That step no longer exists.")
+        val t = modifyContainerOf(tree, node.id) { l, i ->
+            l.toMutableList().also { it[i] = node.withDisabled(l[i].disabled) }
+        } ?: return EditResult.Rejected("That step no longer exists.")
         // Typing into one field is many replaces of one node; they share a single undo step.
         return commit(tree = t, key = "node:${node.id}", coalesce = coalesce)
+    }
+
+    fun setDisabled(id: Int, disabled: Boolean): EditResult {
+        val t = modifyContainerOf(tree, id) { list, i ->
+            list.toMutableList().also { it[i] = it[i].withDisabled(disabled) }
+        } ?: return EditResult.Rejected("That step no longer exists.")
+        return commit(tree = t)
+    }
+
+    /** Hooks and secondary branches have a header, but no separate statement ID. */
+    fun setDisabled(slot: Slot, disabled: Boolean): EditResult {
+        val missing = EditResult.Rejected("That block no longer exists.")
+        return when (slot) {
+            is Slot.Root -> {
+                val hooks = tree.disabledHooks
+                commit(tree = tree.copy(disabledHooks = if (disabled) hooks + slot.hook.fn else hooks - slot.hook.fn))
+            }
+            is Slot.Body -> setDisabled(slot.nodeId, disabled)
+            is Slot.Branch -> {
+                if (slot.index == 0) return setDisabled(slot.nodeId, disabled)
+                val node = find(slot.nodeId) as? TIf ?: return missing
+                if (slot.index !in node.branches.indices) return missing
+                replace(node.copy(branches = node.branches.mapIndexed { i, b ->
+                    if (i == slot.index) b.copy(disabled = disabled) else b
+                }))
+            }
+            is Slot.Else -> {
+                val node = find(slot.nodeId) as? TIf ?: return missing
+                if (node.orelse == null) return missing
+                replace(node.copy(elseDisabled = disabled))
+            }
+        }
     }
 
     fun delete(id: Int): EditResult {
@@ -178,6 +218,42 @@ class ToyEditorState(
         return if (moved) commit(tree = t) else EditResult.Applied
     }
 
+    /**
+     * [index] is the gap in the original list (0 before the first row, size after
+     * the last). Detach before resolving the destination: the node and every slot
+     * it owns are now unreachable. Only the finished tree goes through commit.
+     */
+    internal fun moveTo(id: Int, slot: Slot, index: Int): EditResult {
+        val target = when (slot) {
+            is Slot.Root -> when (slot.hook) {
+                Hook.START -> tree.start
+                Hook.PRESS -> tree.press
+                Hook.TICK -> tree.tick
+            }
+            is Slot.Body -> when (val owner = find(slot.nodeId)) {
+                is TWhile -> owner.body
+                is TFor -> owner.body
+                else -> null
+            }
+            is Slot.Branch -> (find(slot.nodeId) as? TIf)?.branches?.getOrNull(slot.index)?.body
+            is Slot.Else -> (find(slot.nodeId) as? TIf)?.orelse
+        } ?: return EditResult.Rejected("That spot no longer exists.")
+        if (index !in 0..target.size) return EditResult.Rejected("That spot no longer exists.")
+
+        val current = target.indexOfFirst { it.id == id }
+        val insertion = if (current in 0 until index) index - 1 else index
+        if (current == insertion) return EditResult.Applied
+
+        lateinit var moving: TNode
+        val detached = modifyContainerOf(tree, id) { list, at ->
+            list.toMutableList().also { moving = it.removeAt(at) }
+        } ?: return EditResult.Rejected("That step no longer exists.")
+        val moved = modifySlot(detached, slot) { list ->
+            list.toMutableList().also { it.add(insertion, moving) }
+        } ?: return EditResult.Rejected("A block can’t move inside itself.")
+        return commit(tree = moved)
+    }
+
     fun canMove(id: Int, delta: Int): Boolean {
         var ok = false
         modifyContainerOf(tree, id) { l, i -> ok = (i + delta) in l.indices; l }
@@ -185,11 +261,11 @@ class ToyEditorState(
     }
 
     private fun reId(n: TNode): TNode = when (n) {
-        is TSet -> TSet(newId(), n.target, n.value)
-        is TDo -> TDo(newId(), n.call)
-        is TIf -> { val id = newId(); TIf(id, n.branches.map { TBranch(it.cond, it.body.map(::reId)) }, n.orelse?.map(::reId)) }
-        is TFor -> { val id = newId(); TFor(id, n.v, n.tag, n.body.map(::reId)) }
-        is TWhile -> { val id = newId(); TWhile(id, n.cond, n.every, n.mode, n.body.map(::reId)) }
+        is TSet -> n.copy(id = newId())
+        is TDo -> n.copy(id = newId())
+        is TIf -> n.copy(id = newId(), branches = n.branches.map { it.copy(body = it.body.map(::reId)) }, orelse = n.orelse?.map(::reId))
+        is TFor -> n.copy(id = newId(), body = n.body.map(::reId))
+        is TWhile -> n.copy(id = newId(), body = n.body.map(::reId))
     }
 
     // ---- editing frames and animations ------------------------------------------------------------
@@ -279,7 +355,7 @@ class ToyEditorState(
             if (check is ToyJson.Result.Invalid) return EditResult.Rejected(check.reason)
         }
         val newTree = ToyTree.from(program)
-        val result = commit(tree = newTree, toy = candidate)
+        val result = commit(tree = newTree, toy = candidate, alreadyParsed = true)
         // History can restore a larger or older tree; editing code must keep the allocator above it.
         if (result == EditResult.Applied) nextId = maxOf(nextId, 1 + maxId(newTree))
         return result
@@ -324,13 +400,22 @@ class ToyEditorState(
         toy: Toy = this.toy,
         key: String? = null,
         coalesce: Boolean = false,
+        alreadyParsed: Boolean = false,
     ): EditResult {
-        val code = ToyCode.serialize(tree.toProgram())
+        val code = if (alreadyParsed) toy.code else ToyCode.serialize(tree.toProgram())
         if (tree === this.tree && toy == this.toy && code == toy.code) return EditResult.Applied
         val proposed = toy.copy(code = code, modified = nowSec())
         return when (val v = ToyBudget.judge(this.toy, proposed)) {
             is ToyBudget.Verdict.Blocked -> EditResult.Blocked(v.message)
             is ToyBudget.Verdict.Allowed -> {
+                // A valid field can still put the whole program over its source or nesting limits.
+                if (tree !== this.tree && !alreadyParsed) {
+                    try {
+                        ToyCode.parse(code)
+                    } catch (e: ToyParseException) {
+                        return EditResult.Rejected(e.message ?: "That code could not be read.")
+                    }
+                }
                 if (!coalesce || key != lastKey) {
                     undoStack.addLast(snapshot())
                     if (undoStack.size > HISTORY_LIMIT) undoStack.removeFirst()
@@ -356,27 +441,30 @@ class ToyEditorState(
 
         /** Applies [f] to the node list that [slot] names; null when the slot does not exist. */
         internal fun modifySlot(t: ToyTree, slot: Slot, f: (List<TNode>) -> List<TNode>): ToyTree? {
-            if (slot is Slot.Root) return when (slot.hook) {
-                Hook.START -> ToyTree(f(t.start), t.press, t.tick)
-                Hook.PRESS -> ToyTree(t.start, f(t.press), t.tick)
-                Hook.TICK -> ToyTree(t.start, t.press, f(t.tick))
-            }
-            var hit = false
-            fun walk(l: List<TNode>): List<TNode> = l.map { n ->
-                val id = when (slot) { is Slot.Body -> slot.nodeId; is Slot.Branch -> slot.nodeId; is Slot.Else -> slot.nodeId; is Slot.Root -> -1 }
-                when (n) {
-                    is TIf -> if (n.id == id && slot is Slot.Branch && slot.index in n.branches.indices) {
-                        hit = true
-                        TIf(n.id, n.branches.mapIndexed { i, b -> if (i == slot.index) TBranch(b.cond, f(b.body)) else b }, n.orelse)
-                    } else if (n.id == id && slot is Slot.Else && n.orelse != null) {
-                        hit = true; TIf(n.id, n.branches, f(n.orelse))
-                    } else TIf(n.id, n.branches.map { TBranch(it.cond, walk(it.body)) }, n.orelse?.let(::walk))
-                    is TFor -> if (n.id == id && slot is Slot.Body) { hit = true; TFor(n.id, n.v, n.tag, f(n.body)) } else TFor(n.id, n.v, n.tag, walk(n.body))
-                    is TWhile -> if (n.id == id && slot is Slot.Body) { hit = true; TWhile(n.id, n.cond, n.every, n.mode, f(n.body)) } else TWhile(n.id, n.cond, n.every, n.mode, walk(n.body))
-                    else -> n
+            val id = when (slot) {
+                is Slot.Body -> slot.nodeId
+                is Slot.Branch -> slot.nodeId
+                is Slot.Else -> slot.nodeId
+                is Slot.Root -> return when (slot.hook) {
+                    Hook.START -> t.copy(start = f(t.start))
+                    Hook.PRESS -> t.copy(press = f(t.press))
+                    Hook.TICK -> t.copy(tick = f(t.tick))
                 }
             }
-            val out = ToyTree(walk(t.start), walk(t.press), walk(t.tick))
+            var hit = false
+            val out = modifyContainerOf(t, id) { list, i ->
+                val n = list[i]
+                val updated = when {
+                    n is TIf && slot is Slot.Branch && slot.index in n.branches.indices ->
+                        n.copy(branches = n.branches.mapIndexed { j, b -> if (j == slot.index) b.copy(body = f(b.body)) else b })
+                    n is TIf && slot is Slot.Else && n.orelse != null -> n.copy(orelse = f(n.orelse))
+                    n is TFor && slot is Slot.Body -> n.copy(body = f(n.body))
+                    n is TWhile && slot is Slot.Body -> n.copy(body = f(n.body))
+                    else -> return@modifyContainerOf list
+                }
+                hit = true
+                list.toMutableList().also { it[i] = updated }
+            }
             return if (hit) out else null
         }
 
@@ -388,14 +476,14 @@ class ToyEditorState(
                 if (i >= 0) { hit = true; return f(l, i) }
                 return l.map { n ->
                     when (n) {
-                        is TIf -> TIf(n.id, n.branches.map { TBranch(it.cond, walk(it.body)) }, n.orelse?.let(::walk))
-                        is TFor -> TFor(n.id, n.v, n.tag, walk(n.body))
-                        is TWhile -> TWhile(n.id, n.cond, n.every, n.mode, walk(n.body))
+                        is TIf -> n.copy(branches = n.branches.map { it.copy(body = walk(it.body)) }, orelse = n.orelse?.let(::walk))
+                        is TFor -> n.copy(body = walk(n.body))
+                        is TWhile -> n.copy(body = walk(n.body))
                         else -> n
                     }
                 }
             }
-            val out = ToyTree(walk(t.start), walk(t.press), walk(t.tick))
+            val out = t.copy(start = walk(t.start), press = walk(t.press), tick = walk(t.tick))
             return if (hit) out else null
         }
     }

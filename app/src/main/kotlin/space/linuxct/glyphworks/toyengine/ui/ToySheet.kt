@@ -72,7 +72,9 @@ internal fun ToySheet(
                         }
                     }
                 }
-                Column(Modifier.fillMaxHeight(fraction).imePadding().testTag(tag), content = content)
+                // The sheet owns the expanded anchor. Nested pages and async results must
+                // never move the handle or the footer by changing the measured height.
+                Column(Modifier.fillMaxWidth().fillMaxHeight(fraction).imePadding().testTag(tag), content = content)
             }
         }
     }

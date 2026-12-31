@@ -1,0 +1,24 @@
+<resources>
+    <string name="web_source_invalid_url">Use a public HTTPS URL without a login or #fragment (512 characters max).</string>
+    <string name="web_source_invalid_path">Use up to 12 keys or indexes separated by dots (128 characters total). Keys can contain A–Z, a–z, 0–9, underscores and hyphens.</string>
+    <string name="web_source_contact">Loading fields shares your IP address and the full URL with %1$s.</string>
+    <string name="web_source_load">Load fields</string>
+    <string name="web_source_loading">Loading fields…</string>
+    <string name="web_source_reload">Reload fields</string>
+    <string name="web_source_hide">Hide fields</string>
+    <string name="web_source_show">Show fields</string>
+    <string name="web_source_search">Search field paths</string>
+    <string name="web_source_no_match">No matching paths. Try a different search.</string>
+    <string name="web_source_sample">Loaded value: %1$s</string>
+    <string name="web_source_range">%1$d–%2$d of %3$d</string>
+    <string name="web_source_previous">Previous fields</string>
+    <string name="web_source_next">Next fields</string>
+    <string name="web_source_network">Couldn’t reach a public HTTPS site. Check the URL and your connection.</string>
+    <string name="web_source_timeout">The request timed out. Try loading again.</string>
+    <string name="web_source_redirect">The site redirected the request (HTTP %1$d). Enter the destination URL directly.</string>
+    <string name="web_source_http">The site returned HTTP %1$d. Check that the URL works without signing in.</string>
+    <string name="web_source_too_large">The response exceeds 64 KiB. Request fewer results or fields.</string>
+    <string name="web_source_format">Couldn’t read this response. Use UTF-8 JSON with at most 32 levels of nesting.</string>
+    <string name="web_source_empty">The site returned an empty response. Check the URL or try again later.</string>
+    <string name="web_source_unsupported">No usable fields. Choose a JSON object or array with numbers, true/false values or text up to 128 characters.</string>
+</resources>

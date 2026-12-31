@@ -1,5 +1,6 @@
 package space.linuxct.glyphworks.toyengine
 
+import space.linuxct.glyphworks.core.design.MarqueeFont
 import java.util.PriorityQueue
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
@@ -26,10 +27,11 @@ class ToyRuntimeError(msg: String) : RuntimeException(msg)
 class ToyRuntime(
     val toy: Toy,
     private val clock: ToyClock,
-    private val program: ToyProgram = ToyCode.parse(toy.code),
+    program: ToyProgram = ToyCode.parse(toy.code),
     private val random: Random = Random.Default,
     val tickMs: Long = 100,
     private val sensors: ToySensors = NoSensors,
+    private val data: ToyData = if (sensors is DemoSensors) DemoToyData else NoToyData,
 ) {
     companion object {
         const val MIN_INTERVAL_MS = 50L
@@ -42,10 +44,13 @@ class ToyRuntime(
         internal const val MAX_TEXT_CHARS = 5120
         private const val MAX_WORK = 8192
         private const val MAX_EVENTS_PER_ADVANCE = 64
+        private const val FIRST_SAMPLE_TIMEOUT_MS = 500L
     }
 
     init { require(tickMs > 0) { "tick interval must be positive" } }
 
+    private val program = program.executable()
+    internal val hasPressAction get() = program.onPress.isNotEmpty()
     val scene = ToyScene()
     val vars = LinkedHashMap<String, Any?>()
     val errors = ArrayList<String>()
@@ -77,10 +82,12 @@ class ToyRuntime(
     private var shakesSeen = sensors.shakeCount()
     private var asyncLoops = 0
     private var tickTask: Task? = null
+    private var awaitingStart = false
+    private var earlyPresses = 0
 
     // animation
     private var animEvent: Ev? = null
-    private var animDone = true
+    private var marquee: String? = null
 
     // Shared across every nested expression and loop in one uninterrupted hook/resumption.
     private var workLeft = 0
@@ -92,6 +99,13 @@ class ToyRuntime(
         if (stopped) return
         started = true
         now = clock.nowMs()
+        // Sampling starts on IO. A one-shot on_start must not permanently capture a
+        // fallback just because the renderer won that race. Never block the render thread.
+        awaitingStart = program.onStart.isNotEmpty() && data.awaitingSystemSample
+        if (!awaitingStart) startHooks()
+    }
+
+    private fun startHooks() {
         dispatch {
             if (program.onStart.isNotEmpty()) spawn(program.onStart, immediate = true)
             if (program.onTick.isNotEmpty() && !stopped) schedule(tickMs, ::tick)
@@ -101,12 +115,23 @@ class ToyRuntime(
     fun press() {
         if (!started || stopped) return
         advance()
-        if (!stopped && program.onPress.isNotEmpty()) dispatch { spawn(program.onPress, immediate = true) }
+        if (stopped || program.onPress.isEmpty()) return
+        if (awaitingStart) earlyPresses = (earlyPresses + 1).coerceAtMost(MAX_EVENTS_PER_ADVANCE)
+        else dispatch { spawn(program.onPress, immediate = true) }
     }
 
     /** Drains a bounded batch. After a clock jump, remaining overdue timers resume at current time. */
     fun advance() {
         val target = clock.nowMs()
+        if (awaitingStart && !stopped) {
+            if (data.awaitingSystemSample && target - now < FIRST_SAMPLE_TIMEOUT_MS) return
+            awaitingStart = false
+            // Keep the original time origin: ticks already due still run in this advance.
+            startHooks()
+            repeat(earlyPresses) {
+                if (!stopped) dispatch { spawn(program.onPress, immediate = true) }
+            }
+        }
         var remaining = MAX_WORK
         var events = 0
         while (!stopped && events < MAX_EVENTS_PER_ADVANCE && remaining > 0) {
@@ -123,13 +148,14 @@ class ToyRuntime(
 
     /** Terminates every task, loop and animation. Safe to call twice. */
     fun stop() {
+        if (stopped) return
         stopped = true
+        data.close()
         tasks.forEach { it.cancelled = true }
         tasks.clear()
+        cancelAnimation()
         queue.clear()
         tickTask = null
-        animEvent = null
-        animDone = true
         keyCapture = false
     }
 
@@ -382,6 +408,14 @@ class ToyRuntime(
         }
     }
 
+    private fun reading(value: Any?, fallback: Any?): Any? = when (value) {
+        is Long -> if (isNum(fallback)) value else fallback
+        is Double -> if (value.isFinite() && isNum(fallback)) value else fallback
+        is Boolean -> if (fallback is Boolean) value else fallback
+        is String -> if (fallback is String && value.length <= MAX_TEXT_CHARS) value else fallback
+        else -> fallback
+    }
+
     private fun call(e: Call): Any? {
         if (e.fn == "poly") return makePoly(e)
         val a = e.args.map { eval(it) }
@@ -397,7 +431,7 @@ class ToyRuntime(
                     if (lo == hi) lo else random.nextDouble(lo, hi)
                 }
             }
-            "anim_done" -> { need(0); animDone }
+            "anim_done" -> { need(0); animEvent == null }
             "abs" -> { need(1); val v = a[0]; if (v is Long) (if (v == Long.MIN_VALUE) Long.MAX_VALUE else kotlin.math.abs(v)) else kotlin.math.abs(dbl(v)) }
             "min" -> { need(2); if (dbl(a[0]) <= dbl(a[1])) a[0] else a[1] }
             "max" -> { need(2); if (dbl(a[0]) >= dbl(a[1])) a[0] else a[1] }
@@ -413,6 +447,29 @@ class ToyRuntime(
             "now_hour" -> { need(0); sensors.hour().toLong() }
             "now_minute" -> { need(0); sensors.minute().toLong() }
             "now_second" -> { need(0); sensors.second().toLong() }
+            "system_read" -> {
+                need(2)
+                charge(8)
+                reading(data.read(str(a[0])), a[1])
+            }
+            "web_json" -> {
+                need(3)
+                charge(8)
+                reading(data.json(str(a[0]), str(a[1])), a[2])
+            }
+            "show_number" -> {
+                need(2)
+                charge(CELLS)
+                val number = a[0] as? Number ?: throw ToyRuntimeError("expected a number")
+                val overflow = scene.showNumber(number, coord(a[1]))
+                if (overflow == null) cancelAnimation() else showText(overflow)
+                null
+            }
+            "show_text" -> {
+                need(1)
+                showText(str(a[0]))
+                null
+            }
             "elapsed" -> {
                 need(0)
                 val ms = now - bornAt
@@ -448,7 +505,38 @@ class ToyRuntime(
     private fun cancelAnimation() {
         animEvent?.let { queue.remove(it) }
         animEvent = null
-        animDone = true
+        marquee = null
+    }
+
+    private fun showText(text: String) {
+        if (text !== marquee) charge(text.length / 16)
+        if (text == marquee) return
+        charge(CELLS + text.length)
+        cancelAnimation()
+        marquee = text
+        val message = text.trim()
+        if (message.isEmpty()) {
+            scene.setBase(null)
+            return
+        }
+        // A missing glyph should not discard the rest of a phone reading.
+        val strip = MarqueeFont.strip(message)
+        val columns = if (strip.isNotEmpty()) strip else {
+            MarqueeFont.strip(buildString(message.length) {
+                for (i in message.indices) {
+                    val c = message[i]
+                    if (c.isLowSurrogate() && i > 0 && message[i - 1].isHighSurrogate()) continue
+                    append(when {
+                        c.isWhitespace() -> ' '
+                        MarqueeFont.supports(c) -> c
+                        else -> '?'
+                    })
+                }
+            })
+        }
+        // Clear the entire panel for five 100 ms frames between the tail and the next head.
+        val period = columns.size + GRID + 4
+        animate(period, 100L, looping = true) { scene.showMarquee(columns, it, period) }
     }
 
     private fun showFrame(name: String) {
@@ -465,19 +553,22 @@ class ToyRuntime(
         val ms = intervalMs(if (dif == null) a.dif else dbl(dif))
         val looping = if (loop == null) a.loop else truthy(loop)
         cancelAnimation()
-        animDone = false
+        animate(a.frames.size, ms, looping) { scene.setBase(toy.framedata[a.frames[it]]) }
+    }
+
+    /** One outstanding animation event, whether frames come from artwork or scrolling columns. */
+    private fun animate(count: Int, ms: Long, looping: Boolean, draw: (Int) -> Unit) {
         var idx = 0
-        scene.setBase(toy.framedata[a.frames[0]])
+        draw(idx)
         fun step() {
-            animEvent = null
             idx++
-            if (idx >= a.frames.size) {
-                if (!looping) { animDone = true; return }
+            if (idx == count) {
+                if (!looping) { animEvent = null; return }
                 idx = 0
             }
-            scene.setBase(toy.framedata[a.frames[idx]])
+            draw(idx)
             animEvent = schedule(ms, ::step)
         }
-        if (a.frames.size == 1 && !looping) animDone = true else animEvent = schedule(ms, ::step)
+        if (count > 1 || looping) animEvent = schedule(ms, ::step)
     }
 }

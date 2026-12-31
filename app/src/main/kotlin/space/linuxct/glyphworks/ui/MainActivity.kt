@@ -63,14 +63,18 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.Brush
@@ -79,12 +83,20 @@ import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TimerOff
+import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -174,6 +186,8 @@ import space.linuxct.glyphworks.core.Prefs
 import space.linuxct.glyphworks.core.WeatherPrefs
 import space.linuxct.glyphworks.core.ambient.AmbientBackgrounds
 import space.linuxct.glyphworks.notifications.NotificationAccess
+import space.linuxct.glyphworks.screens.BreathingScreen
+import space.linuxct.glyphworks.screens.VisualizerScreen
 import space.linuxct.glyphworks.core.design.DesignCodec
 import space.linuxct.glyphworks.ui.design.DemoTarget
 import space.linuxct.glyphworks.toyengine.ui.ToyDemoActivity
@@ -196,6 +210,7 @@ import space.linuxct.glyphworks.ui.theme.rememberBackdrop
 import space.linuxct.glyphworks.ui.theme.lucent
 import space.linuxct.glyphworks.ui.theme.lucentPillGlass
 import space.linuxct.glyphworks.ui.theme.navPill
+import java.text.NumberFormat
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -223,6 +238,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             GlyphWorksTheme {
                 MainScreen(startTab)
+                PendingToyAccess()
             }
         }
     }
@@ -919,7 +935,7 @@ private fun probeSetup(context: Context, accessibilityRequested: Boolean): Setup
 }
 
 @Composable
-private fun SettingsTab(
+internal fun SettingsTab(
     innerPadding: PaddingValues,
     scrollState: ScrollState,
     setup: SetupStatus,
@@ -933,8 +949,7 @@ private fun SettingsTab(
     Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
         Spacer(Modifier.height(innerPadding.calculateTopPadding()))
         InitialSetupSection(setup, refreshTick, onRefresh) { permissionLauncher.launch(it) }
-        AppSettingsSection(refreshTick, setup.accessibilityRequested)
-        AutomationSettings()
+        AppSettingsSection(setup.accessibilityRequested)
         AiSettingsSection()
         Spacer(Modifier.height(innerPadding.calculateBottomPadding() + NAV_PILL_CLEARANCE))
     }
@@ -968,6 +983,7 @@ private fun ColumnScope.InitialSetupSection(
                 item { AlwaysOnToyChecklistRow(setup) }
                 item {
                     PermissionRow(
+                        Icons.Outlined.Notifications,
                         stringResource(R.string.checklist_notifications),
                         SETUP_NOTIFICATION_PERMISSIONS,
                         setup.notifications,
@@ -976,6 +992,7 @@ private fun ColumnScope.InitialSetupSection(
                 }
                 item {
                     PermissionRow(
+                        Icons.Outlined.Mic,
                         stringResource(R.string.checklist_mic),
                         SETUP_MICROPHONE_PERMISSIONS,
                         setup.microphone,
@@ -984,6 +1001,7 @@ private fun ColumnScope.InitialSetupSection(
                 }
                 item {
                     ChecklistRow(
+                        Icons.Outlined.MusicNote,
                         stringResource(R.string.information_notification_access),
                         stringResource(
                             when {
@@ -1000,6 +1018,7 @@ private fun ColumnScope.InitialSetupSection(
                 }
                 item {
                     PermissionRow(
+                        Icons.Outlined.LocationOn,
                         stringResource(R.string.checklist_location),
                         SETUP_LOCATION_PERMISSIONS,
                         setup.location,
@@ -1008,6 +1027,7 @@ private fun ColumnScope.InitialSetupSection(
                 }
                 item {
                     ChecklistRow(
+                        Icons.Outlined.WbSunny,
                         stringResource(R.string.information_weather_setup),
                         stringResource(
                             when {
@@ -1052,6 +1072,7 @@ private fun AccessibilityChecklistRow(enabled: Boolean, refreshTick: Int) {
         if (enabled) onText + lastActivitySuffix() else offText
     }
     ChecklistRow(
+        icon = Icons.Outlined.AccessibilityNew,
         title = stringResource(R.string.checklist_accessibility),
         subtitle = subtitle,
         good = enabled,
@@ -1071,6 +1092,7 @@ private fun AlwaysOnToyChecklistRow(setup: SetupStatus) {
     val context = LocalContext.current
     val bound = setup.alwaysOnToy
     ChecklistRow(
+        icon = Icons.Outlined.BlurOn,
         title = stringResource(R.string.checklist_toy),
         subtitle = stringResource(
             when {
@@ -1092,6 +1114,7 @@ private fun AlwaysOnToyChecklistRow(setup: SetupStatus) {
 private fun ExactAlarmChecklistRow(granted: Boolean) {
     val context = LocalContext.current
     ChecklistRow(
+        icon = Icons.Outlined.Alarm,
         title = stringResource(R.string.checklist_exact_alarm),
         subtitle = stringResource(
             if (granted) R.string.checklist_granted else R.string.checklist_tap_to_grant,
@@ -1132,12 +1155,12 @@ private fun WalkthroughRow() {
 }
 
 @Composable
-private fun AppSettingsSection(refreshTick: Int, accessibilityRequested: Boolean) {
+private fun AppSettingsSection(accessibilityRequested: Boolean) {
     SectionHeader(stringResource(R.string.section_app_settings))
     SectionCard {
+        item { AutomationSettings() }
         if (accessibilityRequested) item {
             PrefSwitchRow(
-                refreshTick = refreshTick,
                 title = stringResource(R.string.master_toggle),
                 subtitle = stringResource(R.string.master_toggle_summary),
                 key = PrefKeys.MASTER_TOGGLE,
@@ -1145,9 +1168,8 @@ private fun AppSettingsSection(refreshTick: Int, accessibilityRequested: Boolean
                 leading = Icons.Outlined.Key,
             )
         }
-        item {
+        if (accessibilityRequested) item {
             PrefSwitchRow(
-                refreshTick = refreshTick,
                 title = stringResource(R.string.pref_menu_mode),
                 subtitle = stringResource(R.string.pref_menu_mode_summary),
                 key = PrefKeys.MENU_MODE_ENABLED,
@@ -1155,9 +1177,8 @@ private fun AppSettingsSection(refreshTick: Int, accessibilityRequested: Boolean
                 leading = Icons.AutoMirrored.Outlined.List,
             )
         }
-        item {
+        if (accessibilityRequested) item {
             PrefSwitchRow(
-                refreshTick = refreshTick,
                 title = stringResource(R.string.pref_key_toasts),
                 subtitle = stringResource(R.string.pref_key_toasts_summary),
                 key = PrefKeys.KEY_ACTION_TOASTS,
@@ -1167,7 +1188,6 @@ private fun AppSettingsSection(refreshTick: Int, accessibilityRequested: Boolean
         }
         item {
             PrefSwitchRow(
-                refreshTick = refreshTick,
                 title = stringResource(R.string.pref_use12h),
                 subtitle = null,
                 key = PrefKeys.USE_12H,
@@ -1177,7 +1197,6 @@ private fun AppSettingsSection(refreshTick: Int, accessibilityRequested: Boolean
         }
         item {
             PrefSwitchRow(
-                refreshTick = refreshTick,
                 title = stringResource(R.string.pref_lucent),
                 subtitle = stringResource(R.string.pref_lucent_summary),
                 key = PrefKeys.LUCENT_ENABLED,
@@ -1210,10 +1229,13 @@ internal fun ToyTimeoutRow(prefs: Prefs = Core.prefs) {
     Box {
         SetupRow(
             title = stringResource(R.string.toy_timeout),
-            subtitle = if (seconds == PrefKeys.TOY_MANUALLY_OFF) stringResource(R.string.toy_timeout_off_summary)
-                else stringResource(R.string.toy_timeout_summary, stringResource(label)),
+            subtitle = when (seconds) {
+                PrefKeys.TOY_MANUALLY_OFF -> stringResource(R.string.toy_timeout_off_summary)
+                0 -> stringResource(label)
+                else -> stringResource(R.string.toy_timeout_summary, stringResource(label))
+            },
             good = null,
-            leading = Icons.Outlined.Schedule,
+            leading = Icons.Outlined.TimerOff,
         ) { expanded = true }
         GlyphDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((value, text) in toyTimeoutChoices) {
@@ -1228,17 +1250,23 @@ internal fun ToyTimeoutRow(prefs: Prefs = Core.prefs) {
 
 @Composable
 private fun PrefSwitchRow(
-    refreshTick: Int,
     title: String,
     subtitle: String?,
     key: String,
     def: Boolean,
     leading: ImageVector,
 ) {
-    var checked by remember(refreshTick) { mutableStateOf(Core.prefs.getBoolean(key, def)) }
-    SwitchRow(title = title, subtitle = subtitle, checked = checked, leading = leading) {
-        checked = it
-        Core.prefs.putBoolean(key, it)
+    val checked by rememberPref(key) { it.getBoolean(key, def) }
+    PrefRow(
+        lines = if (subtitle == null) PrefRowLines.ONE else PrefRowLines.TWO,
+        modifier = Modifier.toggleable(checked, role = Role.Switch) { Core.prefs.putBoolean(key, it) },
+        leading = { PrefIcon(leading) },
+        trailing = { GlyphSwitch(checked = checked, onCheckedChange = null) },
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        if (subtitle != null) {
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -1252,7 +1280,8 @@ private val BRIGHTNESS_TOGGLE_GAP_LUCENT = 0.dp
 @Composable
 private fun BrightnessRow() {
     PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.BrightnessMedium) }) {
-        Text(stringResource(R.string.brightness), style = MaterialTheme.typography.titleMedium)
+        val label = stringResource(R.string.brightness)
+        Text(label, style = MaterialTheme.typography.titleMedium)
         val brightness by rememberPref(PrefKeys.BRIGHTNESS) {
             it.getFloat(PrefKeys.BRIGHTNESS, PrefKeys.BRIGHTNESS_DEF)
         }
@@ -1273,7 +1302,7 @@ private fun BrightnessRow() {
                     Core.prefs.putFloat(PrefKeys.BRIGHTNESS, it.coerceIn(MIN_BRIGHTNESS, 1f))
                 },
                 valueRange = MIN_BRIGHTNESS..1f,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { contentDescription = label },
             )
         }
     }
@@ -1291,9 +1320,7 @@ private fun AutoBrightnessToggle(auto: Boolean) {
         ) {
             Icon(
                 Icons.Outlined.BrightnessAuto,
-                contentDescription = stringResource(
-                    if (auto) R.string.auto_brightness_on else R.string.auto_brightness_off,
-                ),
+                contentDescription = stringResource(R.string.auto_brightness),
                 modifier = Modifier.size(BRIGHTNESS_ICON_SIZE),
             )
         }
@@ -1306,19 +1333,14 @@ private fun CreatorNameRow() {
         it.getString(PrefKeys.CREATOR_NAME, PrefKeys.CREATOR_NAME_DEF)
     }
     PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.Person) }) {
-        Text(stringResource(R.string.pref_creator_name), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(R.string.pref_creator_name_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = creator,
             onValueChange = {
                 Core.prefs.putString(PrefKeys.CREATOR_NAME, it.replace('\n', ' ').take(DesignCodec.MAX_AUTHOR_LENGTH))
             },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            placeholder = { Text(stringResource(R.string.pref_creator_name_hint)) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.pref_creator_name)) },
+            supportingText = { Text(stringResource(R.string.pref_creator_name_summary)) },
             singleLine = true,
         )
     }
@@ -1327,18 +1349,17 @@ private fun CreatorNameRow() {
 private enum class TutorialTopic { KEY, AMBIENT, HANDOVER }
 
 @Composable
-private fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
+internal fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
     val context = LocalContext.current
     var topic by remember { mutableStateOf<TutorialTopic?>(null) }
     var showAmbientSettings by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
-        Spacer(Modifier.height(innerPadding.calculateTopPadding()))
-
-        HintText(stringResource(R.string.tut_hint))
+        Spacer(Modifier.height(innerPadding.calculateTopPadding() + 16.dp))
         SectionCard {
             item {
                 SetupRow(
+                    leading = Icons.Outlined.Key,
                     title = stringResource(R.string.tut_title),
                     subtitle = stringResource(R.string.tut_button_subtitle),
                     good = null,
@@ -1346,6 +1367,7 @@ private fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
             }
             item {
                 SetupRow(
+                    leading = Icons.Outlined.NightsStay,
                     title = stringResource(R.string.tut_ambient_title),
                     subtitle = stringResource(R.string.tut_ambient_subtitle),
                     good = null,
@@ -1353,6 +1375,7 @@ private fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
             }
             item {
                 SetupRow(
+                    leading = Icons.Outlined.Brush,
                     title = stringResource(R.string.tut_create_title),
                     subtitle = stringResource(R.string.tut_create_subtitle),
                     good = null,
@@ -1360,6 +1383,7 @@ private fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
             }
             item {
                 SetupRow(
+                    leading = Icons.Outlined.Casino,
                     title = stringResource(R.string.tut_toy_title),
                     subtitle = stringResource(R.string.tut_toy_subtitle),
                     good = null,
@@ -1367,6 +1391,7 @@ private fun TutorialTab(innerPadding: PaddingValues, scrollState: ScrollState) {
             }
             item {
                 SetupRow(
+                    leading = Icons.Outlined.SwapHoriz,
                     title = stringResource(R.string.tut_handover_title),
                     subtitle = stringResource(R.string.tut_handover_subtitle),
                     good = null,
@@ -1417,7 +1442,7 @@ private fun CollapsibleSectionHeader(text: String, expanded: Boolean, onToggle: 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
+            .clickable(role = Role.Button, onClick = onToggle)
             .padding(start = SECTION_HEADER_START, end = 16.dp, top = 24.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1584,7 +1609,9 @@ internal val DIALOG_VERTICAL_MARGIN = 40.dp
 
 // The platform dialog width leaves a toy's options crammed into the middle of the screen, so
 // these size themselves off the window instead and keep only a margin at the edges.
-private val DIALOG_HORIZONTAL_MARGIN = 20.dp
+internal val settingsDialogModifier = Modifier
+    .padding(horizontal = 20.dp, vertical = DIALOG_VERTICAL_MARGIN)
+    .fillMaxWidth()
 
 @Composable
 internal fun HintText(text: String) {
@@ -1617,26 +1644,25 @@ internal val PREF_ROW_ICON_SIZE = 24.dp
 @Composable
 internal fun PrefRow(
     lines: PrefRowLines,
-    leading: (@Composable () -> Unit)? = null,
+    leading: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .heightIn(min = lines.minHeight)
             .padding(horizontal = PREF_ROW_PADDING, vertical = lines.verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) {
-            CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-                content = leading,
-            )
-            Spacer(Modifier.width(PREF_ROW_PADDING))
-        }
+        CompositionLocalProvider(
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            content = leading,
+        )
+        Spacer(Modifier.width(PREF_ROW_PADDING))
         Column(Modifier.weight(1f), content = content)
         if (trailing != null) {
             Spacer(Modifier.width(PREF_ROW_PADDING))
@@ -1669,7 +1695,7 @@ internal fun SetupRow(
     title: String,
     subtitle: String,
     good: Boolean?,
-    leading: ImageVector? = null,
+    leading: ImageVector,
     onClick: () -> Unit,
 ) {
     val subtitleColor = rowSubtitleColor(good, "setupRowSubtitleTint")
@@ -1678,7 +1704,7 @@ internal fun SetupRow(
     var subtitleLines by remember { mutableIntStateOf(1) }
     PrefRow(
         lines = if (subtitleLines > 1) PrefRowLines.THREE else PrefRowLines.TWO,
-        leading = leading?.let { { PrefIcon(it) } },
+        leading = { PrefIcon(leading) },
         onClick = onClick,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
@@ -1703,14 +1729,15 @@ internal fun SetupRow(
 private const val CHECKLIST_MARK_SCALE = 0.6f
 
 @Composable
-private fun ChecklistRow(title: String, subtitle: String, good: Boolean?, onClick: () -> Unit) {
+private fun ChecklistRow(icon: ImageVector, title: String, subtitle: String, good: Boolean?, onClick: () -> Unit) {
     val subtitleColor = rowSubtitleColor(good, "checklistRowSubtitleTint")
     val iconFade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val iconScale = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     var subtitleLines by remember { mutableIntStateOf(1) }
     PrefRow(
         lines = if (subtitleLines > 1) PrefRowLines.THREE else PrefRowLines.TWO,
-        leading = {
+        leading = { PrefIcon(icon) },
+        trailing = {
             AnimatedContent(
                 targetState = good == true,
                 transitionSpec = {
@@ -1740,50 +1767,26 @@ private fun ChecklistRow(title: String, subtitle: String, good: Boolean?, onClic
 
 @Composable
 private fun PermissionRow(
+    icon: ImageVector,
     title: String,
     permissions: Array<String>,
     granted: Boolean,
     onRequest: (Array<String>) -> Unit,
 ) {
+    val context = LocalContext.current
     ChecklistRow(
+        icon = icon,
         title = title,
         subtitle = stringResource(if (granted) R.string.checklist_granted else R.string.checklist_tap_to_grant),
         good = granted,
-    ) { onRequest(permissions) }
-}
-
-@Composable
-internal fun SwitchRow(
-    title: String,
-    subtitle: String?,
-    checked: Boolean,
-    leading: ImageVector? = null,
-    onChange: (Boolean) -> Unit,
-) {
-    var subtitleLines by remember { mutableIntStateOf(1) }
-    PrefRow(
-        lines = when {
-            subtitle == null -> PrefRowLines.ONE
-            subtitleLines > 1 -> PrefRowLines.THREE
-            else -> PrefRowLines.TWO
-        },
-        leading = leading?.let { { PrefIcon(it) } },
-        trailing = { NoRipple { GlyphSwitch(checked = checked, onCheckedChange = onChange) } },
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                onTextLayout = { subtitleLines = it.lineCount },
-            )
-        }
+        if (granted) openInformationSettings(context, appPermissionSettingsIntent(context))
+        else onRequest(permissions)
     }
 }
 
 @Composable
-private fun UntestedDeviceDialog(onDismiss: () -> Unit) {
+internal fun UntestedDeviceDialog(onDismiss: () -> Unit) {
     GlyphAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -1797,6 +1800,7 @@ private fun UntestedDeviceDialog(onDismiss: () -> Unit) {
                     Build.MODEL ?: "unknown",
                     Core.glyphLink.matrixLength,
                 ),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
@@ -1849,9 +1853,7 @@ internal fun ScreenSettingsDialog(id: String, onDismiss: () -> Unit) {
         else -> SCREEN_DISPLAY_NAMES[page] ?: R.string.settings
     }
     GlyphAlertDialog(
-        modifier = Modifier
-            .padding(horizontal = DIALOG_HORIZONTAL_MARGIN, vertical = DIALOG_VERTICAL_MARGIN)
-            .fillMaxWidth().testTag("settings-$page"),
+        modifier = settingsDialogModifier.testTag("settings-$page"),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = back,
         confirmButton = {
@@ -1960,11 +1962,15 @@ private fun BatterySettings() {
 @Composable
 private fun BreathingSettings() {
     ChoiceGroupLabel(stringResource(R.string.pref_breathing_pace))
+    val format = remember { NumberFormat.getNumberInstance() }
     StringChoiceGroup(
         options = listOf("2", "3", "4", "6", "8"),
         key = PrefKeys.BREATHING_PACE,
         def = PrefKeys.BREATHING_PACE_DEF,
-    )
+    ) { pace ->
+        val seconds = pace.toInt() * BreathingScreen.CYCLE_MS_PER_PACE_UNIT / 1000.0
+        stringResource(R.string.pref_breathing_seconds, format.format(seconds))
+    }
 }
 
 @Composable
@@ -1979,29 +1985,59 @@ private fun TimerSettings() {
 }
 
 @Composable
+internal fun MediaPressSetting(summary: String) {
+    val controls by rememberPref(PrefKeys.VISUALIZER_MEDIA_CONTROL) {
+        it.getBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, PrefKeys.VISUALIZER_MEDIA_CONTROL_DEF)
+    }
+    SettingsSwitch(
+        title = stringResource(R.string.pref_visualizer_media_control),
+        checked = controls,
+        summary = summary,
+    ) { Core.prefs.putBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, it) }
+}
+
+@Composable
 private fun VisualizerSettings() {
-    PrefSwitch(
-        stringResource(R.string.pref_visualizer_media_control),
-        PrefKeys.VISUALIZER_MEDIA_CONTROL,
-        PrefKeys.VISUALIZER_MEDIA_CONTROL_DEF,
+    MediaPressSetting(stringResource(R.string.pref_visualizer_media_control_hint))
+    SettingsSection(stringResource(R.string.pref_visualizer_theme))
+    val theme by rememberPref(PrefKeys.VISUALIZER_THEME) {
+        it.getInt(PrefKeys.VISUALIZER_THEME, PrefKeys.VISUALIZER_THEME_DEF)
+    }
+    val size = Core.glyphLink.size
+    val styles = remember(size) {
+        val sample = FloatArray(size) { x -> (0.48 + 0.35 * kotlin.math.sin(x * 0.7)).toFloat() }
+        listOf(VisualizerScreen.THEME_BARS, VisualizerScreen.THEME_MIRRORED, VisualizerScreen.THEME_RINGS)
+            .associateWith { VisualizerScreen.renderFrame(size, sample, it) }
+    }
+    MatrixChoices(
+        options = remember(styles) { styles.keys.toList() },
+        label = {
+            stringResource(when (it) {
+                VisualizerScreen.THEME_MIRRORED -> R.string.visualizer_mirrored
+                VisualizerScreen.THEME_RINGS -> R.string.visualizer_palette
+                else -> R.string.visualizer_bars
+            })
+        },
+        selected = { it == theme },
+        frame = styles::getValue,
+    ) { Core.prefs.putInt(PrefKeys.VISUALIZER_THEME, it) }
+
+    val speed by rememberPref(PrefKeys.VISUALIZER_TUNING) {
+        it.getInt(PrefKeys.VISUALIZER_TUNING, PrefKeys.VISUALIZER_TUNING_DEF)
+    }
+    val speedLabel = stringResource(R.string.pref_visualizer_tuning)
+    SettingsSection(speedLabel)
+    GlyphSlider(
+        value = speed.toFloat(),
+        onValueChange = { Core.prefs.putInt(PrefKeys.VISUALIZER_TUNING, it.roundToInt()) },
+        valueRange = 1f..6f,
+        steps = 4,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = speedLabel },
     )
-    SettingsHint(stringResource(R.string.pref_visualizer_media_control_hint))
-    ChoiceGroupLabel(stringResource(R.string.pref_visualizer_theme))
-    IntChoiceGroup(
-        optionsInStoredOrder = listOf("Bars", "Mirrored bars", "Palette"),
-        key = PrefKeys.VISUALIZER_THEME,
-        def = PrefKeys.VISUALIZER_THEME_DEF,
-    )
-    ChoiceGroupLabel(
-        stringResource(R.string.pref_visualizer_tuning),
-        Modifier.padding(top = 12.dp),
-    )
-    IntValueChoiceGroup(
-        storedValues = (1..6).toList(),
-        labels = listOf("1 — calmest", "2", "3", "4", "5", "6 — snappiest"),
-        key = PrefKeys.VISUALIZER_TUNING,
-        def = PrefKeys.VISUALIZER_TUNING_DEF,
-    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(stringResource(R.string.visualizer_slow), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.visualizer_fast), style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable
@@ -2023,10 +2059,12 @@ private fun CustomDesignSettings() {
                 ?: designs.first().id,
         )
     }
-    designs.forEach { design ->
-        ChoiceRow(design.name.ifBlank { unnamed }, selected == design.id) {
-            selected = design.id
-            Core.prefs.putString(PrefKeys.CUSTOM_DESIGN_ID, design.id)
+    Column(Modifier.selectableGroup()) {
+        designs.forEach { design ->
+            ChoiceRow(design.name.ifBlank { unnamed }, selected == design.id) {
+                selected = design.id
+                Core.prefs.putString(PrefKeys.CUSTOM_DESIGN_ID, design.id)
+            }
         }
     }
 }
@@ -2043,7 +2081,7 @@ private fun AiAppToggle(key: String, default: Boolean) {
 @Composable
 private fun IntChoiceGroup(optionsInStoredOrder: List<String>, key: String, def: Int) {
     var selected by remember(key) { mutableIntStateOf(Core.prefs.getInt(key, def)) }
-    Column {
+    Column(Modifier.selectableGroup()) {
         optionsInStoredOrder.forEachIndexed { storedValue, label ->
             ChoiceRow(label, selected == storedValue) {
                 selected = storedValue
@@ -2061,7 +2099,7 @@ private fun IntValueChoiceGroup(
     def: Int,
 ) {
     var selected by remember(key) { mutableIntStateOf(Core.prefs.getInt(key, def)) }
-    Column {
+    Column(Modifier.selectableGroup()) {
         storedValues.forEachIndexed { i, value ->
             ChoiceRow(labels[i], selected == value) {
                 selected = value
@@ -2072,11 +2110,16 @@ private fun IntValueChoiceGroup(
 }
 
 @Composable
-private fun StringChoiceGroup(options: List<String>, key: String, def: String) {
+private fun StringChoiceGroup(
+    options: List<String>,
+    key: String,
+    def: String,
+    label: @Composable (String) -> String = { it },
+) {
     var selected by remember(key) { mutableStateOf(Core.prefs.getString(key, def)) }
-    Column {
+    Column(Modifier.selectableGroup()) {
         options.forEach { value ->
-            ChoiceRow(value, selected == value) {
+            ChoiceRow(label(value), selected == value) {
                 selected = value
                 Core.prefs.putString(key, value)
             }

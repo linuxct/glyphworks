@@ -26,7 +26,10 @@ import android.telephony.TelephonyManager
 import androidx.annotation.RequiresApi
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import space.linuxct.glyphworks.core.CellularStatus
+import space.linuxct.glyphworks.core.PhoneStatusKind
 import space.linuxct.glyphworks.core.PhoneStatusPort
 import space.linuxct.glyphworks.core.PhoneStatusSnapshot
 import space.linuxct.glyphworks.core.RingerStatus
@@ -39,7 +42,11 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
     private val executor = app.mainExecutor
     private val requested = AtomicBoolean()
     @Volatile private var lastReadAt = 0L
-    @Volatile private var latest = UNAVAILABLE
+    private val snapshots = MutableStateFlow(COLD)
+    override val updates: StateFlow<PhoneStatusSnapshot> get() = snapshots
+    private var latest: PhoneStatusSnapshot
+        get() = snapshots.value
+        set(value) { snapshots.value = value }
     private var session: Observation? = null
     private var legacyHotspot: LegacyHotspot? = null
 
@@ -71,7 +78,7 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
             }
             val old = session
             session = null
-            latest = UNAVAILABLE
+            latest = COLD
             old?.stop()
             requested.set(false)
             // A render can request status while we were unregistering callbacks.
@@ -134,7 +141,6 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
                 app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
                 true
             } == true
-            latest = PhoneStatusSnapshot(wifi = readWifi(), ringer = readRinger(), airplane = readAirplane())
             if (camera != null) {
                 torchRegistered = platformRead {
                     camera.registerTorchCallback(executor, torch)
@@ -147,10 +153,17 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
                 } else {
                     // The typed Soft AP broadcast is not sticky. Keep this quiet listener once
                     // first used so a later session can still identify an already running AP.
-                    val legacy = legacyHotspot ?: LegacyHotspot().also { legacyHotspot = it; it.start() }
-                    latest = latest.copy(hotspot = legacy.state)
+                    if (legacyHotspot == null) legacyHotspot = LegacyHotspot().also { it.start() }
                 }
             }
+            latest = PhoneStatusSnapshot(
+                wifi = readWifi(), ringer = readRinger(), airplane = readAirplane(), hotspot = legacyHotspot?.state,
+                pending = buildSet {
+                    if (torchRegistered) add(PhoneStatusKind.FLASHLIGHT)
+                    if (unsubscribeHotspot != null) add(PhoneStatusKind.HOTSPOT)
+                    if (telephony != null) add(PhoneStatusKind.CELLULAR)
+                },
+            )
             refreshCellularPermission()
         }
 
@@ -175,15 +188,15 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
         @SuppressLint("MissingPermission")
         private fun refreshCellularSubscription() {
             val manager = telephony ?: return
-            if (!observingSubscriptions) return
+            if (!observingSubscriptions) return clearSubscription()
             val subId = platformRead {
                 val active = SubscriptionManager.getActiveDataSubscriptionId()
                 if (SubscriptionManager.isUsableSubscriptionId(active)) active else SubscriptionManager.getDefaultDataSubscriptionId()
             }
+            if (subId == null || !SubscriptionManager.isUsableSubscriptionId(subId)) return clearSubscription()
             if (subId == subscription?.id) return
-            clearSubscription()
-            if (subId == null || !SubscriptionManager.isUsableSubscriptionId(subId)) return
-            val subManager = platformRead { manager.createForSubscriptionId(subId) } ?: return
+            val subManager = platformRead { manager.createForSubscriptionId(subId) } ?: return clearSubscription()
+            subscription?.stop()
             val selected = CellularObservation(subId, subManager)
             subscription = selected
             if (!selected.start()) clearSubscription()
@@ -192,8 +205,21 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
         private fun clearSubscription() {
             val old = subscription
             subscription = null
-            if (latest.cellular != null) latest = latest.copy(cellular = null)
+            if (session === this) publishCellular(null, pending = false)
             old?.stop()
+        }
+
+        private fun publishCellular(value: CellularStatus?, pending: Boolean) {
+            val current = latest
+            val kind = PhoneStatusKind.CELLULAR
+            val waiting = when {
+                (kind in current.pending) == pending -> current.pending
+                pending -> current.pending + kind
+                else -> current.pending - kind
+            }
+            if (current.cellular != value || waiting !== current.pending) {
+                latest = current.copy(cellular = value, pending = waiting)
+            }
         }
 
         private inner class CellularObservation(val id: Int, private val manager: TelephonyManager) :
@@ -202,6 +228,8 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
             private var dataEnabled: Boolean? = null
             private var generation: String? = null
             private var bars: Int? = null
+            private var receivedSignal = false
+            private var receivedDisplay = false
             private var registered = false
 
             @SuppressLint("MissingPermission")
@@ -215,6 +243,7 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
                 generation = platformRead {
                     cellularGeneration(manager.dataNetworkType, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NONE)
                 }
+                publish()
                 return true
             }
 
@@ -228,11 +257,13 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
             }
 
             override fun onDisplayInfoChanged(info: TelephonyDisplayInfo) {
+                receivedDisplay = true
                 generation = cellularGeneration(info.networkType, info.overrideNetworkType)
                 publish()
             }
 
             override fun onSignalStrengthsChanged(signalStrength: SignalStrength) {
+                receivedSignal = true
                 bars = cellularBars(signalStrength)
                 publish()
             }
@@ -240,7 +271,7 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
             private fun publish() {
                 if (session !== this@Observation || subscription !== this) return
                 val value = dataEnabled?.let { CellularStatus(it, generation, bars) }
-                if (latest.cellular != value) latest = latest.copy(cellular = value)
+                publishCellular(value, pending = dataEnabled == null || !receivedSignal || !receivedDisplay)
             }
         }
 
@@ -283,11 +314,15 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
                 torchModes.containsValue(null) -> null
                 else -> false
             }
-            if (latest.flashlight != value) latest = latest.copy(flashlight = value)
+            if (latest.flashlight != value || PhoneStatusKind.FLASHLIGHT in latest.pending) {
+                latest = latest.copy(flashlight = value, pending = latest.pending - PhoneStatusKind.FLASHLIGHT)
+            }
         }
 
         private fun updateHotspot(enabled: Boolean?) {
-            if (session === this && latest.hotspot != enabled) latest = latest.copy(hotspot = enabled)
+            if (session === this && (latest.hotspot != enabled || PhoneStatusKind.HOTSPOT in latest.pending)) {
+                latest = latest.copy(hotspot = enabled, pending = latest.pending - PhoneStatusKind.HOTSPOT)
+            }
         }
 
         fun stop() {
@@ -335,7 +370,7 @@ internal class AndroidPhoneStatusPort(context: Context) : PhoneStatusPort {
     }
 
     private companion object {
-        val UNAVAILABLE = PhoneStatusSnapshot()
+        val COLD = PhoneStatusSnapshot(pending = PhoneStatusKind.entries.toSet())
         const val IDLE_MS = 10_000L
         const val ACTION_DEFAULT_DATA_SUBSCRIPTION_CHANGED = "android.intent.action.ACTION_DEFAULT_DATA_SUBSCRIPTION_CHANGED"
         const val ACTION_WIFI_AP_STATE_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED"

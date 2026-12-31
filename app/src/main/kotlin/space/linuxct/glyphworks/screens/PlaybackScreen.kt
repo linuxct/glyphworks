@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.screens
 
 import space.linuxct.glyphworks.core.Cancelable
+import space.linuxct.glyphworks.core.Events
 import space.linuxct.glyphworks.core.GlyphScreen
 import space.linuxct.glyphworks.core.ScreenContext
 import space.linuxct.glyphworks.core.design.MarqueeFont
@@ -10,7 +11,7 @@ import space.linuxct.glyphworks.matrix.PanelMask
 
 internal class PlaybackScreen(private val systemFont: ((String, Int) -> IntArray)? = null) : GlyphScreen {
     override val id = "playback"
-    override val interactive = false
+    override val interactive = true
     private var context: ScreenContext? = null
     private var subscription: Cancelable? = null
     private var generation = 0L
@@ -34,6 +35,10 @@ internal class PlaybackScreen(private val systemFont: ((String, Int) -> IntArray
                 }
             }
         }
+    }
+
+    override fun onEvent(event: String) {
+        if (event == Events.CHANGE) context?.handleMediaPress()
     }
 
     override fun onDeactivate() {

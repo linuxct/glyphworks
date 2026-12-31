@@ -9,7 +9,7 @@ import space.linuxct.glyphworks.core.ambient.AmbientCarousel
 import space.linuxct.glyphworks.core.ambient.ambientAiAppEnabled
 import space.linuxct.glyphworks.screens.BatteryScreen
 import space.linuxct.glyphworks.screens.VisualizerScreen
-import space.linuxct.glyphworks.screens.handleVisualizerPress
+import space.linuxct.glyphworks.screens.handleMediaPress
 
 /**
  * The ambient home screen. Audio wins over charging, phone status, the AI app icon, then the background.
@@ -47,7 +47,7 @@ class AmbientScreen : GlyphScreen {
     override fun onEvent(event: String) {
         if (event != Events.CHANGE) return
         val c = ctx ?: return
-        if (showingMusic && musicEnabled(c) && c.handleVisualizerPress()) return
+        if (showingMusic && musicEnabled(c) && c.handleMediaPress()) return
         configureCarousel(c)
         carousel.advance(c.ports.clock.elapsedMillis())
         tick()

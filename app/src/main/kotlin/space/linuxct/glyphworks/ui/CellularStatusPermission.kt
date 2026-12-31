@@ -2,21 +2,19 @@ package space.linuxct.glyphworks.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
@@ -33,8 +31,10 @@ internal fun CellularStatusPermission() {
     if (!remember(context) { context.hasCellularHardware() }) return
     val permission = Manifest.permission.READ_PHONE_STATE
     var granted by remember(context) { mutableStateOf(context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
+    var denied by rememberSaveable { mutableStateOf(false) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it
+        denied = !it
         Core.phoneStatus.refreshCellularPermission()
     }
     LifecycleResumeEffect(context) {
@@ -43,18 +43,15 @@ internal fun CellularStatusPermission() {
         onPauseOrDispose {}
     }
 
-    val appPermissions = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
-    SetupRow(
-        title = stringResource(R.string.phone_status_cellular_permission),
-        subtitle = stringResource(if (granted) R.string.checklist_granted else R.string.phone_status_cellular_permission_needed),
-        good = granted,
-    ) {
-        if (granted) openInformationSettings(context, appPermissions) else request.launch(permission)
+    val title = stringResource(R.string.phone_status_cellular_permission)
+    if (granted || denied) {
+        SettingsLink(
+            title,
+            stringResource(if (granted) R.string.checklist_granted else R.string.information_app_permissions),
+            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+        ) { openInformationSettings(context, appPermissionSettingsIntent(context)) }
+    } else {
+        SettingsLink(title, stringResource(R.string.checklist_tap_to_grant)) { request.launch(permission) }
     }
-    if (!granted) {
-        // Recovers a permanently denied permission, which no longer opens the system prompt.
-        TextButton(onClick = { openInformationSettings(context, appPermissions) }) {
-            Text(stringResource(R.string.information_app_permissions))
-        }
-    }
+    if (!granted) SettingsHint(stringResource(R.string.phone_status_cellular_permission_needed))
 }

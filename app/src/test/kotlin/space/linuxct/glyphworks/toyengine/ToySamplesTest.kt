@@ -33,9 +33,9 @@ class ToySamplesTest {
 
     // ---- every sample is a valid, small, canonical toy ------------------------------------------
 
-    @Test fun theStarterSetIsFifteenDistinctToys() {
+    @Test fun starterToysHaveDistinctNamesAndStableIds() {
         val all = ToySamples.all()
-        assertEquals(listOf("Hopper", "Snake", "Rain", "Focus", "Breathe", "Wheel", "Heart", "Tally", "Marble", "Compass", "Shake Dice", "Battery Ring", "Tick Tock", "Reflex", "Fireworks"), all.map { it.name })
+        assertEquals(all.size, all.map { it.name }.toSet().size)
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertTrue(all.all { ToyStore.isSafeId(it.id) })
         assertEquals(all.map { it.id }, ToySamples.all().map { it.id })              // stable across runs
@@ -288,27 +288,118 @@ class ToySamplesTest {
         assertEquals(0L, r.v("n")); assertTrue(r.polys().isEmpty()); r.press(); assertEquals(1, r.lit().size)
     }
 
+    // ---- live readings -------------------------------------------------------------------------
+
+    private class Readings : ToyData {
+        var celsius: Double? = null
+        var euros: Double? = null
+        var bars: Long? = null
+
+        override fun read(key: String) = when (key) {
+            "weather.temperature_c" -> celsius
+            "cell.bars" -> bars
+            else -> null
+        }
+
+        override fun json(url: String, path: String) =
+            if (url == ToySources.RATE_URL && path == "rates.EUR") euros else null
+    }
+
+    private fun number(value: Number, decimals: Int): IntArray =
+        SampleRun(Toy(code = "def on_start():\n show_number($value,$decimals)")).rt.render()
+
+    private fun checkReadings(name: String, check: (Readings, () -> IntArray) -> Unit) {
+        val data = Readings()
+        val clock = ManualClock()
+        val rt = ToyRuntime(sample(name).toy, clock, data = data)
+        rt.start()
+        rt.advance()
+        val waiting = rt.render()
+        assertTrue("$name needs a visible unavailable state", ToyScene.maskForDisplay(waiting).any { it > 0 })
+        check(data) {
+            clock.t += 1_000
+            rt.advance()
+            val frame = rt.render()
+            assertTrue("$name should display the reading", ToyScene.maskForDisplay(frame).any { it > 0 })
+            assertFalse("$name still shows the waiting icon", frame.contentEquals(waiting))
+            frame
+        }
+        data.celsius = null; data.euros = null; data.bars = null
+        clock.t += 1_000
+        rt.advance()
+        assertArrayEquals("$name must not keep showing stale data", waiting, rt.render())
+        assertTrue("$name: ${rt.errors}", rt.errors.isEmpty())
+        rt.close()
+    }
+
+    @Test fun localWeatherShowsNegativeAndZeroTemperatures() = checkReadings("Local Weather (°C)") { data, next ->
+        data.celsius = -15.0
+        assertArrayEquals(number(-15, 0), next())
+        data.celsius = 0.0
+        assertArrayEquals(number(0, 0), next())
+    }
+
+    @Test fun exchangeRateShowsEurosForOneDollarToTwoDecimals() = checkReadings("USD to EUR") { data, next ->
+        data.euros = 0.94
+        assertArrayEquals(number(0.94, 2), next())
+        data.euros = 0.95
+        assertArrayEquals(number(0.95, 2), next())
+    }
+
+    @Test fun cellSignalDistinguishesZeroBarsAndLightsEachLevel() = checkReadings("Cell Signal") { data, next ->
+        data.bars = 0L
+        assertArrayEquals(number(0, 0), next())
+        for (level in 1..5) {
+            data.bars = level.toLong()
+            val frame = ToyScene.maskForDisplay(next())
+            for (bar in 1..5) assertEquals("level $level bar $bar", bar <= level, frame[cellId(2 * bar, 10)] == 100)
+        }
+    }
+
     // ---- seeding ------------------------------------------------------------------------------------------------------------
 
     @Test fun seedingPutsTheToysInTheBuildersListOnce() {
         val dir = File(tmp.root, "toys"); val store = ToyStore(dir)
-        assertEquals(15, ToySamples.seedOnce(store, dir, 1_700_000_000L))
-        assertEquals(ToySamples.all().map { it.name }.toSet(), store.list().map { it.name }.toSet())
+        val all = ToySamples.all()
+        assertEquals(all.size, ToySamples.seedOnce(store, dir, 1_700_000_000L))
+        assertEquals(all.map { it.name }.toSet(), store.list().map { it.name }.toSet())
         assertTrue(store.list().all { it.toy.modified == 1_700_000_000L && it.toy.author == "GlyphWorks" })
-        assertEquals(0, ToySamples.seedOnce(store, dir)); assertEquals(15, store.list().size)
+        assertEquals(0, ToySamples.seedOnce(store, dir)); assertEquals(all.size, store.list().size)
     }
 
-    @Test fun somebodyWhoHadTheFirstEightGetsTheSevenNewOnesOnceAndNothingElse() {
+    @Test fun somebodyWhoHadTheFirstEightGetsPhoneAndDataToysOnce() {
         val dir = File(tmp.root, "toys"); val store = ToyStore(dir)
         val firstEight = listOf("Hopper", "Snake", "Rain", "Focus", "Breathe", "Wheel", "Heart", "Tally").map { sample(it) }
         for (s in firstEight) store.save(s.id, s.name, s.toy)
         store.delete(sample("Snake").id)                                  // they did not want it
         dir.mkdirs(); File(dir, ".samples-v1").writeText("1")             // what an older install left behind
-        assertEquals(7, ToySamples.seedOnce(store, dir))
+        val all = ToySamples.all()
+        assertEquals(all.size - firstEight.size, ToySamples.seedOnce(store, dir))
         assertNull("a deleted toy is not put back", store.load(sample("Snake").id))
-        assertNotNull(store.load(sample("Marble").id)); assertEquals(14, store.list().size)
+        assertEquals(all.map { it.name }.toSet() - "Snake", store.list().map { it.name }.toSet())
         assertEquals(0, ToySamples.seedOnce(store, dir))
         store.delete(sample("Marble").id); assertEquals(0, ToySamples.seedOnce(store, dir)); assertNull(store.load(sample("Marble").id))
+    }
+
+    @Test fun currentInstallsGetOnlyDataToysAndCanEditOrDeleteThem() {
+        val dir = tmp.newFolder("toys"); val store = ToyStore(dir)
+        File(dir, ".samples-v1").writeText("1")
+        File(dir, ".samples-v2").writeText("1")
+        val edited = sample("Marble")
+        store.save(edited.id, "My Marble", edited.toy.copy(author = "me"))
+
+        assertEquals(3, ToySamples.seedOnce(store, dir))
+        assertEquals(setOf("My Marble", "Local Weather (°C)", "USD to EUR", "Cell Signal"), store.list().map { it.name }.toSet())
+        assertEquals("me", store.load(edited.id)!!.toy.author)
+
+        val rate = sample("USD to EUR")
+        val signal = sample("Cell Signal")
+        store.delete(rate.id)
+        store.save(signal.id, "My Signal", signal.toy.copy(author = "me"))
+        assertEquals(0, ToySamples.seedOnce(store, dir))
+        assertNull(store.load(rate.id))
+        assertEquals("My Signal", store.load(signal.id)!!.name)
+        assertEquals("me", store.load(signal.id)!!.toy.author)
     }
 
     @Test fun aDeletedSampleStaysDeletedAndYourOwnToysAreNeverTouched() {
@@ -317,14 +408,15 @@ class ToySamplesTest {
         ToySamples.seedOnce(store, dir)
         store.delete(sample("Rain").id)
         ToySamples.seedOnce(store, dir)
-        assertEquals(15, store.list().size); assertNull(store.load(sample("Rain").id)); assertEquals("Mine", store.load(mine)!!.name)
+        assertEquals(ToySamples.all().size, store.list().size); assertNull(store.load(sample("Rain").id)); assertEquals("Mine", store.load(mine)!!.name)
     }
 
     @Test fun anEditedSampleIsNotOverwrittenWhenSeedingIsRepeatedWithoutTheMarker() {
         val dir = File(tmp.root, "toys"); val store = ToyStore(dir)
         ToySamples.seedOnce(store, dir)
         val id = sample("Tally").id; val edited = store.load(id)!!.toy.copy(author = "me")
-        store.save(id, "My Tally", edited); File(dir, ".samples-v1").delete()
+        store.save(id, "My Tally", edited)
+        for (version in 1..3) File(dir, ".samples-v$version").delete()
         assertEquals(0, ToySamples.seedOnce(store, dir))
         assertEquals("me", store.load(id)!!.toy.author)
     }

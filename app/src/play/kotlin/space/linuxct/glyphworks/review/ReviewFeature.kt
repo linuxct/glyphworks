@@ -9,11 +9,12 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,7 +37,9 @@ import kotlinx.coroutines.delay
 import space.linuxct.glyphworks.BuildConfig
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.Prefs
-import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
+import space.linuxct.glyphworks.ui.MotionDialog
+import space.linuxct.glyphworks.ui.dialogCardWidth
+import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import java.time.Clock
 
 @Volatile
@@ -101,27 +104,33 @@ internal fun Modifier.reviewPromptWhenIdle(available: Boolean, activityKey: Any?
 }
 
 @Composable
-private fun ReviewDialog(onDismiss: () -> Unit, onNever: () -> Unit, onReview: () -> Unit) {
-    GlyphAlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.RateReview, null, Modifier.size(28.dp)) },
-        title = { Text(stringResource(R.string.review_title)) },
-        text = { Text(stringResource(R.string.review_body)) },
-        // Three full-width actions remain readable at large font sizes, without a cramped button row.
-        confirmButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+internal fun ReviewDialog(onDismiss: () -> Unit, onNever: () -> Unit, onReview: () -> Unit) {
+    MotionDialog(onDismiss) { dismiss ->
+        GlyphDialogSurface(Modifier.width(dialogCardWidth())) {
+            // Scroll the whole prompt: the actions alone can fill a short window.
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(R.string.review_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(R.string.review_body),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Button(onClick = onReview, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.review_leave))
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.review_not_now))
                 }
                 TextButton(onClick = onNever, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.review_never))
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 private fun openStoreListing(context: Context) {

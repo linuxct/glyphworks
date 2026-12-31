@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,7 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import space.linuxct.glyphworks.R
@@ -48,16 +56,30 @@ private val AMBER_INK = Color(0xFF3A2A00)
 @Composable
 fun ToyDrawer(holder: EditorHolder, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState()) {
     @Suppress("UNUSED_VARIABLE") val rev = holder.rev
-    val state = holder.state
-    Column(modifier.verticalScroll(scroll).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when (val sel = holder.selection) {
+    var request by remember(holder.selection) { mutableStateOf<ValueRequest?>(null) }
+    val focus = LocalFocusManager.current
+    val editing = request
+    if (editing != null) {
+        ValuePicker(editing, modifier, onBack = { request = null }) { value ->
+            editing.onChange(value)
+            if (holder.alert == null) request = null
+        }
+        return
+    }
+    val sel = holder.selection
+    // Artwork has its own scroll state so a delete review can return to the same thumbnail.
+    val body = if (sel == Selection.Frames) modifier else modifier.verticalScroll(scroll)
+    Column(body.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        when (sel) {
             Selection.None -> Text(stringResource(R.string.toy_drawer_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
             is Selection.AddAt -> ActionChips(holder, sel.slot)
             Selection.Frames -> FramesEditor(holder)
             is Selection.Edit -> {
-                val node = state.find(sel.nodeId)
+                val node = holder.state.find(sel.nodeId)
                 if (node == null) Text(stringResource(R.string.toy_drawer_hint))
-                else NodeEditor(node, holder)
+                else CompositionLocalProvider(LocalValuePicker provides { focus.clearFocus(); request = it }) {
+                    NodeEditor(node, holder)
+                }
             }
         }
     }
@@ -67,19 +89,20 @@ fun ToyDrawer(holder: EditorHolder, modifier: Modifier = Modifier, scroll: Scrol
 @Composable
 private fun ActionChips(holder: EditorHolder, slot: Slot) {
     @Suppress("UNUSED_VARIABLE") val rev = holder.rev   // availability depends on what the toy has now
-    var hint by remember(slot) { mutableStateOf<String?>(null) }
     Text(stringResource(R.string.toy_drawer_add_title), style = MaterialTheme.typography.titleSmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (a in Action.entries) {
             val (node, why) = holder.state.starter(a)
             AssistChip(
-                onClick = { if (node != null) holder.add(slot, node) else hint = why },
+                onClick = {
+                    if (node != null) holder.add(slot, node)
+                    else if (why != null) holder.alert = EditorHolder.Alert(false, why)
+                },
                 label = { Text(stringResource(titleRes(a))) },
                 modifier = Modifier.testTag("chip-${a.name}").demoTarget(DemoTarget.TOY_ACTION, a.ordinal),
             )
         }
     }
-    hint?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable
@@ -93,18 +116,22 @@ private fun NodeEditor(node: TNode, holder: EditorHolder) {
     val state = holder.state
     val ctx = state.context()
     fun commit(n: TNode) { holder.run { state.replace(n, coalesce = true) } }
-    Text(stringResource(titleRes(actionOf(node))), style = MaterialTheme.typography.titleMedium)
+    Text(
+        stringResource(titleRes(actionOf(node))),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(bottom = 6.dp).semantics { heading() },
+    )
     when (node) {
         is TIf -> {
             node.branches.forEachIndexed { i, b ->
-                Label(if (i == 0) R.string.toy_branch_if else R.string.toy_branch_elif)
-                ExprEditor(b.cond, ctx, CONDITION_KINDS, { c -> commit(TIf(node.id, node.branches.mapIndexed { j, x -> if (j == i) TBranch(c, x.body) else x }, node.orelse)) })
-                if (i > 0) TextButton(onClick = { commit(TIf(node.id, node.branches.filterIndexed { j, _ -> j != i }, node.orelse)) }) { Text(stringResource(R.string.toy_remove_branch)) }
+                if (i > 0) Label(R.string.toy_branch_elif)
+                ExprEditor(b.cond, ctx, CONDITION_KINDS, { c -> commit(node.copy(branches = node.branches.mapIndexed { j, x -> if (j == i) x.copy(cond = c) else x })) })
+                if (i > 0) TextButton(onClick = { commit(node.copy(branches = node.branches.filterIndexed { j, _ -> j != i })) }) { Text(stringResource(R.string.toy_remove_branch)) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { commit(TIf(node.id, node.branches + TBranch(BoolLit(true), emptyList()), node.orelse)) }) { Text(stringResource(R.string.toy_add_elif)) }
-                if (node.orelse == null) OutlinedButton(onClick = { commit(TIf(node.id, node.branches, emptyList())) }) { Text(stringResource(R.string.toy_add_else)) }
-                else TextButton(onClick = { commit(TIf(node.id, node.branches, null)) }) { Text(stringResource(R.string.toy_remove_branch)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { commit(node.copy(branches = node.branches + TBranch(BoolLit(true), emptyList()))) }) { Text(stringResource(R.string.toy_add_elif)) }
+                if (node.orelse == null) OutlinedButton(onClick = { commit(node.copy(orelse = emptyList())) }) { Text(stringResource(R.string.toy_add_else)) }
+                else TextButton(onClick = { commit(node.copy(orelse = null, elseDisabled = false)) }) { Text(stringResource(R.string.toy_remove_else)) }
             }
         }
         is TWhile -> {
@@ -148,16 +175,27 @@ fun AsyncWarning() {
     )
 }
 
+@Composable
+private fun AssignmentHeading(res: Int) {
+    Text(
+        stringResource(res), style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SetEditor(node: TSet, ctx: EditorContext, commit: (TNode) -> Unit) {
-    Label(R.string.toy_set_target)
+    AssignmentHeading(R.string.toy_set_target)
     val target = node.target
     val polyTarget = target as? Attr
     val name = (polyTarget?.obj as? Name)?.id ?: (target as? Name)?.id ?: ""
     // a new or existing variable name, or a poly's x / y
     var text by remember(node.id) { mutableStateOf(if (polyTarget == null) name else "") }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    if (ctx.vars.size > 1 || ctx.polyVars.isNotEmpty()) FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         for (v in ctx.vars) FilterChip(selected = polyTarget == null && name == v, onClick = { text = v; commit(TSet(node.id, Name(v), node.value)) }, label = { Text(v) })
         for (p in ctx.polyVars) for (axis in listOf("x", "y")) FilterChip(
             selected = polyTarget != null && name == p && polyTarget.name == axis,
@@ -172,10 +210,12 @@ private fun SetEditor(node: TSet, ctx: EditorContext, commit: (TNode) -> Unit) {
             if (isVarName(t)) commit(TSet(node.id, Name(t), node.value))
         },
         label = { Text(stringResource(R.string.toy_var_name)) },
-        isError = !isVarName(text), singleLine = true,
+        isError = !isVarName(text), singleLine = true, modifier = Modifier.fillMaxWidth(),
     )
-    Label(R.string.toy_set_to)
-    ExprEditor(node.value, ctx, VALUE_KINDS, { commit(TSet(node.id, node.target, it)) })
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        AssignmentHeading(R.string.toy_set_to)
+        ExprEditor(node.value, ctx, VALUE_KINDS, { commit(TSet(node.id, node.target, it)) })
+    }
 }
 
 internal fun isVarName(t: String) = Regex("[A-Za-z_][A-Za-z0-9_]{0,23}").matches(t) && t !in ToyCode.RESERVED
@@ -191,24 +231,44 @@ private fun PolyEditor(node: TSet, ctx: EditorContext, commit: (TNode) -> Unit) 
         onValueChange = { t -> nameText = t; if (isVarName(t)) commit(TSet(node.id, Name(t), node.value)) },
         label = { Text(stringResource(R.string.toy_poly_name)) }, isError = !isVarName(nameText), singleLine = true,
     )
-    val tag = (call.kwargs.firstOrNull { it.first == "tag" }?.second as? StrLit)?.v
-    val brightness = (call.kwargs.firstOrNull { it.first == "brightness" }?.second as? IntLit)?.v?.toInt() ?: 100
-    fun with(points: List<Expr> = call.args, tag: String? = (call.kwargs.firstOrNull { it.first == "tag" }?.second as? StrLit)?.v, brightness: Int = (call.kwargs.firstOrNull { it.first == "brightness" }?.second as? IntLit)?.v?.toInt() ?: 100) {
-        val kw = buildList { if (!tag.isNullOrEmpty()) add("tag" to StrLit(tag)); if (brightness != 100) add("brightness" to IntLit(brightness.toLong())) }
-        commit(TSet(node.id, node.target, Call("poly", points, kw)))
+    val tag = call.kwargs.firstOrNull { it.first == "tag" }?.second
+    val brightness = call.kwargs.firstOrNull { it.first == "brightness" }?.second
+    // Keep expressions entered in Code (for example a live brightness) when editing another field.
+    fun withPoints(points: List<Expr>) = commit(TSet(node.id, node.target, call.copy(args = points)))
+    fun withProperty(key: String, value: Expr?) {
+        val kwargs = buildList {
+            for (entry in call.kwargs) if (entry.first != key) add(entry)
+            if (value != null) add(key to value)
+        }
+        commit(TSet(node.id, node.target, call.copy(kwargs = kwargs)))
     }
+    fun withTag(value: String?) = withProperty("tag", value?.let(::StrLit))
     Label(R.string.toy_poly_tag)
-    var newTag by remember(node.id) { mutableStateOf(if (tag != null && tag !in ctx.tags) tag else "") }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(selected = tag.isNullOrEmpty(), onClick = { newTag = ""; with(tag = null) }, label = { Text(stringResource(R.string.toy_poly_no_tag)) })
-        for (t in ctx.tags) FilterChip(selected = tag == t, onClick = { newTag = ""; with(tag = t) }, label = { Text(t) })
+    if (tag != null && tag !is StrLit) {
+        ExprEditor(tag, ctx, VALUE_KINDS, { withProperty("tag", it) })
+    } else {
+        val value = tag?.v
+        var newTag by remember(node.id) { mutableStateOf(if (value != null && value !in ctx.tags) value else "") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = value.isNullOrEmpty(), onClick = { newTag = ""; withTag(null) }, label = { Text(stringResource(R.string.toy_poly_no_tag)) })
+            for (t in ctx.tags) FilterChip(selected = value == t, onClick = { newTag = ""; withTag(t) }, label = { Text(t) })
+        }
+        OutlinedTextField(
+            value = newTag, onValueChange = { t -> if (t.length <= 24 && t.all { it.isLetterOrDigit() || it == '_' || it == '-' }) { newTag = t; withTag(t.ifEmpty { null }) } },
+            label = { Text(stringResource(R.string.toy_poly_new_tag)) }, singleLine = true,
+        )
     }
-    OutlinedTextField(
-        value = newTag, onValueChange = { t -> if (t.length <= 24 && t.all { it.isLetterOrDigit() || it == '_' || it == '-' }) { newTag = t; with(tag = t.ifEmpty { null }) } },
-        label = { Text(stringResource(R.string.toy_poly_new_tag)) }, singleLine = true,
-    )
-    Text(stringResource(R.string.toy_poly_brightness, brightness), style = MaterialTheme.typography.labelLarge)
-    GlyphSlider(value = brightness.toFloat(), onValueChange = { with(brightness = it.toInt().coerceIn(0, 100)) }, valueRange = 0f..100f)
+    if (brightness != null && brightness !is IntLit) {
+        Label(R.string.toy_poly_brightness_value)
+        ExprEditor(brightness, ctx, NUMBER_KINDS, { withProperty("brightness", it) })
+    } else {
+        val level = brightness?.v ?: 100L
+        Text(stringResource(R.string.toy_poly_brightness, level), style = MaterialTheme.typography.labelLarge)
+        GlyphSlider(value = level.toFloat(), onValueChange = {
+            val next = it.toLong().coerceIn(0, 100)
+            withProperty("brightness", if (next == 100L) null else IntLit(next))
+        }, valueRange = 0f..100f)
+    }
     call.args.forEachIndexed { i, p ->
         val pt = p as? Point ?: return@forEachIndexed
         Row(
@@ -216,17 +276,29 @@ private fun PolyEditor(node: TSet, ctx: EditorContext, commit: (TNode) -> Unit) 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(stringResource(R.string.toy_point_n, i + 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (call.args.size > 1) TextButton(onClick = { with(points = call.args.filterIndexed { j, _ -> j != i }) }) { Text(stringResource(R.string.toy_remove_point)) }
+            if (call.args.size > 1) TextButton(onClick = { withPoints(call.args.filterIndexed { j, _ -> j != i }) }) { Text(stringResource(R.string.toy_remove_point)) }
         }
         Label(R.string.toy_coord_x)
-        ExprEditor(pt.x, ctx, COORD_KINDS, { x -> with(points = call.args.mapIndexed { j, q -> if (j == i) Point(x, pt.y) else q }) })
+        ExprEditor(pt.x, ctx, COORD_KINDS, { x -> withPoints(call.args.mapIndexed { j, q -> if (j == i) Point(x, pt.y) else q }) })
         Label(R.string.toy_coord_y)
-        ExprEditor(pt.y, ctx, COORD_KINDS, { y -> with(points = call.args.mapIndexed { j, q -> if (j == i) Point(pt.x, y) else q }) })
+        ExprEditor(pt.y, ctx, COORD_KINDS, { y -> withPoints(call.args.mapIndexed { j, q -> if (j == i) Point(pt.x, y) else q }) })
     }
     OutlinedButton(
-        onClick = { with(points = call.args + Point(IntLit(6), IntLit(6))) },
+        onClick = { withPoints(call.args + Point(IntLit(6), IntLit(6))) },
         modifier = Modifier.testTag("add-point").demoTarget(DemoTarget.TOY_POINT, 1),
     ) { Text(stringResource(R.string.toy_add_point)) }
+}
+
+@Composable
+private fun PlaybackSwitch(label: Int, checked: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Switch(checked = checked, onCheckedChange = null)
+        Label(label)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -257,25 +329,45 @@ private fun DoEditor(node: TDo, ctx: EditorContext, state: ToyEditorState, commi
                 Label(R.string.toy_pick_frame)
                 NamePicker((c.args.firstOrNull() as? StrLit)?.v ?: "", ctx.frames, R.string.toy_none_available) { commit(TDo(node.id, Call("show_frame", listOf(StrLit(it))))) }
             }
+            "show_number" -> {
+                Label(R.string.toy_number_value)
+                ExprEditor(c.args[0], ctx, NUMBER_KINDS, {
+                    commit(TDo(node.id, c.copy(args = listOf(it, c.args[1]))))
+                })
+                Label(R.string.toy_number_decimals)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (places in 0L..2L) FilterChip(
+                        selected = (c.args[1] as? IntLit)?.v == places,
+                        onClick = { commit(TDo(node.id, c.copy(args = listOf(c.args[0], IntLit(places))))) },
+                        label = { Text(places.toString()) },
+                        modifier = Modifier.testTag("decimals-$places"),
+                    )
+                }
+                Text(stringResource(R.string.toy_number_fit), style = MaterialTheme.typography.bodySmall)
+            }
+            "show_text" -> {
+                Label(R.string.toy_number_value)
+                ExprEditor(c.args[0], ctx, TEXT_KINDS, {
+                    commit(TDo(node.id, c.copy(args = listOf(it))))
+                })
+                Text(stringResource(R.string.toy_text_scroll), style = MaterialTheme.typography.bodySmall)
+            }
+            "system_read", "web_json" -> ExprEditor(c, ctx, DATA_KINDS, { commit(TDo(node.id, it)) })
             "play_anim" -> {
                 Label(R.string.toy_pick_anim)
                 val rest = c.args.drop(1)
                 NamePicker((c.args.firstOrNull() as? StrLit)?.v ?: "", ctx.animations, R.string.toy_none_available) { commit(TDo(node.id, Call("play_anim", listOf<Expr>(StrLit(it)) + rest))) }
                 val override = rest.isNotEmpty()
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Switch(checked = override, onCheckedChange = { on ->
-                        val a = c.args.first()
-                        val anim = state.toy.animation[(a as? StrLit)?.v]
-                        commit(TDo(node.id, Call("play_anim", if (on) listOf(a, FloatLit(anim?.dif ?: 0.1), BoolLit(anim?.loop ?: true)) else listOf(a))))
-                    }, modifier = Modifier.testTag("play-override"))
-                    Text(stringResource(R.string.toy_play_override), style = MaterialTheme.typography.bodySmall)
+                PlaybackSwitch(R.string.toy_play_override, override, Modifier.testTag("play-override")) { on ->
+                    val a = c.args.first()
+                    val anim = state.toy.animation[(a as? StrLit)?.v]
+                    commit(TDo(node.id, Call("play_anim", if (on) listOf(a, FloatLit(anim?.dif ?: 0.1), BoolLit(anim?.loop ?: true)) else listOf(a))))
                 }
                 if (override && rest.size == 2) {
                     Label(R.string.toy_play_dif)
                     NumberField(rest[0], { commit(TDo(node.id, Call("play_anim", listOf(c.args[0], it, rest[1])))) })
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Switch(checked = (rest[1] as? BoolLit)?.v ?: true, onCheckedChange = { commit(TDo(node.id, Call("play_anim", listOf(c.args[0], rest[0], BoolLit(it))))) })
-                        Label(R.string.toy_play_loop)
+                    PlaybackSwitch(R.string.toy_play_loop, (rest[1] as? BoolLit)?.v ?: true) {
+                        commit(TDo(node.id, Call("play_anim", listOf(c.args[0], rest[0], BoolLit(it)))))
                     }
                 }
             }

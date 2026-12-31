@@ -3,7 +3,8 @@
     <string name="screen_notifications">Notifications</string>
     <string name="screen_playback">Now Playing</string>
     <string name="toys_desc_playback">Scrolls the title and artist of the track playing on your phone.</string>
-    <string name="playback_explanation">Allow notification access to show the title and artist from your player’s media session on the matrix, including while locked. Now Playing only reads playback details while the toy is active. It never records audio, reads notification text, saves a listening history or controls your player. If the player shares no details, the toy shows the playback state instead.</string>
+    <string name="playback_explanation">The matrix can show the title and artist even when locked. No listening history is saved.</string>
+    <string name="playback_media_control_hint">The Essential Key also controls Music Visualizer, including in Ambient.</string>
     <string name="notification_listener_label">GlyphWorks: Notifications and Now Playing</string>
     <string name="screen_weather">Weather</string>
     <string name="ambient_cycle_backgrounds">Background displays</string>
@@ -23,8 +24,8 @@
     <string name="information_settings_unavailable">This settings screen is unavailable on your device.</string>
     <string name="information_app_permissions">Open app permissions</string>
     <string name="information_notification_access">Notification access</string>
-    <string name="information_notification_access_off">Tap to allow access for Notifications and Now Playing.</string>
-    <string name="information_notification_access_on">Access granted. Counts and playback details stay on your phone.</string>
+    <string name="information_notification_access_off">Allow access for Notifications and Now Playing</string>
+    <string name="information_notification_access_on">Granted for Notifications and Now Playing</string>
     <string name="information_notification_connecting">Waiting for Android to connect…</string>
     <string name="information_notifications_explanation">Each notification you can dismiss counts once. Swipe it away to clear it. Media controls, ongoing services and duplicate group summaries are skipped.</string>
     <string name="information_notification_style">Display style</string>

@@ -22,6 +22,8 @@ object AiPrefKeys {
     const val REASONING_EFFORT_DEF = ChatWire.DEFAULT_REASONING_EFFORT
 }
 
+internal fun Prefs.aiModel() = ChatWire.resolveModel(getString(AiPrefKeys.MODEL, AiPrefKeys.MODEL_DEF))
+
 /** The only bound on a loop that makes one network request per round. */
 fun Prefs.aiMaxRounds(): Int =
     getInt(AiPrefKeys.MAX_ROUNDS, AiPrefKeys.MAX_ROUNDS_DEF)

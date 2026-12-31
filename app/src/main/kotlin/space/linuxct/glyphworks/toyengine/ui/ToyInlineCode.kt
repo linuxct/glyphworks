@@ -42,7 +42,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.coerceIn
@@ -84,7 +87,7 @@ internal class ToyCodeDraft(
     fun save(): String? {
         if (!dirty) return null
         val source = field.text.toString()
-        val error = when (val result = holder.runQuiet { holder.state.setCode(source) }) {
+        val error = when (val result = holder.runQuiet(userEdit = true) { holder.state.setCode(source) }) {
             is EditResult.Applied -> {
                 // Follow the stored formatting even if Apply changed only whitespace.
                 baseline.value = source
@@ -150,7 +153,10 @@ internal fun ToyInlineCode(
                 modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(focusRequester)
                     .onFocusChanged { focused = it.isFocused }
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("code-field").semantics { contentDescription = fieldLabel },
+                    .testTag("code-field").semantics {
+                        contentDescription = fieldLabel
+                        if (problem != null) error(problem)
+                    },
             )
             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.6f))
             Row(
@@ -183,7 +189,9 @@ internal fun ToyInlineCode(
                 problem ?: stringResource(R.string.toy_code_hint),
                 color = if (problem != null) colors.error else colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = if (problem != null) Modifier.testTag("code-problem") else Modifier.testTag("code-hint"),
+                modifier = if (problem != null) {
+                    Modifier.testTag("code-problem").semantics { liveRegion = LiveRegionMode.Polite }
+                } else Modifier.testTag("code-hint"),
             )
         }
     }

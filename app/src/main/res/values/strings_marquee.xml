@@ -12,27 +12,27 @@
     <string name="marquee_tool">Scrolling text</string>
     <string name="marquee_title">Scrolling text</string>
     <string name="marquee_field">Text to scroll</string>
-    <string name="marquee_hint">It scrolls right to left, in the app\'s own letterforms. Capitals and lower case are both drawn.</string>
+    <string name="marquee_hint">Text scrolls from right to left and keeps your capitalization.</string>
 
     <!-- What the phrase will cost: frames and the time it takes to play once. -->
     <plurals name="marquee_ready">
-        <item quantity="one">%1$d frame, %2$s end to end</item>
-        <item quantity="other">%1$d frames, %2$s end to end</item>
+        <item quantity="one">%1$d frame, %2$s total</item>
+        <item quantity="other">%1$d frames, %2$s total</item>
     </plurals>
 
     <!-- The face has no letterform for these. The list is every offender at once,
          so the phrase can be fixed in one go rather than one character per try. -->
-    <string name="marquee_unsupported">This alphabet cannot draw %1$s.</string>
+    <string name="marquee_unsupported">Remove or replace unsupported characters: %1$s</string>
 
     <!-- The generator's own refusal, with its own numbers. Both ways out are
          offered as buttons below it, so neither is advice the user has to act on
          by hand. -->
     <plurals name="marquee_too_long">
-        <item quantity="one">That is %1$d frame and a design holds %2$d.</item>
-        <item quantity="other">That is %1$d frames and a design holds %2$d.</item>
+        <item quantity="one">This text needs %1$d frame. The limit is %2$d.</item>
+        <item quantity="other">This text needs %1$d frames. The limit is %2$d.</item>
     </plurals>
     <string name="marquee_trim">Shorten to “%1$s”</string>
-    <string name="marquee_faster">Scroll it faster</string>
+    <string name="marquee_faster">Scroll faster to fit</string>
 
     <string name="marquee_generate">Generate</string>
 
@@ -41,8 +41,8 @@
          undoable now, so a dialog asking twice would be repeating a warning that
          is no longer true. See MarqueeDialog's KDoc. -->
     <plurals name="marquee_replaces">
-        <item quantity="one">It replaces this panel\'s %1$d drawn frame. Undo brings it back.</item>
-        <item quantity="other">It replaces this panel\'s %1$d drawn frames. Undo brings them back.</item>
+        <item quantity="one">Replaces %1$d drawn frame on this panel. Undo restores it.</item>
+        <item quantity="other">Replaces %1$d drawn frames on this panel. Undo restores them.</item>
     </plurals>
     <string name="marquee_cancel">Cancel</string>
 

@@ -339,6 +339,12 @@ class ToySelectorRenderTest {
                 compose.onNodeWithText(mediaControl).assertIsOff()
                 tap(mediaControl)
                 assertTrue(prefs.getBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, false))
+                tap("Mirrored")
+                assertEquals(1, prefs.getInt(PrefKeys.VISUALIZER_THEME, -1))
+                val speed = compose.onNodeWithContentDescription(app.getString(R.string.pref_visualizer_tuning))
+                speed.performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+                assertEquals(5, prefs.getInt(PrefKeys.VISUALIZER_TUNING, -1))
+                compose.onNodeWithText(mediaControl).performScrollTo().assertIsOn()
                 capture("visualizer")
                 back()
                 tap("Notifications")
@@ -367,6 +373,24 @@ class ToySelectorRenderTest {
                 capture("overview")
                 compose.onNodeWithText("OK").performClick()
                 compose.onNode(isDialog()).assertDoesNotExist()
+
+                activity.get().setContent { RenderTheme(fontScale) { ScreenSettingsDialog("playback") {} } }
+                val permission = app.getString(R.string.information_notification_access)
+                val allow = app.getString(R.string.information_notification_allow)
+                compose.onNodeWithText(permission).assertIsDisplayed()
+                if (size == 13) access.assertIsDisplayed() else compose.onNodeWithText(allow).assertIsDisplayed()
+                capture("now-playing")
+                tap(permission)
+                assertEquals(NotificationAccess.settingsIntent(app).action, shadowOf(app).nextStartedActivity.action)
+                activity.pause()
+                shadowOf(app.getSystemService(NotificationManager::class.java))
+                    .setNotificationListenerAccessGranted(NotificationAccess.component(app), size != 13)
+                activity.resume()
+                if (size == 13) compose.onNodeWithText(allow).assertIsDisplayed() else access.assertIsDisplayed()
+                compose.onNodeWithText(mediaControl).performScrollTo().assertIsDisplayed().assertIsOn()
+                tap(mediaControl)
+                assertFalse(prefs.getBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, true))
+                capture("now-playing-return")
             } finally {
                 activity.close()
             }

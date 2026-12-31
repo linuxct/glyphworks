@@ -35,7 +35,9 @@ import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.toyengine.*
 import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
 import space.linuxct.glyphworks.ui.MotionDialog
+import space.linuxct.glyphworks.ui.PendingToyAccess
 import space.linuxct.glyphworks.ui.TourOfferCard
+import space.linuxct.glyphworks.ui.rememberToyAccess
 import space.linuxct.glyphworks.ui.showOnMatrixMessage
 import space.linuxct.glyphworks.ui.requestPeakRefreshRateWhileVisible
 import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
@@ -52,6 +54,7 @@ class ToyBuilderActivity : ComponentActivity() {
         if (id == null) { finish(); return }
         setContent {
             GlyphWorksTheme {
+                PendingToyAccess()
                 var entry by remember(id) { mutableStateOf<ToyStore.Entry?>(null) }
                 LaunchedEffect(id) {
                     entry = withContext(Dispatchers.IO) { Core.toyStore.load(id) }
@@ -126,6 +129,12 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
         EditorHolder(ToyEditorState(entry.toy)) { toy ->
             saves.update(ToyStore.Entry(entry.id, name, toy))
             flush(500)
+        }.also { editor ->
+            editor.onUserEdit = { before, after ->
+                if ("system_read" in before.code || "system_read" in after.code) {
+                    ToyAccess.recordEdit(Core.prefs, entry.id, before, after)
+                }
+            }
         }
     }
     DisposableEffect(saves) {
@@ -136,6 +145,7 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
     }
 
     val shownMessage = showOnMatrixMessage(afterEditor = false)
+    val access = rememberToyAccess()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val scratch = remember { File(context.createDeviceProtectedStorageContext().filesDir, "toy-edit") }
     val editor = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -169,17 +179,21 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
             editor.launch(editorIntent())
         }
     }
-    ToyEditorScreen(
-        holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = { flush(onSaved = onClose) },
-        toyId = entry.id,
-        onTitleClick = { renaming = true },
-        onShow = {
-            // the autosave is debounced, so write what is on screen before the matrix reads it
-            flush {
-                Toast.makeText(context, shownMessage(playOnMatrix(FeedIds.toy(entry.id))), Toast.LENGTH_SHORT).show()
-            }
-        },
-    )
+    ToyPreviewSources(entry.id, holder) {
+        ToyEditorScreen(
+            holder, title = name.ifBlank { stringResource(R.string.toy_builder_default_name) }, onClose = { flush(onSaved = onClose) },
+            toyId = entry.id,
+            onTitleClick = { renaming = true },
+            onShow = {
+                // the autosave is debounced, so write what is on screen before the matrix reads it
+                flush {
+                    access.request(ToyStore.Entry(entry.id, name, holder.state.toy)) {
+                        Toast.makeText(context, shownMessage(playOnMatrix(FeedIds.toy(entry.id))), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        )
+    }
     if (renaming) {
         var text by remember { mutableStateOf(name) }
         GlyphAlertDialog(
@@ -192,7 +206,7 @@ internal fun ToyEditorHost(store: ToyStore, entry: ToyStore.Entry, onSaved: () -
                     renaming = false
                     saves.update(ToyStore.Entry(entry.id, name, holder.state.toy))
                     flush()
-                }) { Text(stringResource(R.string.toy_ok)) }
+                }) { Text(stringResource(R.string.toy_builder_rename)) }
             },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.toy_builder_cancel)) } },
         )

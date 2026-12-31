@@ -1,11 +1,13 @@
 package space.linuxct.glyphworks.ui
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -16,24 +18,29 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,11 +51,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -59,6 +66,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -66,6 +76,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import kotlinx.coroutines.launch
 import space.linuxct.glyphworks.ui.theme.DialogBackdropBlur
 import space.linuxct.glyphworks.ui.theme.PageBackdrop
 import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
@@ -83,17 +94,54 @@ import space.linuxct.glyphworks.ui.design.drawMatrix
 fun KeyTutorialDialog(onDismiss: () -> Unit) {
     MotionDialog(onDismiss) { dismiss ->
         GlyphDialogSurface {
-            Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-            ) {
-                Text(stringResource(R.string.tut_title), style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(14.dp))
-                KeyTutorialContent()
-                Row(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = dismiss) { Text(stringResource(R.string.tut_close)) }
+            var menuMode by rememberSaveable { mutableStateOf(false) }
+            val steps = if (menuMode) MENU_STEPS else CLASSIC_STEPS
+            val pagerState = key(menuMode) { rememberPagerState(pageCount = { steps.size }) }
+            val scope = rememberCoroutineScope()
+            val pageSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+            fun moveBy(delta: Int) {
+                scope.launch {
+                    pagerState.animateScrollToPage(pagerState.currentPage + delta, animationSpec = pageSpec)
+                }
+            }
+
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.tut_title),
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        IconButton(onClick = dismiss) {
+                            Icon(Icons.Outlined.Close, stringResource(R.string.tut_close))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    ModeSwitcher(menuMode = menuMode, onModeChange = { menuMode = it })
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalPager(
+                        state = pagerState,
+                        flingBehavior = PagerDefaults.flingBehavior(
+                            state = pagerState,
+                            snapAnimationSpec = pageSpec,
+                        ),
+                    ) { page ->
+                        TutorialPage(steps[page])
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(enabled = pagerState.currentPage > 0, onClick = { moveBy(-1) }) {
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.tut_previous))
+                    }
+                    StepDots(count = steps.size, current = pagerState.currentPage)
+                    IconButton(enabled = pagerState.currentPage < steps.lastIndex, onClick = { moveBy(1) }) {
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.tut_next))
+                    }
                 }
             }
         }
@@ -212,58 +260,19 @@ fun TutorialInfoDialog(
 ) {
     MotionDialog(onDismiss) { dismiss ->
         GlyphDialogSurface {
-            Column(
-                Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-            ) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    intro,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(14.dp))
-                steps.forEachIndexed { i, step ->
-                    Row {
-                        Box(
-                            Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.inverseSurface),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                "${i + 1}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.inverseOnSurface,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            step,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (i != steps.lastIndex) Spacer(Modifier.height(12.dp))
-                }
-                note?.let {
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    TutorialInstructions(title, intro, steps, note)
                 }
                 Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = dismiss) { Text(stringResource(R.string.tut_close)) }
                     if (actionLabel != null && onAction != null) {
                         TextButton(onClick = onAction) { Text(actionLabel) }
                     }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = dismiss) { Text(stringResource(R.string.tut_close)) }
                 }
             }
         }
@@ -271,27 +280,37 @@ fun TutorialInfoDialog(
 }
 
 @Composable
-private fun KeyTutorialContent(modifier: Modifier = Modifier) {
-    var menuMode by remember { mutableStateOf(false) }
-    val steps = if (menuMode) MENU_STEPS else CLASSIC_STEPS
-
-    Column(modifier) {
-        ModeSwitcher(menuMode = menuMode, onModeChange = { menuMode = it })
-        Spacer(Modifier.height(8.dp))
-        key(menuMode) {
-            val pagerState = rememberPagerState(pageCount = { steps.size })
-            HorizontalPager(
-                state = pagerState,
-                flingBehavior = PagerDefaults.flingBehavior(
-                    state = pagerState,
-                    snapAnimationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                ),
-            ) { page ->
-                TutorialPage(steps[page])
+private fun TutorialInstructions(title: String, intro: String, steps: List<String>, note: String?) {
+    Spacer(Modifier.height(6.dp))
+    Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    Spacer(Modifier.height(12.dp))
+    Text(
+        intro,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    steps.forEachIndexed { index, step ->
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.semantics(mergeDescendants = true) {}) {
+            Box(
+                Modifier
+                    .sizeIn(minWidth = 26.dp, minHeight = 26.dp)
+                    .background(MaterialTheme.colorScheme.inverseSurface, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${index + 1}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                )
             }
-            Spacer(Modifier.height(6.dp))
-            StepDots(count = steps.size, current = pagerState.currentPage)
+            Spacer(Modifier.width(12.dp))
+            Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         }
+    }
+    note?.let {
+        Spacer(Modifier.height(14.dp))
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -306,7 +325,7 @@ private fun ModeSwitcher(menuMode: Boolean, onModeChange: (Boolean) -> Unit) {
                 colors = glyphSegmentedColors(selected = !menuMode, onCard = true),
                 icon = glyphSegmentedIcon(!menuMode),
             ) {
-                Text(stringResource(R.string.onb_mode_regular))
+                Text(stringResource(R.string.tut_regular))
             }
             SegmentedButton(
                 selected = menuMode,
@@ -315,7 +334,7 @@ private fun ModeSwitcher(menuMode: Boolean, onModeChange: (Boolean) -> Unit) {
                 colors = glyphSegmentedColors(selected = menuMode, onCard = true),
                 icon = glyphSegmentedIcon(menuMode),
             ) {
-                Text(stringResource(R.string.onb_mode_menu))
+                Text(stringResource(R.string.tut_menu))
             }
         }
     }
@@ -330,7 +349,8 @@ private fun StepDots(count: Int, current: Int) {
     val base = MaterialTheme.colorScheme.onSurface
     val dotWidthSpec = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
     val dotColorSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+    val progress = stringResource(R.string.demo_step_of, current + 1, count)
+    Row(Modifier.semantics { contentDescription = progress }) {
         repeat(count) { i ->
             val selected = i == current
             val dotWidth by animateDpAsState(
@@ -381,9 +401,10 @@ private const val TUTORIAL_SPAN_Y =
 private fun TutorialPage(step: TutorialStep) {
     var timeMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(step) {
-        val t0 = withFrameNanos { it }
+        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        val t0 = withInfiniteAnimationFrameNanos { it }
         while (true) {
-            withFrameNanos { now -> timeMs = ((now - t0) / 1_000_000) % step.durationMs }
+            withInfiniteAnimationFrameNanos { now -> timeMs = ((now - t0) / 1_000_000) % step.durationMs }
         }
     }
 
@@ -398,7 +419,11 @@ private fun TutorialPage(step: TutorialStep) {
             drawTutorialPhone(base, step, timeMs)
         }
         Spacer(Modifier.height(10.dp))
-        Text(stringResource(step.titleRes), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(step.titleRes),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             stringResource(step.bodyRes),

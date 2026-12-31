@@ -8,10 +8,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -50,7 +52,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,11 +63,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +79,7 @@ import kotlinx.coroutines.flow.collectLatest
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.ai.AttachedImage
 import space.linuxct.glyphworks.ai.ChatFailure
+import space.linuxct.glyphworks.ai.GlyphAiSession
 import space.linuxct.glyphworks.ai.GlyphChatState
 import space.linuxct.glyphworks.ai.canReset
 import space.linuxct.glyphworks.core.ai.ChatMessage
@@ -86,9 +91,7 @@ import space.linuxct.glyphworks.core.ai.GlyphAiTools
 import space.linuxct.glyphworks.core.ai.ToyAiTools
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ui.ToyCornerPreview
-import space.linuxct.glyphworks.ui.DIALOG_VERTICAL_MARGIN
 import space.linuxct.glyphworks.ui.MotionDialog
-import space.linuxct.glyphworks.ui.theme.GlyphAlertDialog
 import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
 
 /**
@@ -99,15 +102,18 @@ import space.linuxct.glyphworks.ui.theme.GlyphDropdownMenu
  * assistant's job is to change the canvas that is on screen now.
  */
 @Composable
-internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, onDismiss: () -> Unit) {
+internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, open: Boolean = true, onDismiss: () -> Unit) {
+    // Returning to the canvas keeps the draft with its editor. Signing out removes
+    // this composable entirely; no conversation is opened just to retain a draft.
+    var draft by rememberSaveable(designId) { mutableStateOf("") }
+    if (!open) return
+
     val viewModel = glyphAiViewModel()
     // Held as the `State` as well as through the delegate: the auto-scroll below reads the
     // conversation from a `snapshotFlow`, which needs a state object to observe.
     val chatState = viewModel.chat.collectAsStateWithLifecycle()
     val chat = chatState.value.takeIf { it.designId == designId } ?: GlyphChatState()
     val context = LocalContext.current
-
-    var draft by rememberSaveable { mutableStateOf("") }
 
     // The first thing in the process to touch credential-protected chat storage, and it
     // runs only from an Activity, never from anywhere `Core.init` reaches. See `ChatStore`.
@@ -125,13 +131,11 @@ internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, onDismiss: () 
             color = MaterialTheme.colorScheme.background,
         ) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                var resetAsked by rememberSaveable { mutableStateOf(false) }
-
                 ChatHeader(
                     toy = toy,
                     onClose = dismiss,
                     canReset = chat.canReset(),
-                    onReset = { resetAsked = true },
+                    onReset = { viewModel.resetChat() },
                     onSignOut = {
                         // Closed outright, not through the exit transition. The moment the
                         // token goes the gate falls back to the sign-in door, which would
@@ -141,31 +145,23 @@ internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, onDismiss: () 
                     },
                 )
 
-                if (resetAsked) {
-                    ResetChatDialog(
-                        forToy = toy != null,
-                        onDismiss = { resetAsked = false },
-                        onConfirm = {
-                            resetAsked = false
-                            viewModel.resetChat()
-                        },
-                    )
-                }
-
                 val listState = rememberLazyListState()
-                var bottomBarPx by remember { mutableIntStateOf(0) }
-                val bottomBarHeight = with(LocalDensity.current) { bottomBarPx.toDp() }
 
                 // Two effects, because the two things that grow the thread grow it at
                 // different rates: a message, a step or a failure is worth animating to,
                 // while a text delta is thirty events a second, so those snap. See
                 // [ThreadEnd] for why both run off a `snapshotFlow` and not effect keys.
-                // [bottomBarPx] is a trigger because the bottom stack changing height moves
-                // the floor out from under a list already scrolled to its end.
+                // The list viewport excludes the composer and keyboard, so its height
+                // changes when a multiline draft grows or the keyboard opens.
                 LaunchedEffect(listState) {
                     snapshotFlow {
                         val info = listState.layoutInfo
                         val state = chatState.value
+                        // A page of suggestions is read from the top, even if the last
+                        // suggestion is below the fold. Only follow actual conversation.
+                        if (state.messages.isEmpty() && !state.sending && state.failure == null &&
+                            state.attachments.isEmpty() && !state.attachFailed
+                        ) return@snapshotFlow null
                         ThreadEnd(
                             lastIndex = info.totalItemsCount - 1,
                             viewportHeight = info.viewportSize.height,
@@ -173,10 +169,11 @@ internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, onDismiss: () 
                             steps = state.steps.size,
                             trace = state.trace,
                             failure = state.failure,
-                            bottomBarPx = bottomBarPx,
+                            attachments = state.attachments.size,
+                            attachFailed = state.attachFailed,
                         )
                     }.collectLatest { end ->
-                        if (end.lastIndex < 0) return@collectLatest
+                        if (end == null || end.lastIndex < 0) return@collectLatest
                         // Past the end, and let the list clamp. See [ThreadEnd].
                         listState.animateScrollToItem(end.lastIndex, end.viewportHeight)
                         // Then settle, because the trigger above cannot fire again for this
@@ -207,79 +204,66 @@ internal fun GlyphAiChatSheet(designId: String, toy: Toy? = null, onDismiss: () 
                     }
                 }
 
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = LIST_HORIZONTAL_PADDING,
-                            end = LIST_HORIZONTAL_PADDING,
-                            top = LIST_VERTICAL_PADDING,
-                            // The measured height of what is pinned below, plus the gap.
-                            bottom = LIST_VERTICAL_PADDING + bottomBarHeight,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (chat.restored && chat.messages.isEmpty() && !chat.sending) {
-                            item("empty") { ChatEmptyState(toy != null, draft.isBlank()) { draft = it } }
-                        }
-                        // Keyed by position, not content: the list only grows at the end,
-                        // and two identical messages must not share a key.
-                        chat.messages.forEachIndexed { index, message ->
-                            item(key = "m$index") { ChatBubble(message) }
-                        }
-                        if (chat.steps.isNotEmpty()) {
-                            item("steps") { StepList(chat.steps, toy != null) }
-                        }
-                        if (chat.streaming.isNotEmpty()) {
-                            item("streaming") { AssistantText(chat.streaming) }
-                        }
-                        chat.trace?.let { trace ->
-                            item("trace") { TraceRow(trace, chat.startedAtMs) }
-                        }
-                        chat.failure?.let { failure ->
-                            item("failure") {
-                                FailureCard(
-                                    failure = failure,
-                                    onRetry = { viewModel.retry() },
-                                    onCopy = { copyToClipboard(context, failure.detail) },
-                                    onDismiss = { viewModel.dismissFailure() },
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            // Opaque, and the page's own colour. The list runs underneath
-                            // this, so a scrolled message must not show through.
-                            .background(MaterialTheme.colorScheme.background)
-                            .onSizeChanged { bottomBarPx = it.height },
-                    ) {
-                        // Pinned above the composer, not left in the scrollback: the change
-                        // it undoes happened on the canvas behind this window.
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    // Keep the composer reachable first. On short windows the actions
+                    // above it scroll with the thread instead of covering it completely.
+                    val compact = maxHeight < 320.dp * LocalDensity.current.fontScale
+                    val extras: @Composable () -> Unit = {
                         if (chat.canRevert) {
                             RevertBanner(forToy = toy != null, onRevert = { viewModel.revertLastChange() })
                         }
-
                         if (chat.attachFailed) {
                             NoticeRow(
                                 text = stringResource(R.string.ai_chat_attach_failed),
                                 onDismiss = { viewModel.clearAttachError() },
                             )
                         }
-
                         if (chat.attachments.isNotEmpty()) {
-                            AttachmentRow(
-                                attachments = chat.attachments,
-                                onRemove = { viewModel.removeAttachment(it) },
-                            )
+                            AttachmentRow(chat.attachments) { viewModel.removeAttachment(it) }
                         }
-
+                    }
+                    Column(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (chat.restored && chat.messages.isEmpty() && !chat.sending) {
+                                item("empty") { ChatEmptyState(toy != null, draft.isBlank()) { draft = it } }
+                            }
+                            // Repeated messages still need distinct keys.
+                            chat.messages.forEachIndexed { index, message ->
+                                item(key = "m$index") { ChatBubble(message) }
+                            }
+                            if (chat.steps.isNotEmpty()) {
+                                item("steps") { StepList(chat.steps, toy != null) }
+                            }
+                            if (chat.streaming.isNotEmpty()) {
+                                item("streaming") { AssistantText(chat.streaming) }
+                            }
+                            chat.trace?.let { trace ->
+                                item("trace") { TraceRow(trace, chat.startedAtMs) }
+                            }
+                            chat.failure?.let { failure ->
+                                item("failure") {
+                                    FailureCard(
+                                        failure = failure,
+                                        onRetry = { viewModel.retry() },
+                                        onCopy = { copyToClipboard(context, failure.detail) },
+                                        onDismiss = { viewModel.dismissFailure() },
+                                    )
+                                }
+                            }
+                            if (compact && (chat.canRevert || chat.attachFailed || chat.attachments.isNotEmpty())) {
+                                item("actions") { Column { extras() } }
+                            }
+                        }
+                        if (!compact) Column(Modifier.padding(horizontal = 16.dp)) { extras() }
                         Composer(
                             forToy = toy != null,
+                            compact = compact,
+                            canAttach = chat.attachments.size < GlyphAiSession.MAX_ATTACHMENTS,
                             draft = draft,
                             onDraftChange = { draft = it },
                             sending = chat.sending,
@@ -319,7 +303,8 @@ private fun ChatHeader(
     onReset: () -> Unit,
     onSignOut: () -> Unit,
 ) {
-    var menuOpen by remember { mutableStateOf(false) }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var resetAsked by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -334,7 +319,7 @@ private fun ChatHeader(
         )
         if (toy != null) ToyCornerPreview(toy)
         Box {
-            IconButton(onClick = { menuOpen = true }) {
+            IconButton(onClick = { resetAsked = false; menuOpen = true }) {
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = stringResource(R.string.ai_chat_menu),
@@ -347,6 +332,15 @@ private fun ChatHeader(
                 // `MenuDefaults.shape` is still the pre-expressive 4 dp token.
                 shape = MaterialTheme.shapes.large,
             ) {
+                if (resetAsked) {
+                    // Keep the same popup so Back and outside taps just cancel the reset.
+                    ResetChatConfirmation(
+                        forToy = toy != null,
+                        onDismiss = { menuOpen = false },
+                        onConfirm = { menuOpen = false; onReset() },
+                    )
+                    return@GlyphDropdownMenu
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ai_chat_reset)) },
                     leadingIcon = {
@@ -358,10 +352,7 @@ private fun ChatHeader(
                         )
                     },
                     enabled = canReset,
-                    onClick = {
-                        menuOpen = false
-                        onReset()
-                    },
+                    onClick = { resetAsked = true },
                 )
                 // The only way out of a sign-in: once the gate opens straight onto this,
                 // the sign-in dialog is unreachable.
@@ -386,19 +377,21 @@ private fun ChatHeader(
 }
 
 @Composable
-private fun ResetChatDialog(forToy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    GlyphAlertDialog(
-        modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ai_chat_reset_title)) },
-        text = { Text(stringResource(if (forToy) R.string.ai_toy_reset_body else R.string.ai_chat_reset_body)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.ai_chat_reset_confirm)) }
-        },
-        dismissButton = {
+private fun ResetChatConfirmation(forToy: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    Column(Modifier.widthIn(max = 300.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(stringResource(R.string.ai_chat_reset_title), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(if (forToy) R.string.ai_toy_reset_body else R.string.ai_chat_reset_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_cancel)) }
-        },
-    )
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.ai_chat_reset_confirm)) }
+        }
+    }
 }
 
 @Composable
@@ -637,6 +630,7 @@ private fun FailureCard(
         Column(Modifier.padding(14.dp)) {
             Text(
                 stringResource(failure.reason.messageRes()),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -649,8 +643,10 @@ private fun FailureCard(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onCopy) { Text(stringResource(R.string.ai_chat_copy)) }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                if (failure.detail.isNotBlank()) {
+                    TextButton(onClick = onCopy) { Text(stringResource(R.string.ai_chat_copy)) }
+                }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_chat_dismiss)) }
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.ai_retry)) }
             }
@@ -661,7 +657,7 @@ private fun FailureCard(
 @Composable
 private fun RevertBanner(forToy: Boolean, onRevert: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -677,14 +673,14 @@ private fun RevertBanner(forToy: Boolean, onRevert: () -> Unit) {
 @Composable
 private fun NoticeRow(text: String, onDismiss: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
         TextButton(onClick = onDismiss) { Text(stringResource(R.string.ai_chat_dismiss)) }
     }
@@ -693,16 +689,17 @@ private fun NoticeRow(text: String, onDismiss: () -> Unit) {
 @Composable
 private fun AttachmentRow(attachments: List<AttachedImage>, onRemove: (Long) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        attachments.forEach { image ->
-            Box {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(THUMBNAIL_SIZE),
-                ) {
+        attachments.forEachIndexed { index, image ->
+            Surface(
+                onClick = { onRemove(image.id) },
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.size(THUMBNAIL_SIZE),
+            ) {
+                Box {
                     image.thumbnail?.let { bitmap ->
                         Image(
                             bitmap = bitmap.asImageBitmap(),
@@ -711,16 +708,17 @@ private fun AttachmentRow(attachments: List<AttachedImage>, onRemove: (Long) -> 
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                }
-                IconButton(
-                    onClick = { onRemove(image.id) },
-                    modifier = Modifier.align(Alignment.TopEnd).size(24.dp),
-                ) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.ai_chat_remove_photo),
-                        modifier = Modifier.size(14.dp),
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.ai_chat_remove_photo, index + 1),
+                            modifier = Modifier.padding(2.dp).size(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -736,6 +734,8 @@ private fun AttachmentRow(attachments: List<AttachedImage>, onRemove: (Long) -> 
 @Composable
 private fun Composer(
     forToy: Boolean,
+    compact: Boolean,
+    canAttach: Boolean,
     draft: String,
     onDraftChange: (String) -> Unit,
     sending: Boolean,
@@ -748,21 +748,22 @@ private fun Composer(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onAttach, enabled = !sending) {
+        IconButton(onClick = onAttach, enabled = !sending && canAttach) {
             Icon(
                 Icons.Outlined.AddPhotoAlternate,
                 contentDescription = stringResource(R.string.ai_chat_attach),
             )
         }
+        val hint = stringResource(if (forToy) R.string.ai_toy_hint else R.string.ai_chat_hint)
         OutlinedTextField(
             value = draft,
             onValueChange = onDraftChange,
-            modifier = Modifier.weight(1f),
-            placeholder = { Text(stringResource(if (forToy) R.string.ai_toy_hint else R.string.ai_chat_hint)) },
+            modifier = Modifier.weight(1f).semantics { contentDescription = hint },
+            placeholder = { Text(hint) },
             enabled = !sending,
             // Grows to a few lines and then scrolls, so the field cannot swallow the
             // thread it sits under.
-            maxLines = 4,
+            maxLines = if (compact) 2 else 4,
             shape = RoundedCornerShape(24.dp),
         )
         // One button, two jobs: while a turn runs the socket read cannot be interrupted,
@@ -795,6 +796,7 @@ internal fun ChatTrace.messageRes(): Int = when (this) {
     ChatTrace.Processing -> R.string.ai_trace_processing
     is ChatTrace.RunningTool -> when (name) {
         ToyAiTools.READ -> R.string.ai_toy_trace_read
+        ToyAiTools.ANDROID -> R.string.ai_toy_trace_android
         ToyAiTools.CHECK -> R.string.ai_toy_trace_check
         ToyAiTools.APPLY -> R.string.ai_toy_trace_apply
         GlyphAiTools.GET_CURRENT_DESIGN -> R.string.ai_trace_reading
@@ -807,7 +809,7 @@ internal fun ChatTrace.messageRes(): Int = when (this) {
 /** Underscores become spaces, because this lands in a sentence. */
 internal fun ChatTrace.messageArg(): String? = when (this) {
     is ChatTrace.RunningTool -> when (name) {
-        ToyAiTools.READ, ToyAiTools.CHECK, ToyAiTools.APPLY,
+        ToyAiTools.READ, ToyAiTools.ANDROID, ToyAiTools.CHECK, ToyAiTools.APPLY,
         GlyphAiTools.GET_CURRENT_DESIGN,
         GlyphAiTools.APPLY_DESIGN,
         GlyphAiTools.VALIDATE_DESIGN,
@@ -825,6 +827,7 @@ internal fun ChatTrace.messageArg(): String? = when (this) {
  */
 internal fun toolNoteRes(name: String): Int = when (name) {
     ToyAiTools.READ -> R.string.ai_toy_read
+    ToyAiTools.ANDROID -> R.string.ai_toy_android
     ToyAiTools.CHECK -> R.string.ai_toy_checked
     ToyAiTools.APPLY -> R.string.ai_toy_applied
     ToyAiTools.ANIMATE -> R.string.ai_toy_anim
@@ -841,6 +844,7 @@ internal fun toolNoteRes(name: String): Int = when (name) {
  * rather than three identical errors. No 0 case, because an unknown tool still failed.
  */
 internal fun stepFailureRes(name: String): Int = when (name) {
+    ToyAiTools.ANDROID -> R.string.ai_toy_android_failed
     ToyAiTools.CHECK -> R.string.ai_toy_check_failed
     ToyAiTools.APPLY -> R.string.ai_toy_apply_failed
     GlyphAiTools.GET_CURRENT_DESIGN -> R.string.ai_step_read_failed
@@ -859,7 +863,7 @@ internal fun stepOkArg(note: ChatToolNote, attempt: Int): Any? = when (note.name
 }
 
 internal fun stepFailureArg(note: ChatToolNote, attempt: Int): Any? = when (note.name) {
-    ToyAiTools.CHECK, ToyAiTools.APPLY, GlyphAiTools.GET_CURRENT_DESIGN -> null
+    ToyAiTools.ANDROID, ToyAiTools.CHECK, ToyAiTools.APPLY, GlyphAiTools.GET_CURRENT_DESIGN -> null
     GlyphAiTools.APPLY_DESIGN, GlyphAiTools.VALIDATE_DESIGN -> attempt
     else -> note.label
 }
@@ -902,7 +906,8 @@ private data class ThreadEnd(
     val steps: Int,
     val trace: ChatTrace?,
     val failure: ChatFailure?,
-    val bottomBarPx: Int,
+    val attachments: Int,
+    val attachFailed: Boolean,
 )
 
 /**
@@ -915,16 +920,6 @@ private fun copyToClipboard(context: Context, text: String) {
 }
 
 private const val CLIP_LABEL = "Glyph assistant error"
-
-/**
- * The pinned bottom stack has no height this file can know, so it reports its size through
- * [onSizeChanged] and the list adds it to this. Not a `Scaffold`: that is a
- * `SubcomposeLayout` which subcomposes inside its measure block, and it was traced to a
- * scrolling stutter and removed from every scroll-heavy screen here.
- */
-private val LIST_HORIZONTAL_PADDING = 16.dp
-
-private val LIST_VERTICAL_PADDING = 12.dp
 
 /** A bubble never spans the full width; the alignment is what says who spoke. */
 private val BUBBLE_MAX_WIDTH = 300.dp

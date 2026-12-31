@@ -2,6 +2,7 @@ package space.linuxct.glyphworks.core
 
 import space.linuxct.glyphworks.core.ambient.AmbientAiAppState
 import space.linuxct.glyphworks.core.design.Design
+import space.linuxct.glyphworks.toyengine.ToyDataProvider
 
 interface ClockPort {
     fun nowMillis(): Long
@@ -34,7 +35,7 @@ interface SpectrumPort {
     fun bands(n: Int): FloatArray?
 }
 
-/** Sends one system media button click, independently of access to playback metadata. */
+/** Controls playback once for each eligible toy action. */
 fun interface MediaControlPort {
     fun togglePlayPause()
 }
@@ -110,4 +111,5 @@ class Ports(
     val phoneStatus: PhoneStatusPort = NoPhoneStatusPort,
     val playback: PlaybackPort = unavailablePlayback,
     val mediaControl: MediaControlPort = MediaControlPort {},
+    val toyData: ToyDataProvider? = null,
 )

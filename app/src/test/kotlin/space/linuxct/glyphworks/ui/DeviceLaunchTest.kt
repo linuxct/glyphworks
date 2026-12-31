@@ -17,6 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowBuild
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.resetCoreAfterTest
+import space.linuxct.glyphworks.withDisplay
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
@@ -28,18 +29,13 @@ class DeviceLaunchTest {
 
     private fun launch(model: String, hasNothingFeature: Boolean, check: (MainActivity) -> Unit) {
         ShadowBuild.setModel(model)
-        // MainActivity uses its display on start. Give it a visual context as Android does.
-        val key = "robolectric.createActivityContexts"
-        val previous = System.setProperty(key, "true")
-        try {
+        withDisplay {
             Robolectric.buildActivity(MainActivity::class.java).use { controller ->
                 val activity = controller.get()
                 shadowOf(activity.packageManager).setSystemFeature("com.nothing.feature", hasNothingFeature)
                 controller.setup()
                 check(activity)
             }
-        } finally {
-            if (previous == null) System.clearProperty(key) else System.setProperty(key, previous)
         }
     }
 

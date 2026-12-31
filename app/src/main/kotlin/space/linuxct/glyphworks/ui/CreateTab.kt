@@ -12,7 +12,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -78,13 +82,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -154,6 +164,7 @@ internal fun CreateTab(
 
     val toyStore = remember { Core.toyStore }
     val exportToy = rememberToyExporter()
+    val access = rememberToyAccess()
     val feed = rememberFeedEntries()
     var designs by remember { mutableStateOf<List<Design>?>(null) }
     var toys by remember { mutableStateOf<List<ToyStore.Entry>?>(null) }
@@ -302,15 +313,22 @@ internal fun CreateTab(
                         clock = clock,
                         home = PokemonCodename.ofSize(Core.glyphLink.size),
                         inFeed = feed.any { it.id == item.feedId },
-                        onFeed = Core::setInFeed,
+                        onFeed = { id, add ->
+                            if (add && entry != null) access.request(entry) { Core.setInFeed(id, true) }
+                            else Core.setInFeed(id, add)
+                        },
+                        onAccess = if (entry == null) null else { { access.manage(entry) } },
                         onRename = { pendingRename = item },
                         onOpen = {
                             context.startActivity(if (entry != null) ToyBuilderActivity.intent(context, entry.id)
                                 else DesignEditorActivity.intent(context, item.id))
                         },
                         onShow = {
-                            val outcome = if (design != null) showDesignOnMatrix(design) else playOnMatrix(item.feedId)
-                            Toast.makeText(context, showMessage(outcome), Toast.LENGTH_SHORT).show()
+                            fun show() {
+                                val outcome = if (design != null) showDesignOnMatrix(design) else playOnMatrix(item.feedId)
+                                Toast.makeText(context, showMessage(outcome), Toast.LENGTH_SHORT).show()
+                            }
+                            if (entry == null) show() else access.request(entry, ::show)
                         },
                         onDuplicate = design?.let { {
                             scope.launch {
@@ -463,7 +481,6 @@ private fun CreateTourOffer(state: CreateState) {
     val context = LocalContext.current
     val inDemo = LocalDemoTargets.current != null
     var offering by rememberSaveable { mutableStateOf(false) }
-    var declined by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.visited, inDemo) {
         val prompted = Core.prefs.getBoolean(
@@ -488,20 +505,6 @@ private fun CreateTourOffer(state: CreateState) {
                     context.startActivity(DesignDemoActivity.intent(context))
                 },
                 dismissLabel = stringResource(R.string.create_tour_skip),
-                onDismiss = {
-                    declined = true
-                    dismiss()
-                },
-            )
-        }
-    } else if (declined) {
-        MotionDialog(onDismiss = { declined = false }) { dismiss ->
-            TourOfferCard(
-                title = stringResource(R.string.create_tour_later_title),
-                body = stringResource(R.string.create_tour_later_body),
-                confirmLabel = null,
-                onConfirm = {},
-                dismissLabel = stringResource(R.string.create_tour_later_dismiss),
                 onDismiss = dismiss,
             )
         }
@@ -515,7 +518,7 @@ internal fun shouldOfferCreateTour(visited: Boolean, prompted: Boolean, inDemo: 
 internal fun TourOfferCard(
     title: String,
     body: String,
-    confirmLabel: String?,
+    confirmLabel: String,
     onConfirm: () -> Unit,
     dismissLabel: String,
     onDismiss: () -> Unit,
@@ -534,11 +537,9 @@ internal fun TourOfferCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text(dismissLabel) }
-                if (confirmLabel != null) {
-                    TextButton(onClick = onConfirm) { Text(confirmLabel) }
-                }
+                TextButton(onClick = onConfirm) { Text(confirmLabel) }
             }
         }
     }
@@ -706,6 +707,7 @@ internal fun LibraryCard(
     onUpload: ((String, Boolean) -> Unit)?,
     placement: Modifier,
     discSideInset: Dp,
+    onAccess: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val type = stringResource(if (item is LibraryItem.Animation) R.string.library_type_animation else R.string.library_type_toy)
@@ -782,6 +784,10 @@ internal fun LibraryCard(
                         if (inFeed) R.string.library_remove_feed else R.string.library_add_feed,
                         if (inFeed) Icons.Outlined.RemoveCircleOutline else Icons.Outlined.AddCircleOutline,
                     ) { choose { onFeed(item.feedId, !inFeed) } }
+                    if (onAccess != null && item is LibraryItem.Interactive &&
+                        remember(item.entry.toy.code) { usesToyAccess(item.entry.toy) }) {
+                        LibraryMenuItem(R.string.toy_data_access, Icons.Outlined.PrivacyTip) { choose(onAccess) }
+                    }
                     LibraryMenuItem(R.string.create_rename, Icons.Outlined.DriveFileRenameOutline) { choose(onRename) }
                     onDuplicate?.let { LibraryMenuItem(R.string.create_duplicate, Icons.Outlined.ContentCopy) { choose(it) } }
                     LibraryMenuItem(R.string.create_share, Icons.Outlined.Share) { choose(onShare) }
@@ -937,27 +943,21 @@ internal fun CreateEmptyState(onStart: () -> Unit, onImport: () -> Unit) {
                     Text(
                         stringResource(R.string.create_empty_title),
                         style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         stringResource(R.string.create_empty_body),
                         style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(20.dp))
                     Button(onClick = onStart, colors = filledButtonColors()) {
-                        Text(stringResource(R.string.create_empty_action))
+                        Text(stringResource(R.string.create_empty_action), textAlign = TextAlign.Center)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Button(onClick = onImport, colors = filledButtonColors()) {
-                        Icon(
-                            Icons.Outlined.FileOpen,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.create_import))
-                    }
+                    TextButton(onClick = onImport) { ImportLabel() }
                 }
             }
         }
@@ -966,17 +966,16 @@ internal fun CreateEmptyState(onStart: () -> Unit, onImport: () -> Unit) {
 
 @Composable
 private fun ImportButton(onImport: () -> Unit) {
-    Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 6.dp)) {
-        Button(onClick = onImport, colors = filledButtonColors()) {
-            Icon(
-                Icons.Outlined.FileOpen,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.create_import))
-        }
+    Row(Modifier.padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 6.dp)) {
+        Button(onClick = onImport, colors = filledButtonColors()) { ImportLabel() }
     }
+}
+
+@Composable
+private fun ImportLabel() {
+    Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(stringResource(R.string.create_import), textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -1051,32 +1050,18 @@ internal fun NewDesignFields(
     target: Set<PokemonCodename>,
     onTarget: (Set<PokemonCodename>) -> Unit,
 ) {
-    val kinds = NewItemKind.entries
     Column(Modifier.verticalScroll(rememberScrollState())) {
+        val nameError = if (kind == NewItemKind.TOY && name.trim().length > ToyStore.MAX_NAME) {
+            stringResource(R.string.create_toy_name_limit, ToyStore.MAX_NAME)
+        } else null
         DesignNameField(
             name = name,
             onName = onName,
             modifier = Modifier.fillMaxWidth(),
+            nameError = nameError,
         )
-        if (kind == NewItemKind.TOY && name.trim().length > ToyStore.MAX_NAME) {
-            Text(stringResource(R.string.create_toy_name_limit, ToyStore.MAX_NAME), color = MaterialTheme.colorScheme.error)
-        }
         Spacer(Modifier.height(16.dp))
-        NoRipple {
-            GlyphSegmentedRow(selected = kind.ordinal, count = kinds.size, modifier = Modifier.fillMaxWidth(), onCard = true) {
-                for (choice in kinds) {
-                    val selected = choice == kind
-                    SegmentedButton(
-                        selected = selected,
-                        onClick = { onKind(choice) },
-                        modifier = Modifier.demoTarget(DemoTarget.DIALOG_KIND, choice.ordinal),
-                        shape = glyphSegmentedShape(index = choice.ordinal, count = kinds.size),
-                        colors = glyphSegmentedColors(selected = selected, onCard = true),
-                        icon = glyphSegmentedIcon(selected),
-                    ) { Text(stringResource(choice.label)) }
-                }
-            }
-        }
+        NewDesignKind(kind, onKind)
         Spacer(Modifier.height(8.dp))
         Text(
             stringResource(kind.hint),
@@ -1100,7 +1085,7 @@ internal fun NewDesignFields(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Column {
+        Column(Modifier.selectableGroup()) {
             targetOptions.forEach { option ->
                 ChoiceRow(
                     label = targetLabel(option),
@@ -1125,12 +1110,53 @@ internal fun NewDesignFields(
 }
 
 @Composable
-private fun DesignNameField(name: String, onName: (String) -> Unit, modifier: Modifier = Modifier, maxLength: Int = DesignCodec.MAX_NAME_LENGTH) {
+private fun NewDesignKind(kind: NewItemKind, onKind: (NewItemKind) -> Unit) {
+    val kinds = NewItemKind.entries
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Keep the compact picker when the three labels fit without splitting words.
+        if (maxWidth < 240.dp * LocalDensity.current.fontScale) {
+            Column(Modifier.selectableGroup()) {
+                for (choice in kinds) {
+                    Box(Modifier.demoTarget(DemoTarget.DIALOG_KIND, choice.ordinal)) {
+                        ChoiceRow(stringResource(choice.label), choice == kind) { onKind(choice) }
+                    }
+                }
+            }
+        } else NoRipple {
+            GlyphSegmentedRow(selected = kind.ordinal, count = kinds.size, modifier = Modifier.fillMaxWidth(), onCard = true) {
+                for (choice in kinds) {
+                    val selected = choice == kind
+                    SegmentedButton(
+                        selected = selected,
+                        onClick = { onKind(choice) },
+                        modifier = Modifier.demoTarget(DemoTarget.DIALOG_KIND, choice.ordinal),
+                        shape = glyphSegmentedShape(index = choice.ordinal, count = kinds.size),
+                        colors = glyphSegmentedColors(selected = selected, onCard = true),
+                        icon = glyphSegmentedIcon(selected),
+                    ) { Text(stringResource(choice.label)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesignNameField(
+    name: String,
+    onName: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    maxLength: Int = DesignCodec.MAX_NAME_LENGTH,
+    nameError: String? = null,
+) {
     OutlinedTextField(
         value = name,
         onValueChange = { onName(it.replace('\n', ' ').take(maxLength)) },
-        modifier = modifier,
+        modifier = if (nameError == null) modifier else modifier.semantics { error(nameError) },
         label = { Text(stringResource(R.string.create_name_label)) },
+        isError = nameError != null,
+        supportingText = if (nameError == null) null else {
+            { Text(nameError, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        },
         singleLine = true,
     )
 }
@@ -1181,8 +1207,17 @@ private fun DeleteLibraryDialog(item: LibraryItem, onDismiss: () -> Unit, onConf
     GlyphAlertDialog(
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.create_delete_title, item.name.ifBlank { unnamed })) },
-        text = { Text(stringResource(if (isToy) R.string.library_delete_toy_body else R.string.create_delete_body)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.create_delete_title, item.name.ifBlank { unnamed }),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(stringResource(if (isToy) R.string.library_delete_toy_body else R.string.create_delete_body))
+            }
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.create_delete)) }
         },
@@ -1196,7 +1231,7 @@ private fun ImportFailedDialog(reason: String, onDismiss: () -> Unit) {
         modifier = Modifier.padding(vertical = DIALOG_VERTICAL_MARGIN),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.create_import_failed_title)) },
-        text = { Text(reason) },
+        text = { Text(reason, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.create_import_dismiss)) }
         },

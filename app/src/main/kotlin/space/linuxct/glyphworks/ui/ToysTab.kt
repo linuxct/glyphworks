@@ -79,6 +79,11 @@ import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.design.Design
 import space.linuxct.glyphworks.core.preview.ToyPreview
+import space.linuxct.glyphworks.screens.ToyScreen
+import space.linuxct.glyphworks.toyengine.Toy
+import space.linuxct.glyphworks.toyengine.ui.rememberPreviewData
+import space.linuxct.glyphworks.toyengine.ui.rememberPreviewSession
+import space.linuxct.glyphworks.toyengine.ui.rememberPreviewSources
 import space.linuxct.glyphworks.screens.ScreenRegistry
 import space.linuxct.glyphworks.review.reviewPromptWhenIdle
 import space.linuxct.glyphworks.ui.theme.GlyphSwitch
@@ -166,7 +171,16 @@ internal fun ToysTab(
     var dialogId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingOrder by rememberSaveable { mutableStateOf(false) }
     var explainingDisabled by rememberSaveable { mutableStateOf(false) }
-    val modalOpen = dialogId != null || editingOrder || explainingDisabled
+    val access = rememberToyAccess()
+    val modalOpen = dialogId != null || editingOrder || explainingDisabled || access.visible
+    fun playSelected() {
+        val id = deck.selectedId
+        when {
+            requestSelected -> openToyRequest(context)
+            FeedIds.kindOf(id) == FeedKind.TOY -> access.request(FeedIds.rawId(id)) { selectToy(id) }
+            else -> selectToy(id)
+        }
+    }
     var revision by remember { mutableIntStateOf(0) }
     var resumed by remember { mutableStateOf(false) }
     var motion by remember { mutableStateOf(ValueAnimator.areAnimatorsEnabled()) }
@@ -216,7 +230,9 @@ internal fun ToysTab(
             Toast.makeText(context, R.string.toys_keep_one, Toast.LENGTH_SHORT).show()
             return
         }
-        Core.prefs.putBoolean(PrefKeys.screenEnabled(id), checked)
+        if (checked && FeedIds.kindOf(id) == FeedKind.TOY) {
+            access.request(FeedIds.rawId(id)) { Core.prefs.putBoolean(PrefKeys.screenEnabled(id), true) }
+        } else Core.prefs.putBoolean(PrefKeys.screenEnabled(id), checked)
     }
     fun secondaryAction(id: String) {
         if (FeedIds.isFeed(id)) Core.setInFeed(id, false) else dialogId = id
@@ -262,9 +278,7 @@ internal fun ToysTab(
                         active = currentToy == deck.selectedId && enabled,
                         inRotation = enabled,
                         playLabelWidth = playLabelWidth,
-                        onPlay = {
-                            if (requestSelected) openToyRequest(context) else selectToy(deck.selectedId)
-                        },
+                        onPlay = { playSelected() },
                         onSecondary = ::secondaryAction,
                         onToggle = { toggle(deck.selectedId, it) },
                     )
@@ -307,9 +321,7 @@ internal fun ToysTab(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 ) {
                     if (!disabledSelected) TextButton(
-                        onClick = {
-                            if (requestSelected) openToyRequest(context) else selectToy(deck.selectedId)
-                        },
+                        onClick = { playSelected() },
                         enabled = requestSelected || enabled,
                     ) {
                         Icon(
@@ -355,7 +367,7 @@ internal fun ToysTab(
         if (id == DisabledToys.ID) {
             if (deck.disabledOrder.isEmpty()) {
                 LaunchedEffect(Unit) { dialogId = null }
-            } else {
+            } else if (!access.visible) {
                 DisabledToysDialog(deck.disabledOrder, feedEntries, panelSize, thumbnails,
                     onEnable = { toggle(it, true) }, onRemove = { Core.setInFeed(it, false) }, onDismiss = { dialogId = null })
             }
@@ -621,11 +633,22 @@ private fun rememberToyPlayer(
     running: Boolean,
     motion: Boolean,
 ): ToyPlayerState {
-    val state = remember(size) { ToyPlayerState(size) }
     val context = LocalContext.current
-    LaunchedEffect(id, size, revision, design, running, motion) {
-        if (!running) return@LaunchedEffect
-        val engine = ToyPreview(size, Core.prefs, design, cellularAvailable = id == "cellular" && context.canPreviewCellular(), feedScreen = Core::createFeedScreen)
+    // Only the foreground stage subscribes. Cards and off-screen thumbnails stay offline.
+    val custom = running && FeedIds.kindOf(id) == FeedKind.TOY
+    var selected by remember(id, revision, custom) { mutableStateOf<Toy?>(null) }
+    if (custom) LaunchedEffect(id, revision) {
+        selected = withContext(Dispatchers.IO) { Core.toyStore.load(FeedIds.rawId(id))?.toy }
+    }
+    val toy = selected
+    val sources = if (toy != null) rememberPreviewSources(FeedIds.rawId(id), toy) else null
+    val data = rememberPreviewData(rememberPreviewSession(sources))
+    val state = remember(size, id, sources) { ToyPlayerState(size) }
+    LaunchedEffect(id, size, revision, design, running, motion, toy, data) {
+        if (!running || (custom && toy == null)) return@LaunchedEffect
+        val engine = ToyPreview(size, Core.prefs, design, cellularAvailable = id == "cellular" && context.canPreviewCellular()) { feed ->
+            if (toy != null) ToyScreen(feed, data) { toy } else Core.createFeedScreen(feed)
+        }
         state.engine = engine
         try {
             engine.select(id)

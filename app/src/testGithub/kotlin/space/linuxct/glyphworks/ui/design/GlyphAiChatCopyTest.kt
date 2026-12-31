@@ -8,9 +8,11 @@ import space.linuxct.glyphworks.core.ai.ChatToolNote
 import space.linuxct.glyphworks.core.ai.ChatTrace
 import space.linuxct.glyphworks.core.ai.GlyphAiOrchestrator
 import space.linuxct.glyphworks.core.ai.GlyphAiTools
+import space.linuxct.glyphworks.core.ai.ToyAiTools
 
 class GlyphAiChatCopyTest {
     private val knownTools = listOf(
+        ToyAiTools.ANDROID,
         GlyphAiTools.GET_CURRENT_DESIGN,
         GlyphAiTools.APPLY_DESIGN,
         GlyphAiTools.VALIDATE_DESIGN,

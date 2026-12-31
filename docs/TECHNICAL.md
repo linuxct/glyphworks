@@ -21,10 +21,10 @@ A Jetpack Compose app styled to feel native to Nothing OS, with its tabs behind 
   The import action accepts both toys and designs. The first visit offers the guided design demo.
 - **Community** (GitHub build only) — browse public submissions, upload from the local library,
   or open your profile to manage what you’ve shared.
-- **Settings** — the **Initial setup** checklist, then the **App settings**: the key capture switch,
-  Menu mode, the 12-hour clock, the Glyph brightness, your creator name and the update check. The
-  checklist checks the always-on toy through the system's real toy binding. It collapses once every
-  row is a check mark, and opens again while a row is open.
+- **Settings** — **Initial setup** shows permissions and whether Nothing OS has connected to
+  the always-on toy. It expands when setup needs attention. **App settings** starts with
+  **Toy controls**. Options for the Essential Key appear when GlyphWorks handles key presses.
+  You can also adjust the clock, theme, brightness, timeout and creator name here.
 - **Tutorials** — short guides for the hard parts.
 
 ### Tutorials
@@ -116,7 +116,8 @@ The Play build excludes the assistant for designs and toys and the update checke
 holds `ai/`, `core/ai/`, `update/`, the AI dialogs and their strings; `src/play/` excludes them.
 Starting with 3.3.0, **Weather is in both flavours** and `INTERNET` is declared in the common
 manifest. Optional weather requests send approximate coordinates to Open-Meteo, which also receives
-the connection's IP address. The [privacy policy](privacy.md) describes those requests and caching.
+the connection's IP address. Both builds also support opt-in HTTPS JSON feeds for custom toys.
+The [privacy policy](privacy.md) describes those requests and caching.
 
 Review both merged manifests and the compiled Play classes when checking flavour separation.
 The Play APK should contain the weather client and the new listener, with no assistant or updater
@@ -313,3 +314,24 @@ community gallery get `DemoSensors`, a phone being turned and shaken for you, so
 A missing sensor reads as a phone lying still on a table. The editor offers them as a "Phone" kind of value
 and condition. Old saved toys that used one of these names as a variable would not parse, which is why the
 clock questions are `now_*` and not `hour` or `minute`.
+
+`system_read` accepts two kinds of keys. [GlyphWorks phone readings](../app/src/main/assets/phone-readings.html)
+include app-derived values such as `cell.bars` and external data such as `weather.temperature_c`.
+These are not Android API names. In **System data**, search by task to compare results. For example,
+Wi-Fi signal strength from Android is in dBm, while `wifi.bars` is scaled to 1–5. Changing to
+a platform read changes the key and can change the type, units and required access.
+
+For a custom query, give the public Android service class followed by a getter, e.g.
+`android.media.AudioManager.getStreamVolume(3)`. Each method must take no arguments or a
+single integer literal. Up to five steps are supported. Only a number, boolean or short string
+can reach the toy. Public scalar constants (`android.os.Build.MODEL`) and Java time reads
+(`java.time.LocalDate.now.getDayOfMonth`) work too. There’s no app class loading, access to
+contacts or file objects, or general-purpose method invocation. Android doesn’t certify that a
+method named like a getter has no side effects. Check the actual methods before granting access.
+
+Queries, URLs, JSON paths and fallbacks must be literals. A toy can declare 16 system reads and
+two public HTTPS URLs with up to eight fields each. The app checks all branches before playback.
+Approved feeds run independently of the toy’s conditions, without cookies, redirects or custom
+headers. Replies are limited to 64 KiB after decompression. Successful responses are cached in
+memory for 15 minutes; failed reads wait a minute before retrying. Stopping the toy cancels its reads.
+See [Toy builder](TOY_BUILDER.md#getting-data-onto-the-matrix) for working examples.

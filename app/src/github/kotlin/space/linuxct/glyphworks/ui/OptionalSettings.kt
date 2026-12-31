@@ -66,7 +66,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.Brush
@@ -200,8 +200,9 @@ private fun AiModelRow() {
     var model by remember {
         mutableStateOf(Core.prefs.getString(AiPrefKeys.MODEL, AiPrefKeys.MODEL_DEF))
     }
-    PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.AutoAwesome) }) {
-        Text(stringResource(R.string.pref_ai_model), style = MaterialTheme.typography.titleMedium)
+    val title = stringResource(R.string.pref_ai_model)
+    PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.ChatBubbleOutline) }) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
             stringResource(R.string.pref_ai_model_summary),
             style = MaterialTheme.typography.bodySmall,
@@ -214,11 +215,14 @@ private fun AiModelRow() {
                 model = it.replace('\n', ' ').take(ChatWire.MODEL_MAX_LENGTH)
                 Core.prefs.putString(AiPrefKeys.MODEL, model)
             },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            placeholder = { Text(stringResource(R.string.pref_ai_model_hint, ChatWire.MODEL)) },
-            // Resolved by the same function the request uses, so the two cannot disagree.
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = title },
+            placeholder = { Text(ChatWire.MODEL) },
             supportingText = {
-                Text(stringResource(R.string.pref_ai_model_current, ChatWire.resolveModel(model)))
+                val resolved = ChatWire.resolveModel(model)
+                Text(
+                    if (resolved == model) stringResource(R.string.pref_ai_model_hint, ChatWire.MODEL)
+                    else stringResource(R.string.pref_ai_model_current, resolved),
+                )
             },
             singleLine = true,
         )
@@ -232,8 +236,9 @@ private fun AiModelRow() {
 @Composable
 private fun AiRoundsRow() {
     val rounds by rememberPref(AiPrefKeys.MAX_ROUNDS) { it.aiMaxRounds() }
+    val title = stringResource(R.string.pref_ai_rounds)
     PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.Route) }) {
-        Text(stringResource(R.string.pref_ai_rounds), style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
             stringResource(R.string.pref_ai_rounds_summary),
             style = MaterialTheme.typography.bodySmall,
@@ -260,7 +265,7 @@ private fun AiRoundsRow() {
             // `steps` counts the detents between the two ends, not the selectable values.
             steps = (AiPrefKeys.MAX_ROUNDS_MAX - AiPrefKeys.MAX_ROUNDS_MIN) /
                 AiPrefKeys.MAX_ROUNDS_STEP - 1,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
         )
     }
 }
@@ -307,8 +312,9 @@ private fun AiEffortRow() {
         if (wasOpen && !open) focusManager.clearFocus()
         wasOpen = open
     }
+    val title = stringResource(R.string.pref_ai_effort)
     PrefRow(lines = PrefRowLines.THREE, leading = { PrefIcon(Icons.Outlined.Psychology) }) {
-        Text(stringResource(R.string.pref_ai_effort), style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
             stringResource(R.string.pref_ai_effort_summary),
             style = MaterialTheme.typography.bodySmall,
@@ -332,7 +338,8 @@ private fun AiEffortRow() {
                 readOnly = true,
                 modifier = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .semantics { contentDescription = title },
                 leadingIcon = if (effort.unverified) {
                     { UnverifiedEffortIcon() }
                 } else {
@@ -343,7 +350,6 @@ private fun AiEffortRow() {
                 supportingText = {
                     Text(stringResource(R.string.pref_ai_effort_current, effort.wire))
                 },
-                singleLine = true,
             )
             GlyphExposedDropdownMenu(
                 expanded = open,
@@ -391,7 +397,9 @@ private fun UpdateRow() {
     var state by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
 
     SetupRow(
-        title = stringResource(R.string.update_check_title),
+        title = stringResource(
+            if (state is UpdateUiState.Available) R.string.update_open_release else R.string.update_check_title,
+        ),
         subtitle = when (val s = state) {
             UpdateUiState.Idle -> stringResource(R.string.update_idle, installed)
             UpdateUiState.Checking -> stringResource(R.string.update_checking)

@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fh51cCbAgiKHHQT4RdSB+vVOGfVXwdnCBVBahifTSSA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Phone readings · GlyphWorks</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #fff; --ink: #17171c; --sub: #5a5a62; --line: #dedee6;
+  --soft: #f2f2fa; --outline: #83838c; --link: #294f8f;
+  --gutter: clamp(1rem, 5vw, 2rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #191c20; --ink: #eff0f7; --sub: #c5c6cc; --line: #3d4149;
+    --soft: #2e3138; --outline: #95979e; --link: #adcbff;
+  }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body {
+  margin: auto; max-width: 68rem; padding: 1.25rem var(--gutter) 3rem;
+  background: var(--page); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+h1, h2, h3, p, pre { margin: 0 }
+h1, h2 { font: 400 2rem/1.2 'NType82', Georgia, serif }
+h2 { font-size: 1.625rem }
+h3 { font-size: 1.125rem; line-height: 1.35; font-weight: 600 }
+p { margin-top: .5rem }
+a, summary { color: var(--link); text-underline-offset: .17em }
+summary { cursor: pointer; padding: .75rem 0; font-weight: 500 }
+summary:hover, a:hover { text-decoration: underline; text-decoration-thickness: .12em }
+a:active, summary:active { background: var(--soft) }
+:focus-visible { outline: .15rem solid var(--link); outline-offset: .15rem }
+code, pre { font-family: ui-monospace, 'Roboto Mono', monospace }
+code { font-size: .9em }
+pre {
+  margin-top: .75rem; background: var(--soft); border-radius: .65rem;
+  padding: .625rem .75rem; white-space: pre-wrap; user-select: all;
+}
+header { margin-bottom: .75rem }
+header p { max-width: 62ch }
+header details { margin-top: .25rem }
+header details[open] { padding-bottom: .75rem }
+#tools { padding: .5rem 0 }
+label { font-weight: 500 }
+input {
+  width: 100%; margin-top: .375rem; min-height: 3rem; padding: .625rem .75rem;
+  border: 1px solid var(--outline); border-radius: .75rem; background: var(--page);
+  font: inherit; color: inherit; appearance: none;
+}
+input::placeholder, .meta, .source, #matches { color: var(--sub) }
+#matches:not(:empty) { display: block; margin-top: .375rem }
+nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); column-gap: 1rem; margin-bottom: .75rem }
+nav a, .top, .use { display: inline-flex; align-items: center; min-height: 3rem; font-weight: 500 }
+nav a, .top { text-decoration: none }
+section { border-top: 1px solid var(--line); padding-bottom: .75rem }
+section, article, #index { scroll-margin-top: .5rem }
+.heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; padding-top: .75rem }
+.top, .meta, .source { font-size: .9375rem }
+section > p { margin: .25rem 0 .5rem }
+article { padding: 1rem 0 1.25rem }
+article:not([hidden]) ~ article { border-top: 1px solid var(--line) }
+h3 a { color: inherit; text-decoration: none }
+article:target h3 a { text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: .25em }
+.meta { margin-top: .25rem }
+.use {
+  margin: .75rem 1.25rem 0 0; border-radius: 2rem; background: var(--ink); color: var(--page);
+  padding: .5rem 1.25rem; text-decoration: none;
+}
+.use:active { background: var(--sub) }
+.embedded h1 { display: none }
+.embedded body { padding-top: 0 }
+@media (min-width: 52rem) {
+  body { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.4fr); column-gap: 3rem; padding-top: 2.5rem }
+  header { grid-column: 2; grid-row: 1 }
+  aside { grid-column: 1; grid-row: 1 / span 2; align-self: start }
+  main { grid-column: 2; grid-row: 2 }
+  nav { display: flex; flex-direction: column; align-items: start; margin-top: .75rem }
+  .heading { padding-top: 1.5rem; margin-bottom: .75rem }
+}
+@media (min-width: 52rem) and (min-height: 30rem) {
+  aside { position: sticky; top: .75rem }
+  .top { display: none }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Phone readings</h1>
+  <p>These are <strong>GlyphWorks keys</strong>, not Android methods. For example, GlyphWorks scales the phone’s signal to five bars and gets weather from Open-Meteo.</p>
+  <details>
+    <summary>How to read a value in a toy</summary>
+    <p>Put a <code>system_read</code> call in <code>on_tick()</code> to read the latest value. This toy shows the day of the month:</p>
+    <pre><code>def on_tick():
+ show_number(system_read("date.day", -1), 0)</code></pre>
+    <p>The last argument to <code>system_read</code> is the fallback. It must be a fixed number, text in quotes or <code>True</code>/<code>False</code>. You get it while waiting, without permission, or if the result is missing or of a different type. A fallback of <code>False</code> looks just like “off”.</p>
+    <p>System data and both toy previews show approved Android readings automatically. For a one-time check, tap <strong>Preview value</strong> in System data or <strong>Preview phone values</strong> in the enlarged preview. Opening this reference doesn’t request permissions or fetch data.</p>
+    <p>For a direct query, browse Android APIs in the builder. For example, <code>system_read("android.os.PowerManager.isPowerSaveMode", False)</code> calls <a href="https://developer.android.com/reference/android/os/PowerManager#isPowerSaveMode()">PowerManager.isPowerSaveMode()</a>. Some readings below use callbacks or calculations that a single getter can’t reproduce.</p>
+    <p>Applying a query yourself in Blocks or Code allows that query for this toy. Queries from downloads or assistant edits need your approval. Android permissions still apply.</p>
+  </details>
+</header>
+<aside id="index">
+  <div id="tools" hidden>
+    <label for="search">Search readings</label>
+    <input id="search" type="search" placeholder="Signal, date, °C…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <output id="matches" for="search"></output>
+  </div>
+  <nav aria-label="Reading groups" id="groups">
+    <a href="#cellular">Cellular</a>
+    <a href="#wireless">Wi-Fi &amp; hotspot</a>
+    <a href="#weather">Weather</a>
+    <a href="#device">Phone settings</a>
+    <a href="#power">Power &amp; data</a>
+    <a href="#clock">Date &amp; time</a>
+  </nav>
+</aside>
+<main>
+<section id="cellular">
+  <div class="heading"><h2>Cellular</h2><a class="top" href="#index">All groups</a></div>
+  <p>Allow Phone access (<code>READ_PHONE_STATE</code>). GlyphWorks follows the active data SIM, or the default data SIM if there’s no active one.</p>
+  <article id="cell.bars">
+    <h3><a href="#cell.bars">Cellular signal</a></h3>
+    <p class="meta">Number · 1 to 5 bars · Phone permission</p>
+    <pre><code>system_read("cell.bars", -1)</code></pre>
+    <p>GlyphWorks adds one to Android’s 0–4 level. The weakest level becomes 1, not 0. With no signal sample you get the fallback, here <code>-1</code>.</p>
+    <p class="source">Android level: <a href="https://developer.android.com/reference/android/telephony/SignalStrength#getLevel()">SignalStrength.getLevel()</a></p>
+  </article>
+  <article id="cell.network">
+    <h3><a href="#cell.network">Mobile network generation</a></h3>
+    <p class="meta">Text · Phone permission</p>
+    <pre><code>system_read("cell.network", "")</code></pre>
+    <p>GlyphWorks maps the radio type and Android’s display override to <code>2G</code>, <code>3G</code>, <code>4G</code> or <code>5G</code>. LTE is 4G unless the phone reports a 5G override. An unknown type returns the fallback.</p>
+    <p class="source">Android sources: <a href="https://developer.android.com/reference/android/telephony/TelephonyManager#getDataNetworkType()">TelephonyManager.getDataNetworkType()</a> and <a href="https://developer.android.com/reference/android/telephony/TelephonyDisplayInfo">TelephonyDisplayInfo</a></p>
+  </article>
+  <article id="cell.data_enabled">
+    <h3><a href="#cell.data_enabled">Mobile data switch</a></h3>
+    <p class="meta">True / False · Phone permission</p>
+    <pre><code>system_read("cell.data_enabled", False)</code></pre>
+    <p>True when the user has enabled mobile data for this SIM. That doesn’t mean the phone is using it or can reach the internet.</p>
+    <p class="source">Android callback: <a href="https://developer.android.com/reference/android/telephony/TelephonyCallback.UserMobileDataStateListener">UserMobileDataStateListener</a></p>
+  </article>
+</section>
+<section id="wireless">
+  <div class="heading"><h2>Wi-Fi &amp; hotspot</h2><a class="top" href="#index">All groups</a></div>
+  <p>GlyphWorks uses Android’s Wi-Fi and network state permissions. No location grant is needed for these readings.</p>
+  <article id="wifi.bars">
+    <h3><a href="#wifi.bars">Wi-Fi signal</a></h3>
+    <p class="meta">Number · 1 to 5 bars</p>
+    <pre><code>system_read("wifi.bars", -1)</code></pre>
+    <p>Android turns received signal strength (RSSI) into a level. GlyphWorks scales that level from 1 to 5 using the device’s maximum. A disconnected phone or invalid signal returns the fallback.</p>
+    <p class="source">Android sources: <a href="https://developer.android.com/reference/android/net/wifi/WifiManager#calculateSignalLevel(int)">WifiManager.calculateSignalLevel(int)</a> and <a href="https://developer.android.com/reference/android/net/wifi/WifiManager#getMaxSignalLevel()">getMaxSignalLevel()</a></p>
+  </article>
+  <article id="wifi.connected">
+    <h3><a href="#wifi.connected">Wi-Fi connection</a></h3>
+    <p class="meta">True / False</p>
+    <pre><code>system_read("wifi.connected", False)</code></pre>
+    <p>True when Wi-Fi reports <code>COMPLETED</code>. The phone may still be waiting for an IP address. This isn’t an internet check or the Wi-Fi switch.</p>
+    <p class="source">Android state: <a href="https://developer.android.com/reference/android/net/wifi/WifiInfo#getSupplicantState()">WifiInfo.getSupplicantState()</a></p>
+  </article>
+  <article id="hotspot">
+    <h3><a href="#hotspot">Wi-Fi hotspot</a></h3>
+    <p class="meta">True / False</p>
+    <pre><code>system_read("hotspot", False)</code></pre>
+    <p>True for Wi-Fi tethering, not a local-only hotspot or USB tethering. On Android 16 and later GlyphWorks checks tethered interfaces. On older versions it listens for hotspot broadcasts, so the state may be unknown until it changes.</p>
+    <p class="source">Android 16+ callback: <a href="https://developer.android.com/reference/android/net/TetheringManager.TetheringEventCallback">TetheringEventCallback</a></p>
+  </article>
+</section>
+<section id="weather">
+  <div class="heading"><h2>Weather</h2><a class="top" href="#index">All groups</a></div>
+  <p>Enable Weather and allow approximate location. GlyphWorks sends rounded coordinates to <a href="https://open-meteo.com/en/docs">Open-Meteo</a>. Only a <a href="#weather.status">weather.status</a> of <code>READY</code> or <code>STALE</code> can supply the other readings.</p>
+  <details>
+    <summary>Location, updates and data source</summary>
+    <p>While in use, Weather sends coordinates rounded to two decimal places over HTTPS. Open-Meteo also sees your IP address. These keys don’t give the toy your coordinates.</p>
+    <p>Weather normally refreshes every 15 minutes. It can reuse a reading for up to two hours. To follow location changes while locked, allow location all the time. Otherwise the app can refresh for the last known location.</p>
+    <p>Weather data by Open-Meteo, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+  </details>
+  <article id="weather.temperature_c">
+    <h3><a href="#weather.temperature_c">Air temperature</a></h3>
+    <p class="meta">Number · °C · Weather &amp; approximate location</p>
+    <pre><code>system_read("weather.temperature_c", -999)</code></pre>
+    <p>Open-Meteo’s <code>temperature_2m</code> is the air temperature two metres above ground. It’s always Celsius here, even if the Weather toy shows Fahrenheit. Use a fallback outside the temperature range.</p>
+  </article>
+  <article id="weather.condition">
+    <h3><a href="#weather.condition">Weather condition</a></h3>
+    <p class="meta">Text · Weather &amp; approximate location</p>
+    <pre><code>system_read("weather.condition", "")</code></pre>
+    <p>GlyphWorks maps Open-Meteo’s <code>weather_code</code> to <code>CLEAR</code>, <code>PARTLY_CLOUDY</code>, <code>CLOUDY</code>, <code>FOG</code>, <code>DRIZZLE</code>, <code>RAIN</code>, <code>SNOW</code> or <code>THUNDERSTORM</code>.</p>
+  </article>
+  <article id="weather.is_day">
+    <h3><a href="#weather.is_day">Daylight</a></h3>
+    <p class="meta">True / False · Weather &amp; approximate location</p>
+    <pre><code>system_read("weather.is_day", False)</code></pre>
+    <p>True when Open-Meteo’s <code>is_day</code> is 1 at the observation time. A stale reading can lag behind sunrise or sunset. Check the weather status to distinguish night from missing data.</p>
+  </article>
+  <article id="weather.pressure_hpa">
+    <h3><a href="#weather.pressure_hpa">Atmospheric pressure</a></h3>
+    <p class="meta">Number · hPa · Weather &amp; approximate location</p>
+    <pre><code>system_read("weather.pressure_hpa", -1)</code></pre>
+    <p>Open-Meteo’s <code>surface_pressure</code> in hectopascals at the location’s elevation, not sea-level pressure or the phone’s barometer. This optional field can be missing even when the weather is ready.</p>
+  </article>
+  <article id="weather.status">
+    <h3><a href="#weather.status">Weather status</a></h3>
+    <p class="meta">Text · GlyphWorks weather cache</p>
+    <pre><code>system_read("weather.status", "")</code></pre>
+    <p><code>READY</code> means current weather is available. <code>STALE</code> means the app is using an older observation. <code>LOADING</code> means it’s waiting for data.</p>
+    <p><code>DISABLED</code> means Weather is off. <code>NO_PERMISSION</code> means location access is missing. <code>NO_LOCATION</code> means the app has no usable location. <code>UNAVAILABLE</code> means there’s no usable weather report.</p>
+  </article>
+</section>
+<section id="device">
+  <div class="heading"><h2>Phone settings</h2><a class="top" href="#index">All groups</a></div>
+  <p>No extra permission prompt. These keys report the current state without changing it.</p>
+  <article id="airplane">
+    <h3><a href="#airplane">Airplane mode</a></h3>
+    <p class="meta">True / False</p>
+    <pre><code>system_read("airplane", False)</code></pre>
+    <p>True when Android’s airplane mode setting is 1. Wi-Fi can still be connected.</p>
+    <p class="source">Android setting: <a href="https://developer.android.com/reference/android/provider/Settings.Global#AIRPLANE_MODE_ON">Settings.Global.AIRPLANE_MODE_ON</a></p>
+  </article>
+  <article id="flashlight">
+    <h3><a href="#flashlight">Flashlight</a></h3>
+    <p class="meta">True / False</p>
+    <pre><code>system_read("flashlight", False)</code></pre>
+    <p>True if any camera reports its torch is on. If none are on but a torch is unavailable, you get the fallback. No camera images are read.</p>
+    <p class="source">Android callback: <a href="https://developer.android.com/reference/android/hardware/camera2/CameraManager.TorchCallback">CameraManager.TorchCallback</a></p>
+  </article>
+  <article id="ringer">
+    <h3><a href="#ringer">Ringer mode</a></h3>
+    <p class="meta">Text</p>
+    <pre><code>system_read("ringer", "")</code></pre>
+    <p>GlyphWorks converts Android’s normal, vibrate and silent modes to <code>SOUND</code>, <code>VIBRATE</code> and <code>SILENT</code>. This isn’t the media volume.</p>
+    <p class="source">Android number: <a href="https://developer.android.com/reference/android/media/AudioManager#getRingerMode()">AudioManager.getRingerMode()</a></p>
+  </article>
+</section>
+<section id="power">
+  <div class="heading"><h2>Power &amp; data</h2><a class="top" href="#index">All groups</a></div>
+  <p>No extra permission prompt.</p>
+  <article id="battery.watts">
+    <h3><a href="#battery.watts">Charging power</a></h3>
+    <p class="meta">Number · watts (W)</p>
+    <pre><code>system_read("battery.watts", -1)</code></pre>
+    <p>GlyphWorks estimates battery power from current and voltage at most once a second. This isn’t the charger’s rated power. You get the fallback when the battery isn’t charging or the measurements aren’t usable.</p>
+    <p class="source">Android sources: <a href="https://developer.android.com/reference/android/os/BatteryManager#BATTERY_PROPERTY_CURRENT_NOW">BatteryManager.BATTERY_PROPERTY_CURRENT_NOW</a> and <a href="https://developer.android.com/reference/android/os/BatteryManager#EXTRA_VOLTAGE">EXTRA_VOLTAGE</a></p>
+  </article>
+  <article id="network.received_bytes">
+    <h3><a href="#network.received_bytes">Data received since boot</a></h3>
+    <p class="meta">Number · bytes</p>
+    <pre><code>system_read("network.received_bytes", -1)</code></pre>
+    <p>Total bytes received across network interfaces since the phone started, not download speed or one app’s usage. GlyphWorks reports 0 if Android returns a negative counter, so 0 can also mean unsupported.</p>
+    <p class="source">Android counter: <a href="https://developer.android.com/reference/android/net/TrafficStats#getTotalRxBytes()">TrafficStats.getTotalRxBytes()</a></p>
+  </article>
+</section>
+<section id="clock">
+  <div class="heading"><h2>Date &amp; time</h2><a class="top" href="#index">All groups</a></div>
+  <p>No extra permission prompt. GlyphWorks applies the phone’s current UTC offset to its clock to get the local calendar date.</p>
+  <article id="date.day">
+    <h3><a href="#date.day">Day of the month</a></h3>
+    <p class="meta">Number · 1 to 31</p>
+    <pre><code>system_read("date.day", -1)</code></pre>
+    <p class="source">Local date: <a href="https://developer.android.com/reference/java/time/LocalDate#getDayOfMonth()">LocalDate.getDayOfMonth()</a></p>
+  </article>
+  <article id="date.month">
+    <h3><a href="#date.month">Month</a></h3>
+    <p class="meta">Number · January = 1, December = 12</p>
+    <pre><code>system_read("date.month", -1)</code></pre>
+    <p class="source">Local date: <a href="https://developer.android.com/reference/java/time/LocalDate#getMonthValue()">LocalDate.getMonthValue()</a></p>
+  </article>
+  <article id="date.year">
+    <h3><a href="#date.year">Calendar year</a></h3>
+    <p class="meta">Number · full year</p>
+    <pre><code>system_read("date.year", -1)</code></pre>
+    <p class="source">Local date: <a href="https://developer.android.com/reference/java/time/LocalDate#getYear()">LocalDate.getYear()</a></p>
+  </article>
+  <article id="date.weekday">
+    <h3><a href="#date.weekday">Day of the week</a></h3>
+    <p class="meta">Number · Monday = 1, Sunday = 7</p>
+    <pre><code>system_read("date.weekday", -1)</code></pre>
+    <p class="source">Local date: <a href="https://developer.android.com/reference/java/time/LocalDate#getDayOfWeek()">LocalDate.getDayOfWeek()</a>, then <a href="https://developer.android.com/reference/java/time/DayOfWeek#getValue()">DayOfWeek.getValue()</a></p>
+  </article>
+  <article id="date.day_of_year">
+    <h3><a href="#date.day_of_year">Day of the year</a></h3>
+    <p class="meta">Number · 1 to 365, or 366 in leap years</p>
+    <pre><code>system_read("date.day_of_year", -1)</code></pre>
+    <p class="source">Local date: <a href="https://developer.android.com/reference/java/time/LocalDate#getDayOfYear()">LocalDate.getDayOfYear()</a></p>
+  </article>
+  <article id="time.unix">
+    <h3><a href="#time.unix">Unix time</a></h3>
+    <p class="meta">Number · whole seconds</p>
+    <pre><code>system_read("time.unix", -1)</code></pre>
+    <p>Seconds since 1 January 1970 at 00:00 UTC. GlyphWorks divides the wall clock’s milliseconds by 1,000 and rounds down. Changing time zones alone doesn’t change this value.</p>
+    <p class="source">Java clock: <a href="https://developer.android.com/reference/java/lang/System#currentTimeMillis()">System.currentTimeMillis()</a></p>
+  </article>
+  <article id="time.utc_offset_minutes">
+    <h3><a href="#time.utc_offset_minutes">UTC offset</a></h3>
+    <p class="meta">Number · signed minutes</p>
+    <pre><code>system_read("time.utc_offset_minutes", -1)</code></pre>
+    <p>The phone’s time zone offset plus daylight saving time. East of UTC is positive: UTC+05:30 gives <code>330</code>.</p>
+    <p class="source">Java calendar: <a href="https://developer.android.com/reference/java/util/Calendar#ZONE_OFFSET">Calendar.ZONE_OFFSET</a> and <a href="https://developer.android.com/reference/java/util/Calendar#DST_OFFSET">DST_OFFSET</a></p>
+  </article>
+</section>
+</main>
+<script>
+'use strict';
+const page = new URL(document.baseURI);
+const embedded = page.origin === 'https://appassets.androidplatform.net';
+const search = document.getElementById('search');
+const matches = document.getElementById('matches');
+const groups = document.getElementById('groups');
+const normalize = text => text.toLowerCase().replace(/[\s._\-‑]+/g, '');
+const readings = Array.from(document.querySelectorAll('article'), article => {
+  const group = article.parentElement.querySelector('h2').textContent;
+  const text = normalize((group.includes('&') ? '' : group) + article.textContent);
+  if (embedded) {
+    const use = document.createElement('a');
+    use.className = 'use';
+    use.href = '?use=' + article.id;
+    use.textContent = 'Use reading';
+    use.setAttribute('aria-label', 'Use reading: ' + article.querySelector('h3').textContent);
+    const index = document.createElement('a');
+    index.className = 'top';
+    index.href = '#index';
+    index.textContent = 'All groups';
+    article.append(use, index);
+  }
+  return {article, text};
+});
+function filter() {
+  const terms = search.value.toLowerCase().trim().split(/\s+/).map(normalize).filter(Boolean);
+  let count = 0;
+  for (const {article, text} of readings) {
+    article.hidden = !terms.every(term => text.includes(term));
+    if (!article.hidden) count++;
+  }
+  for (const section of document.querySelectorAll('section')) {
+    section.hidden = !section.querySelector('article:not([hidden])');
+  }
+  groups.hidden = terms.length > 0;
+  matches.textContent = !terms.length ? '' : !count ? 'No readings found. Try a name or key.' :
+    count === 1 ? '1 reading' : count + ' readings';
+}
+search.addEventListener('input', () => {
+  filter();
+  if (matchMedia('(min-width: 52rem)').matches) window.scrollTo(0, 0);
+});
+search.addEventListener('keydown', event => {
+  if (event.key === 'Enter') search.blur();
+});
+for (const link of document.querySelectorAll('.top')) {
+  link.addEventListener('click', () => { search.value = ''; filter(); });
+}
+window.addEventListener('hashchange', () => {
+  const target = document.getElementById(location.hash.slice(1));
+  if (target && target.closest('[hidden]')) {
+    search.value = '';
+    filter();
+    target.scrollIntoView();
+  }
+});
+document.getElementById('tools').hidden = false;
+if (embedded) {
+  document.documentElement.classList.add('embedded');
+  if (page.hash) document.getElementById(page.hash.slice(1))?.scrollIntoView();
+}
+</script>
+</body>
+</html>

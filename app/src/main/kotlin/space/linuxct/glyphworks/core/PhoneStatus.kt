@@ -1,5 +1,7 @@
 package space.linuxct.glyphworks.core
 
+import kotlinx.coroutines.flow.StateFlow
+
 enum class PhoneStatusKind(val id: String) {
     CELLULAR("cellular"), WIFI("wifi"), RINGER("ringer"), AIRPLANE("airplane"),
     FLASHLIGHT("flashlight"), HOTSPOT("hotspot");
@@ -18,6 +20,8 @@ data class PhoneStatusSnapshot(
     val airplane: Boolean? = null,
     val flashlight: Boolean? = null,
     val hotspot: Boolean? = null,
+    /** Initial observation is still in progress. A missing value otherwise means unavailable. */
+    val pending: Set<PhoneStatusKind> = emptySet(),
 ) {
     fun toggle(kind: PhoneStatusKind): Boolean? = when (kind) {
         PhoneStatusKind.AIRPLANE -> airplane
@@ -33,6 +37,9 @@ internal const val PHONE_STATUS_TRANSITION_MS = 850L
 
 fun interface PhoneStatusPort {
     fun snapshot(): PhoneStatusSnapshot
+
+    /** Callback-backed ports expose changes after a non-blocking snapshot starts observation. */
+    val updates: StateFlow<PhoneStatusSnapshot>? get() = null
 }
 
 internal val NoPhoneStatusPort: PhoneStatusPort = object : PhoneStatusPort {

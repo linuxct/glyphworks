@@ -34,6 +34,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import space.linuxct.glyphworks.FakePrefs
+import space.linuxct.glyphworks.toyengine.LiveToyData
+import space.linuxct.glyphworks.toyengine.ToyAccess
+import space.linuxct.glyphworks.toyengine.ToyRequests
+import space.linuxct.glyphworks.toyengine.editor.ToyEditorState
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyFrame
 import space.linuxct.glyphworks.toyengine.cellId
@@ -47,6 +52,63 @@ class ToyCornerPreviewTest {
     private var activity: ActivityController<ComponentActivity>? = null
 
     @After fun tearDown() { activity?.pause()?.stop()?.destroy() }
+
+    @Test fun cornerAndDialogFollowApprovalAndOnlyUseTheReviewedSources() {
+        val toy = Toy(code = """
+            def on_start():
+             saver=system_read("android.os.PowerManager.isPowerSaveMode",False)
+             rate=web_json("https://example.org/rates","value",-1)
+             if saver and rate==42:
+              dot=poly((6,6))
+        """.trimIndent())
+        val prefs = FakePrefs()
+        val holder = EditorHolder(ToyEditorState(toy))
+        val fetched = java.util.concurrent.atomic.AtomicInteger()
+        val resolved = java.util.concurrent.atomic.AtomicInteger()
+        val reply = kotlinx.coroutines.CompletableDeferred<Map<String, Any>>()
+        val provider = LiveToyData(prefs, {
+            resolved.incrementAndGet()
+            return@LiveToyData { true }
+        }, { _, _ ->
+            fetched.incrementAndGet()
+            reply.await()
+        })
+        host {
+            ToyPreviewSources("mine", holder, provider) {
+                @Suppress("UNUSED_VARIABLE") val revision = holder.rev
+                ToyCornerPreview(holder.state.toy)
+            }
+        }
+        val mini = compose.onNodeWithTag("toy-corner-preview")
+        fun lit(): Boolean {
+            val image = mini.captureToImage().asAndroidBitmap()
+            return Color.red(image.getPixel(image.width / 2, image.height / 2)) > 200
+        }
+        assertTrue(!lit() && resolved.get() == 0 && fetched.get() == 0)
+        compose.runOnIdle { ToyAccess.allow(prefs, "mine", ToyRequests.from(toy)) }
+        compose.waitForIdle()
+        compose.waitUntil(3000) { fetched.get() > 0 && resolved.get() > 0 }
+        assertTrue("Unexpected subscriptions: $fetched HTTP, $resolved Android", fetched.get() == 1 && resolved.get() == 1)
+        assertTrue(!lit())
+        reply.complete(mapOf("value" to 42L))
+        compose.waitUntil(3000) { lit() }
+        mini.performClick()
+        compose.onNodeWithText("Using approved data sources").assertIsDisplayed()
+        compose.onNodeWithTag("preview-phone-values").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close preview").performClick()
+        assertTrue(lit())
+        compose.runOnIdle { holder.run { holder.state.setCode(toy.code.replace("value", "different")) } }
+        compose.waitUntil(3000) { !lit() }
+        compose.runOnIdle { holder.undo() }
+        compose.waitUntil(3000) { lit() }
+        assertTrue(fetched.get() == 1)
+        compose.runOnIdle { ToyAccess.revoke(prefs, "mine") }
+        compose.waitUntil(3000) { !lit() }
+        mini.performClick()
+        compose.onNodeWithTag("preview-phone-values").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Close preview").performClick()
+        assertTrue(fetched.get() == 1 && resolved.get() == 2)
+    }
 
     @Test fun liveCornerAndDialogShareRuntimeUntilRestart() {
         val toy = Toy(

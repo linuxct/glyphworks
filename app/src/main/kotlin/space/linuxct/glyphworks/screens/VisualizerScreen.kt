@@ -8,8 +8,8 @@ import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
 import space.linuxct.glyphworks.matrix.MatrixCanvas
 import kotlin.math.roundToInt
 
-/** Both visualizer surfaces use the same opt-in. Only an eligible screen calls this. */
-internal fun ScreenContext.handleVisualizerPress(): Boolean {
+/** Shared by Now Playing, Music Visualizer and the visible music layer in Ambient. */
+internal fun ScreenContext.handleMediaPress(): Boolean {
     if (!prefs.getBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, PrefKeys.VISUALIZER_MEDIA_CONTROL_DEF)) return false
     ports.mediaControl.togglePlayPause()
     return true
@@ -33,7 +33,7 @@ class VisualizerScreen : GlyphScreen {
 
     override fun onEvent(event: String) {
         when (event) {
-            Events.CHANGE -> ctx?.handleVisualizerPress()
+            Events.CHANGE -> ctx?.handleMediaPress()
             Events.AOD -> ctx?.prefs?.putBoolean(PrefKeys.VISUALIZER_AOD_HINT, true)
         }
     }

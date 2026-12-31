@@ -29,7 +29,7 @@ Using a custom ROM on one of those phones? If it supports Nothing’s Glyph Matr
 As far as Nothing OS is concerned, GlyphWorks is **one** always-on Glyph Toy. Within GlyphWorks you have [29 to choose from](docs/TOYS.md), plus any you make yourself.
 
 - In **Dino Run**, tap **Play on Glyph**, turn your phone over and press the key to start. Press again to jump over the cacti. When you hit one, your score blinks on the matrix.
-- Under **Ambient → Toy settings**, pick the clock, your notification count and [the weather](art/screenshots/weather.png). Switch between them with the key or let them alternate every 15 seconds. Enable **Show charging wattage while charging** in **Battery settings** to see how much power the phone is drawing when plugged in.
+- Under **Ambient → Toy settings**, pick the clock, your notification count and [the weather](art/screenshots/weather.png). Switch between them with the key or let them alternate every 15 seconds. Enable **Show charging wattage** in **Battery settings** to see how much power the phone is drawing when plugged in.
 - **Now Playing** scrolls the song title and artist across the matrix. If you prefer the music visualiser, Ambient can switch to it when you play music.
 
 These screenshots are from my (4a) Pro. GlyphWorks follows the phone’s light and dark themes. If you’re still on Nothing OS 4, you can also enable **Nothing OS 5’s Lucent theme** in Settings.
@@ -43,7 +43,7 @@ Select **GlyphWorks** as your always-on Glyph Toy in Nothing OS. On the **Phone 
 
 You can revisit the setup guide under **Settings → Initial setup**. Dino Run works without microphone, location or notification access.
 
-Already use Tasker or Key Mapper for the Essential Key? Choose **Use Tasker instead** during setup or in **Settings → Automation**. You can keep your music or flashlight shortcuts and [forward just the presses you want to GlyphWorks](docs/AUTOMATION.md), without enabling its accessibility service. If you only want play/pause on the matrix, turn on **Single press plays or pauses media** in **Music Visualizer → Toy settings** instead.
+Already use Tasker or Key Mapper for the Essential Key? In **Settings → Toy controls**, choose **Tasker only** to keep your shortcuts and [forward just the presses you want to GlyphWorks](docs/AUTOMATION.md). You won’t need the GlyphWorks accessibility service. For play/pause alone, open **Toy settings** in **Now Playing** or **Music Visualizer** and turn on **Play or pause on a single press**.
 
 <details>
 <summary><strong>Essential Key shortcuts, changing the order and turning the matrix off</strong></summary>
@@ -75,11 +75,13 @@ Try **Heart**. Tap the little preview in the corner, then **Press**. See how it 
   <a href="art/screenshots/fastheart.png"><img src="art/screenshots/fastheart.png" width="29%" alt="Heart running in the toy builder with Press and Restart controls"></a>
 </p>
 
-As for **Snake**, each press turns it 90° to the right. If you’d rather have it turn left, have a look at `on_press()` in the [example](app/src/main/kotlin/space/linuxct/glyphworks/toyengine/ToySamples.kt#L162-L165). In the app, open **Snake → Switch to code** and change it right there on your phone.
+As for **Snake**, each press turns it 90° to the right. If you’d rather have it turn left, have a look at `on_press()` in the [example](app/src/main/kotlin/space/linuxct/glyphworks/toyengine/ToySamples.kt#L164-L167). In the app, open **Snake → Switch to code** and change it right there on your phone.
 
 To start from scratch, tap **+** and choose **Static**, **Dynamic** or **Toy**. The [toy builder](docs/TOY_BUILDER.md) can also use the phone’s sensors. Try tilting the phone with **Marble** running on the matrix.
 
-On the GitHub version, you can also tap the sparkles to the right of the eye icon in the top bar and ask the assistant to make the change for you. Try “Make Snake turn left when I press the button”. Tap the preview in the chat to give it a go. You can [undo the whole edit](docs/TOY_BUILDER.md) in one tap.
+If you’d rather have the matrix show you something useful, open **Local Weather (°C)**, **Cell Signal** or **USD to EUR**. [Here’s how to change the currency pair or put the day of the month on the matrix](docs/TOY_BUILDER.md#getting-data-onto-the-matrix).
+
+On the GitHub version, open the toy assistant from the chat bubble in the top bar and ask it to make the change for you. Try “Make Snake turn left when I press the button”. Tap the preview in the chat to give it a go. You can [undo the whole edit](docs/TOY_BUILDER.md) in one tap.
 
 ### The rocket at the top of this page
 
@@ -95,6 +97,8 @@ The accessibility service recognises Essential Key presses and can dismiss Essen
 The music visualiser needs Android’s microphone permission to analyse the audio **playing on your phone**. It doesn’t record you. Notification access lets GlyphWorks count dismissible notifications and read the track and artist from your media player. It doesn’t read your messages.
 
 Weather is optional. It sends approximate coordinates to [Open-Meteo](https://open-meteo.com/), which also receives your IP address. Grant background location only if you’d like Weather to follow you while the phone is locked.
+
+Custom toys can also read public APIs. You get to review the URLs and Android queries first. As with Weather, each site sees your IP address.
 
 There are no ads, analytics or crash-report uploads. The [privacy policy](docs/privacy.md) also covers GitHub update checks, what the assistant sends to OpenAI and how Community submissions are reviewed.
 

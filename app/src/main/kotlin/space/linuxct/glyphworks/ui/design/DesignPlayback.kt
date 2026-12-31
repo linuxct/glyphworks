@@ -1,5 +1,6 @@
 package space.linuxct.glyphworks.ui.design
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -193,6 +194,7 @@ internal fun FloatingLivePreview(state: EditorState, modifier: Modifier = Modifi
     }
 
     var expanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = expanded) { expanded = false }
     val morphSpring by animateFloatAsState(
         targetValue = if (expanded) 1f else 0f,
         animationSpec = PREVIEW_MORPH_SPEC,

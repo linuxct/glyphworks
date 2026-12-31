@@ -17,6 +17,8 @@ fun actionOf(n: TNode): Action? = when (n) {
         is MethodCall -> if (c.name in setOf("move", "set_pos", "destroy")) Action.MOVE_POLY else null
         is Call -> when (c.fn) {
             "show_frame" -> Action.SHOW_FRAME
+            "show_number" -> Action.SHOW_NUMBER
+            "show_text" -> Action.SHOW_TEXT
             "play_anim" -> Action.PLAY_ANIM
             "stop" -> Action.STOP
             "wait" -> Action.WAIT
@@ -36,6 +38,8 @@ fun titleRes(a: Action?): Int = when (a) {
     Action.MOVE_POLY -> R.string.toy_act_move
     Action.FOR_EACH -> R.string.toy_act_for
     Action.SHOW_FRAME -> R.string.toy_act_show
+    Action.SHOW_NUMBER -> R.string.toy_act_show_number
+    Action.SHOW_TEXT -> R.string.toy_act_show_text
     Action.PLAY_ANIM -> R.string.toy_act_play
     Action.STOP -> R.string.toy_act_stop
     Action.WAIT -> R.string.toy_act_wait
@@ -58,19 +62,34 @@ fun kindRes(k: ExprKind): Int = when (k) {
     ExprKind.TOUCHING -> R.string.toy_k_touch
     ExprKind.ANIM_DONE -> R.string.toy_k_animdone
     ExprKind.SENSOR -> R.string.toy_k_sensor
+    ExprKind.SYSTEM_READ -> R.string.toy_k_system
+    ExprKind.WEB_JSON -> R.string.toy_k_web
+}
+
+/** Show the useful part of a data read first; the editor has the full URL and fallback. */
+internal fun expressionSummary(e: Expr): String = when {
+    e is Call && e.fn == "system_read" -> {
+        val key = (e.args[0] as StrLit).v
+        phoneReadings[key]?.title ?: key.removePrefix("android.").removePrefix("java.time.")
+    }
+    e is Call && e.fn == "web_json" -> {
+        val host = (e.args[0] as StrLit).v.substringAfter("://").substringBefore('/').substringBefore('?')
+        "${(e.args[1] as StrLit).v} · $host"
+    }
+    else -> ExprKinds.pretty(e)
 }
 
 /** The second line of a node row: what it does, in words and spaced maths, never minified code. */
 fun detailOf(n: TNode): String = when (n) {
-    is TIf -> ExprKinds.pretty(n.branches.first().cond)
-    is TWhile -> "${ToySerializer.num(n.every)} s · " + ExprKinds.pretty(n.cond) + if (n.mode == LoopMode.ASYNC) " · async" else ""
+    is TIf -> expressionSummary(n.branches.first().cond)
+    is TWhile -> "${ToySerializer.num(n.every)} s · " + expressionSummary(n.cond) + if (n.mode == LoopMode.ASYNC) " · async" else ""
     is TFor -> (n.tag?.takeIf { it.isNotEmpty() } ?: "*") + " → " + n.v
     is TSet -> when (val v = n.value) {
         is Call -> if (v.fn == "poly") {
             val pts = v.args.count { it is Point }
             val tag = (v.kwargs.firstOrNull { it.first == "tag" }?.second as? StrLit)?.v
             ExprKinds.pretty(n.target) + " · $pts pt" + (if (pts == 1) "" else "s") + (tag?.let { " · $it" } ?: "")
-        } else ExprKinds.pretty(n.target) + " = " + ExprKinds.pretty(v)
+        } else ExprKinds.pretty(n.target) + " = " + expressionSummary(v)
         else -> ExprKinds.pretty(n.target) + " = " + ExprKinds.pretty(v)
     }
     is TDo -> when (val c = n.call) {
@@ -81,6 +100,8 @@ fun detailOf(n: TNode): String = when (n) {
         }
         is Call -> when (c.fn) {
             "stop" -> ""
+            "show_number", "show_text" -> expressionSummary(c.args[0])
+            "system_read", "web_json" -> expressionSummary(c)
             "wait" -> (c.args.firstOrNull()?.let { ExprKinds.pretty(it) } ?: "") + " s"
             "game_mode" -> if ((c.args.firstOrNull() as? BoolLit)?.v == false) "off" else "on"
             else -> c.args.joinToString(", ") { ExprKinds.pretty(it) }

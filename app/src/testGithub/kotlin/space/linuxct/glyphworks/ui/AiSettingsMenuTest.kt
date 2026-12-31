@@ -15,12 +15,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,7 +49,7 @@ import kotlin.math.abs
 class AiSettingsMenuTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun effortMenuLeavesSurroundingSettingsSharp() {
+    private fun withSettings(test: (ComponentActivity) -> Unit) {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val field = Core::class.java.getDeclaredField("prefs").apply { isAccessible = true }
         val previous = field.get(null)
@@ -60,6 +65,38 @@ class AiSettingsMenuTest {
                     }
                 }
             }
+            test(activity.get())
+        } finally {
+            activity.close()
+            field.set(null, previous)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h520dp-notnight-xhdpi", fontScale = 1.8f)
+    fun readOnlyEffortWrapsAndTheWarningRemainsReachable() = withSettings {
+        fun capture(page: String) {
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            val output = File("build/reports/assistant/settings-$page.png")
+            output.parentFile!!.mkdirs()
+            output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        compose.onNodeWithContentDescription("Assistant model").assertIsDisplayed()
+        capture("model")
+        val field = compose.onNodeWithText("Medium (default)").performScrollTo().assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertTrue("The non-editable selection must be readable without panning", !layouts.first().hasVisualOverflow)
+        capture("effort")
+        field.performClick()
+        compose.onNodeWithText("Ultra").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Sends effort “ultra”").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("May not be supported by every model").assertIsDisplayed()
+        capture("warning")
+    }
+
+    @Test fun effortMenuLeavesSurroundingSettingsSharp() {
+        withSettings { activity ->
             // Measure actual underlying text, not the foreground dropdown labels or its tint.
             fun headingEdge(): Int {
                 val bitmap = compose.onNodeWithText("AI settings").captureToImage().asAndroidBitmap()
@@ -86,7 +123,7 @@ class AiSettingsMenuTest {
             val high = compose.onNodeWithText("High")
             high.assertIsDisplayed()
             assertTrue("Opening a compact menu blurred the whole settings page", headingEdge() > sharp * 0.9f)
-            val popup = WindowInspector.getGlobalWindowViews().last { it.isShown && it !== activity.get().window.decorView }
+            val popup = WindowInspector.getGlobalWindowViews().last { it.isShown && it !== activity.window.decorView }
             val menu = popup.captureMenuPixels()
             assertEquals("Underlying settings can bleed through the menu", 255,
                 Color.alpha(menu.getPixel(menu.width / 2, menu.height / 2)))
@@ -102,9 +139,6 @@ class AiSettingsMenuTest {
             compose.mainClock.autoAdvance = true
             compose.onNodeWithText("Sends effort “high”").assertIsDisplayed()
             assertTrue("Dismissing the menu must restore legibility", headingEdge() > sharp * 0.9f)
-        } finally {
-            activity.close()
-            field.set(null, previous)
         }
     }
 }

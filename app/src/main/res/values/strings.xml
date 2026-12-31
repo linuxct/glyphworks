@@ -27,59 +27,63 @@
     <!-- Onboarding -->
     <string name="onb_back">Back</string>
     <string name="onb_next">Next</string>
-    <string name="onb_done">Get started</string>
+    <string name="onb_done">Done</string>
 
-    <string name="onb_key_title">Take over the Essential Key</string>
+    <string name="onb_key_title">Control toys with the Essential Key</string>
     <!-- Deliberately short: the disclosure card immediately below says all of
          this properly, and a long lead-in only pushes the disclosure further
          down the first screen of the app. -->
-    <string name="onb_key_body">The Essential Key is how you drive the toys on the back of your phone. GlyphWorks needs an accessibility service to see that key — here is exactly what it does, and what it does not.</string>
-    <string name="onb_key_status_on">Listener running — the Essential Key is yours</string>
-    <string name="onb_key_status_off">Listener off — enable it now or skip for later</string>
+    <string name="onb_key_body">To use the key, enable the GlyphWorks accessibility service. You can skip this step and still use the toys.</string>
+    <string name="onb_key_status_on">Essential Key listener enabled</string>
+    <string name="onb_key_status_unchanged">No change. The Essential Key listener is still enabled.</string>
+    <string name="onb_key_status_off">Essential Key listener off</string>
 
-    <string name="onb_toy_title">Put GlyphWorks on the matrix</string>
-    <string name="onb_toy_body">Nothing OS shows one Glyph Toy at a time. Select “GlyphWorks” as your always-on toy and every screen in this app — clock, compass, dice, visualizer and friends — takes over the matrix, Always-On Display included.</string>
+    <string name="onb_toy_title">Set your always-on Glyph Toy</string>
+    <string name="onb_toy_body">Nothing OS shows one Glyph Toy at a time. Choose GlyphWorks to use all your toys on the matrix, even on the Always-On Display.</string>
     <string name="onb_toy_open">Open Glyph settings</string>
-    <string name="onb_toy_hint">Pick “GlyphWorks” in the list that opens, then come back here.</string>
+    <string name="onb_toy_hint">Select “GlyphWorks” in the list, then return here.</string>
 
-    <string name="onb_perms_title">A few small favours</string>
-    <string name="onb_perms_body">These permissions are optional. Each row explains which toys use it. You can skip any of them and change your choice later.</string>
+    <string name="onb_perms_title">Optional permissions</string>
+    <string name="onb_perms_body">Allow only what your toys need. You can change these choices later in Settings → Initial setup.</string>
     <string name="onb_perm_notif">Post notifications</string>
-    <string name="onb_perm_notif_why">Lets the Timer show its finished notification and GlyphWorks announce new releases. Notifications and Now Playing use separate notification access.</string>
+    <string name="onb_perm_notif_why">Get alerts when the Timer finishes or a new release is available. Notifications and Now Playing need separate notification access.</string>
     <string name="onb_perm_mic">Microphone</string>
-    <string name="onb_perm_mic_why">The Music Visualizer dances to what’s playing. Audio is analysed on-device, never stored, never sent anywhere.</string>
+    <string name="onb_perm_mic_why">Music Visualizer reacts to sound. Audio is analysed on your phone, never stored or sent anywhere.</string>
     <string name="onb_perm_loc">Approximate location</string>
-    <string name="onb_perm_loc_why">Corrects the Compass, anchors Solar Path, and finds local weather when you enable Weather. Weather sends approximate coordinates to Open-Meteo; its settings explain optional location access while locked.</string>
+    <string name="onb_perm_loc_why">Improves Compass accuracy and sets your location for Solar Path. If you enable Weather, it sends approximate coordinates to Open-Meteo. Access while locked is optional.</string>
     <string name="onb_perm_alarm">Exact alarms</string>
-    <string name="onb_perm_alarm_why">Guarantees the Timer chime lands on the second, even when the phone is dozing.</string>
+    <string name="onb_perm_alarm_why">Helps the Timer ring on time, even when your phone is asleep.</string>
 
-    <string name="onb_mode_title">How should the Key behave?</string>
-    <string name="onb_mode_body">The listener is on. Two things left: let the key actually reach GlyphWorks, then decide what a press does. Both can be changed later from the main screen.</string>
+    <string name="onb_mode_title">Set up the Essential Key</string>
+    <string name="onb_mode_body">The listener is on. Adjust two Nothing OS settings, then choose how to switch toys.</string>
     <string name="onb_mode_regular">Regular mode</string>
-    <string name="onb_mode_regular_desc">Press once for the toy’s action, twice to jump to the next toy, three times to return to the background toy. Fast, and kind to muscle memory.</string>
-    <string name="onb_mode_how">How do they work?</string>
+    <string name="onb_mode_regular_desc">Press twice to switch to the next toy.</string>
+    <string name="onb_mode_how">See both modes in action</string>
 
     <!-- Key-mode page, above the two choices: the system setting that has to be
          changed before either mode does anything. -->
-    <string name="onb_mode_handover_title">First: let the key reach this app</string>
-    <string name="onb_mode_handover_body">Out of the box, Nothing OS acts on the Essential Key itself — Essential Space opens before GlyphWorks ever sees the press. Two settings fix that, and neither disables Essential Space.</string>
-    <string name="onb_mode_handover_action">Show me how</string>
-    <string name="onb_mode_choose">Then: pick your pressing style</string>
+    <string name="onb_mode_handover_title">Let GlyphWorks receive key presses</string>
+    <string name="onb_mode_handover_body">Nothing OS may open Essential Space before GlyphWorks receives a press. You can prevent this without disabling Essential Space.</string>
+    <string name="onb_mode_handover_action">Show setup steps</string>
+    <string name="onb_mode_choose">How to switch toys</string>
     <string name="onb_mode_menu">Menu mode</string>
-    <string name="onb_mode_menu_desc">Double-press opens a blinking toy selector on the matrix; single presses then cycle through the toys, and the highlighted one is chosen after a short pause. Outside the menu, a single press still fires the toy’s action.</string>
+    <string name="onb_mode_menu_desc">Press twice to open the picker. Press once to browse, then twice to select the blinking toy or wait five seconds.</string>
+    <string name="onb_mode_common">In either mode, press once outside the picker for the toy’s action or three times to return to the first toy in your list.</string>
 
     <!-- Onboarding · what to put on the matrix. Says that ready-made toys exist,
          that you can draw your own, and where the guides live — and deliberately
          does NOT explain how the editor works: that is the guided demo's job, and
          a summary here would spoil it. -->
-    <string name="onb_create_title">Ready-made toys, or your own</string>
-    <string name="onb_create_body">The app arrives with a set of toys ready to run — clock, compass, dice, music visualizer and a dozen more — and the Toys tab is where you pick between them and reorder the cycle.\n\nThe Create tab is the other half: your own designs, drawn cell by cell, still or animated, and played on the matrix like any other toy. You can share them as files, too.\n\nAnything in this app that is not obvious has a short guide in the Tutorials tab — including a demo of the editor that acts out every gesture on the real thing, rather than describing it.</string>
-    <string name="onb_create_action">Take me to Create</string>
-    <string name="onb_create_hint">Or carry on — Create is one tap away in the navigation bar whenever you want it.</string>
+    <string name="onb_create_title">Choose a toy or make your own</string>
+    <string name="onb_create_body">In Toys, try the clock, compass or dice and put your favourites first.\n\nIn Create, draw a still image or animation, play it on the matrix and share it as a file. Find a guided tour of the editor in Tutorials.</string>
+    <string name="onb_create_action">Open Create</string>
+    <string name="onb_create_hint">Opening Create finishes setup. Choose Next to review your settings first.</string>
 
     <string name="onb_done_title">Welcome to GlyphWorks</string>
-    <string name="onb_done_body">Your Glyph Matrix is officially over-qualified. Everything you just set up — and plenty you haven’t seen yet — lives in the main screen: reorder toys, tweak their settings, or revisit any of these steps.\n\nNow go press that key.</string>
+    <string name="onb_done_body">Review your choices below. You can revisit setup any time in Settings → Initial setup.</string>
     <string name="onb_recap_key">Essential Key listener</string>
+    <string name="onb_recap_on">On</string>
+    <string name="onb_recap_off">Off</string>
 
     <string name="glyph_settings_unavailable">Glyph settings not available</string>
 
@@ -87,26 +91,26 @@
          Pro. Not a warning that anything is broken — it says what is and is not
          known, and asks for the report that would change that. -->
     <string name="untested_title">Untested on this phone</string>
-    <string name="untested_body">GlyphWorks has only been tested on the Nothing Phone (4a) Pro. Your phone (%1$s) has a %2$d×%2$d Glyph Matrix, and everything here is drawn for it — but nobody has watched it run on this hardware, so your experience may vary.\n\nIf something looks wrong or does not work, please report it: github.com/linuxct/glyphworks\n\nThis message will not appear again.</string>
+    <string name="untested_body">GlyphWorks supports the %2$d×%2$d matrix on your %1$s, but we’ve only tested it on the Phone (4a) Pro.\n\nReport display or control issues at github.com/linuxct/glyphworks.\n\nYou won’t see this message again.</string>
     <string name="untested_dismiss">Got it</string>
 
     <!-- Setup checklist -->
-    <string name="checklist_accessibility">Essential Key listener (accessibility service)</string>
-    <string name="checklist_accessibility_on">Running — Essential Key is captured</string>
-    <string name="checklist_accessibility_off">Off — tap to enable in Accessibility settings</string>
+    <string name="checklist_accessibility">Essential Key listener</string>
+    <string name="checklist_accessibility_on">Accessibility service enabled</string>
+    <string name="checklist_accessibility_off">Enable the accessibility service</string>
     <string name="checklist_toy">Always-on Glyph Toy</string>
-    <string name="checklist_toy_hint">Select “GlyphWorks” in Glyph settings so toys keep running on AOD (tap to open)</string>
+    <string name="checklist_toy_hint">Select GlyphWorks in Glyph settings to keep toys running while locked.</string>
     <!-- First run after a fresh install: Nothing OS has not bound the toy yet, so
          the app genuinely cannot tell whether it has been selected. -->
-    <string name="checklist_toy_pending">Select “GlyphWorks” in Glyph settings (tap to open) — this can’t be confirmed until the app restarts</string>
-    <string name="checklist_toy_on">Selected — verified by a system toy binding (tap to change)</string>
-    <string name="checklist_notifications">Post notifications (Timer)</string>
-    <string name="checklist_mic">Microphone (music visualizer)</string>
-    <string name="checklist_location">Approximate location (Compass, Solar Path, Weather)</string>
-    <string name="checklist_exact_alarm">Exact alarms (Timer backstop)</string>
+    <string name="checklist_toy_pending">Select GlyphWorks in Glyph settings. We can check your selection after the app restarts.</string>
+    <string name="checklist_toy_on">Nothing OS has connected to GlyphWorks.</string>
+    <string name="checklist_notifications">Timer notifications</string>
+    <string name="checklist_mic">Music Visualizer microphone</string>
+    <string name="checklist_location">Approximate location for Compass, Solar Path and Weather</string>
+    <string name="checklist_exact_alarm">Exact alarms for Timer</string>
     <string name="checklist_walkthrough">Run through setup again</string>
-    <string name="checklist_walkthrough_hint">Reopens the first-run walkthrough. Nothing is reset — your toys, designs and settings stay exactly as they are.</string>
-    <string name="checklist_hint_guides">Step-by-step guides for the trickier items live in the Tutorials tab.</string>
+    <string name="checklist_walkthrough_hint">Keeps your toys, designs and settings.</string>
+    <string name="checklist_hint_guides">See Tutorials for step-by-step guides.</string>
     <string name="checklist_granted">Granted</string>
     <string name="checklist_tap_to_grant">Tap to grant</string>
 
@@ -116,15 +120,15 @@
 
     <!-- Settings UI -->
     <string name="master_toggle">Capture Essential Key</string>
-    <string name="master_toggle_summary">Use the Essential Key for Glyph Toys unless you hand it to another app under Automation. Turn this off for the normal key behaviour.</string>
+    <string name="master_toggle_summary">Use the Essential Key for Glyph Toys instead of Essential Space.</string>
     <string name="pref_menu_mode">Essential Key menu mode</string>
-    <string name="pref_menu_mode_summary">Double-press opens a blinking on-glyph selector; single-press cycles toys, and the shown toy is set automatically after a few seconds. Single-press still triggers toy actions outside the menu.</string>
+    <string name="pref_menu_mode_summary">Press twice to open the menu on the matrix. Press once to browse, then wait to select the toy.</string>
     <!-- On-screen announcement of each recognised key gesture. Deliberately NOT
          called "debug": it is a supported diagnostic, and it is the only way to
          see what the accessibility service is doing when the thing it drives is
          on the back of the phone. -->
     <string name="pref_key_toasts">Announce key press actions</string>
-    <string name="pref_key_toasts_summary">Shows a brief on-screen message naming each Essential Key gesture and what it did. Useful for checking the key is captured — the Glyph Matrix is on the back of the phone, where you cannot see it.</string>
+    <string name="pref_key_toasts_summary">Show each Essential Key gesture and its result on screen.</string>
 
     <!-- Gesture announcements. %1$d is the press count, %2$s the toy's name. One
          message per gesture, after the app has decided what the presses meant. -->
@@ -146,16 +150,15 @@
     <string name="key_action_dismissed_essential">Essential Space opened after a captured press — closing it</string>
 
     <string name="brightness">Glyph brightness</string>
-    <string name="auto_brightness_on">Automatic brightness on — the Glyph follows the room light. Tap to turn off.</string>
-    <string name="auto_brightness_off">Automatic brightness off. Tap to let the Glyph follow the room light.</string>
+    <string name="auto_brightness">Automatic brightness</string>
     <string name="toy_timeout">Turn off inactive toys</string>
-    <string name="toy_timeout_summary">%1$s. Only affects GlyphWorks. To wake it, use the Glyph Button or captured Essential Key, or select GlyphWorks again.</string>
+    <string name="toy_timeout_summary">After %1$s. Press the Glyph Button or captured Essential Key to wake GlyphWorks.</string>
     <string name="toy_timeout_never">Never</string>
     <string name="toy_timeout_10s">10 seconds</string>
     <string name="toy_timeout_30s">30 seconds</string>
     <string name="toy_timeout_1m">1 minute</string>
     <string name="toy_timeout_off">Off until enabled again</string>
-    <string name="toy_timeout_off_summary">Off until enabled again. Choose a different option here to turn GlyphWorks back on. Other Glyph toys are unaffected.</string>
+    <string name="toy_timeout_off_summary">Off until enabled again. Choose another option to turn GlyphWorks back on.</string>
     <string name="screens_title">Glyph Toys</string>
     <string name="settings">Settings</string>
 
@@ -181,17 +184,20 @@
 
     <!-- Tutorials / Essential Key tutorial -->
     <string name="tut_section">Tutorials</string>
-    <string name="tut_hint">Short guides for the parts of this app that are least obvious — tap a topic.</string>
-    <string name="tut_button_subtitle">Animated walkthrough of every press, in both key modes</string>
+    <string name="tut_button_subtitle">See what each press does in Regular and Menu modes</string>
     <string name="tut_title">Essential Key tutorial</string>
     <string name="tut_close">Close</string>
+    <string name="tut_regular">Regular</string>
+    <string name="tut_menu">Menu</string>
+    <string name="tut_previous">Previous step</string>
+    <string name="tut_next">Next step</string>
 
     <!-- Guide: the Create tab. Not a dialog of numbered steps like the two below
          it — a guided demo that plays the real editor (DesignDemoActivity), since
          what it has to teach is a set of gestures. The row in the Tutorials list
          keeps the same title + one-line subtitle as its neighbours. -->
     <string name="tut_create_title">Create your own design</string>
-    <string name="tut_create_subtitle">A guided demo of the editor, with every gesture acted out</string>
+    <string name="tut_create_subtitle">Watch how to draw and animate on the matrix</string>
 
     <!-- The demo's own furniture -->
     <string name="demo_step_of">Step %1$d of %2$d</string>
@@ -204,43 +210,43 @@
          everything inside its spotlight, and the step acts out only the gestures
          that cannot be guessed by looking at the thing. The README carries the
          detail. -->
-    <string name="demo_cap_fab">Every design starts with the + beside the navigation bar. It is there on the Create tab and nowhere else.</string>
-    <string name="demo_cap_new">A name is suggested for you and the drawing starts on the phone you are holding — each Glyph Matrix size is a separate drawing, and the other one can be added later. This is the answer you cannot change afterwards: static is a single still picture, dynamic adds a timeline of frames. The demo picks dynamic.</string>
-    <string name="demo_cap_draw">The black disc is the Glyph Matrix, drawn where it sits on the back of the phone. Pick one of the three shades under it — “off” is the eraser — then drag across the disc to paint every cell your finger crosses; pinch with two fingers to zoom in. Undo takes back a whole stroke rather than one pixel, and beside it sit redo, clear and fill.</string>
-    <string name="demo_cap_shade">The three shades are not fixed ones. Press and hold any of them and a slider opens for that swatch alone, anywhere from off to full brightness, so you can keep three shades of your own choosing to hand. Whatever you have already drawn keeps the shade you drew it in — re-shading a swatch changes what you paint next, never what is already on the canvas.</string>
-    <string name="demo_cap_frames">The strip is your frames. Duplicate copies the one you are on — copy, nudge a few pixels, repeat is how an animation gets drawn — and + adds a blank one after it. Nothing says so, so it is worth remembering: a frame is moved by pressing and holding it until it lifts, then dragging it along the strip. Each frame has its own length, set by the − and + on the left.</string>
-    <string name="demo_cap_preview">The disc in the corner is your animation actually running, at the lengths you just set — the canvas behind it only ever shows the one frame you are drawing. Tap it and it grows to nearly the whole screen; tap again to send it back.</string>
-    <string name="demo_cap_top_bar">Four buttons, left to right. Play runs the animation on the real Glyph Matrix, and pause puts the frame you are editing back on it — pressing play, or changing anything at all, also makes this the design the matrix keeps afterwards. The eye hides the preview disc when it sits over what you are drawing. Sparkles opens the design assistant: describe what you want, or hand it a photo, and it draws or animates it for you. The sliders are Design settings, which we are opening now — repeat, the Essential Key and artwork for the other phone size live behind them, the three easiest things in the editor to miss.</string>
-    <string name="demo_cap_key_mode">Play once rests on the first frame and plays the design through on a press of the Essential Key; play / pause runs it and lets a press stop and start it. Only play / pause has a repeat setting — which is why it just came and went.</string>
-    <string name="demo_cap_loop">This is repeat: on, the animation loops until you pause it; off, it plays through once and holds on the last frame. The whole shaded row is the switch — icon or sentence, either works.</string>
-    <string name="demo_cap_add_variant">Each Glyph Matrix size is a separate drawing, and this adds a blank canvas for the other one. Nothing is ever scaled between them.</string>
-    <string name="demo_cap_done">That is the whole editor. Nothing in this demo was saved or sent to the matrix — the Create tab is where the real one starts.</string>
+    <string name="demo_cap_fab">On the Create tab, tap + beside the navigation bar to start a design.</string>
+    <string name="demo_cap_new">Static is a still picture. Choose Dynamic for a timeline, as we’ll do here. You can add another phone size later, but you can’t change the design type.</string>
+    <string name="demo_cap_draw">Pick a shade and drag across the disc to paint. Off erases. Pinch to zoom. Undo removes a whole stroke, not just one cell.</string>
+    <string name="demo_cap_shade">Press and hold a shade to adjust its brightness. The slider changes your brush, not the cells you’ve already painted.</string>
+    <string name="demo_cap_frames">Duplicate copies the selected frame. The boxed + adds a blank frame after it. Press and hold a frame, then drag to reorder. Use − and + beside the time to change its duration.</string>
+    <string name="demo_cap_preview">The corner disc plays the animation while you edit one frame. Tap the disc to enlarge it, then tap again to shrink it.</string>
+    <string name="demo_cap_top_bar">Play runs the animation on your Glyph Matrix. Pause shows the frame you’re editing. Playing or editing sets this design as your current toy. The eye hides the preview. “Design with an assistant” opens a chat for text or photos. The sliders open Design settings.</string>
+    <string name="demo_cap_key_mode">Play once waits on the first frame until you press the Essential Key. Play / pause lets you stop and restart playback. Only Play / pause offers Repeat.</string>
+    <string name="demo_cap_loop">Tap anywhere on this row to turn Repeat on or off. With Repeat off, playback stops on the last frame.</string>
+    <string name="demo_cap_add_variant">Add a blank canvas for the other Glyph Matrix size. Each size has its own drawing, so neither one gets scaled.</string>
+    <string name="demo_cap_done">Nothing in this demo was saved or sent to your Glyph Matrix. Start your own design on the Create tab.</string>
 
     <!-- Guide: hand the Essential Key over -->
     <string name="tut_handover_title">Hand over the Essential Key</string>
-    <string name="tut_handover_subtitle">Stop the system from acting on the key so this app gets it</string>
-    <string name="tut_handover_intro">Do NOT disable the Essential Space or Essential Recorder apps — just tell the system to wait before acting on the key:</string>
+    <string name="tut_handover_subtitle">Change two Nothing OS settings so GlyphWorks receives key presses</string>
+    <string name="tut_handover_intro">Keep Essential Space and Essential Recorder enabled. Change only these two settings:</string>
     <string name="tut_handover_step1">In Settings → Intelligence Toolkit → Essential Key Settings, enable “Activate with single tap before use”.</string>
     <string name="tut_handover_step2">In Settings → Intelligence Toolkit → Essential Voice, disable “Activate via Essential Key”.</string>
-    <string name="tut_handover_note">This stops the system from reacting to the key directly. If a pop-up still slips through on some firmware, GlyphWorks dismisses it automatically.</string>
+    <string name="tut_handover_note">If Essential Space or Recorder still opens after a captured press, GlyphWorks dismisses it.</string>
 
-    <string name="tut_c1_title">Single press — Glyph Touch</string>
-    <string name="tut_c1_body">Fires the current toy’s action: change to the next enabled Ambient background, roll the dice, flip the coin, +1 the counter, or start the timer. Toys without an action simply ignore it.</string>
-    <string name="tut_c2_title">Double press — next toy</string>
-    <string name="tut_c2_body">Switches to the next enabled toy in your configured order, wrapping around at the end of the list.</string>
-    <string name="tut_c3_title">Triple press — background toy</string>
-    <string name="tut_c3_body">Jumps straight back to the first toy in your list — the Ambient background — from anywhere.</string>
+    <string name="tut_c1_title">Press once to interact</string>
+    <string name="tut_c1_body">Roll the dice, start the timer or switch Ambient backgrounds. Toys without an action ignore a single press.</string>
+    <string name="tut_c2_title">Press twice for the next toy</string>
+    <string name="tut_c2_body">Move to the next enabled toy in your list. After the last toy, you’re back at the first.</string>
+    <string name="tut_c3_title">Press three times to go home</string>
+    <string name="tut_c3_body">Return to the first toy in your list. To make Ambient your home toy, move it to the top in Edit order.</string>
 
-    <string name="tut_m1_title">Double press — open the selector</string>
-    <string name="tut_m1_body">The current toy starts blinking on the matrix: you are now choosing a toy, not switching yet.</string>
-    <string name="tut_m2_title">Single press — cycle the preview</string>
-    <string name="tut_m2_body">Each press shows the next toy, still blinking. Keep pressing to browse the whole list. (Outside the selector, a single press still fires the toy’s action.)</string>
-    <string name="tut_m3_title">Double press — set the toy</string>
-    <string name="tut_m3_body">Commits the blinking toy: it stops blinking and becomes the current toy.</string>
-    <string name="tut_m4_title">Or just wait — auto-set</string>
-    <string name="tut_m4_body">Five seconds without a press and the blinking toy is set automatically. Every press restarts the countdown.</string>
-    <string name="tut_m5_title">Triple press — background toy</string>
-    <string name="tut_m5_body">Leaves the selector and returns to the Ambient background, exactly like in regular mode.</string>
+    <string name="tut_m1_title">Press twice to open the picker</string>
+    <string name="tut_m1_body">The current toy blinks on the matrix. You can preview other toys before switching.</string>
+    <string name="tut_m2_title">Press once to browse</string>
+    <string name="tut_m2_body">Each press previews the next toy. Outside the picker, a single press still triggers the current toy’s action.</string>
+    <string name="tut_m3_title">Press twice to select</string>
+    <string name="tut_m3_body">The blinking stops and the toy you previewed becomes active.</string>
+    <string name="tut_m4_title">Or wait five seconds</string>
+    <string name="tut_m4_body">The picker selects the blinking toy automatically. Each press restarts the countdown.</string>
+    <string name="tut_m5_title">Press three times to go home</string>
+    <string name="tut_m5_body">Close the picker and return to the first toy in your list. Here, that’s Ambient.</string>
 
     <!-- Quick Settings tile -->
     <string name="tile_label">Capture Essential Key</string>
@@ -279,9 +285,10 @@
     <string name="pref_lucent">Nothing OS 5\'s Lucent theme</string>
     <string name="pref_lucent_summary">Translucent surfaces, wallpaper colours and the Geist typeface</string>
     <string name="pref_coin_design">Coin design</string>
-    <string name="pref_battery_watts">Show charging wattage while charging</string>
-    <string name="pref_breathing_pace">Breathing pace (higher = slower)</string>
-    <string name="pref_timer_duration">Timer duration (minutes)</string>
+    <string name="pref_battery_watts">Show charging wattage</string>
+    <string name="pref_breathing_pace">Time per breath</string>
+    <string name="pref_breathing_seconds">%1$s seconds</string>
+    <string name="pref_timer_duration">Duration</string>
     <string name="pref_ambient_background">Background toys</string>
     <string name="pref_ambient_night">Show at night</string>
     <string name="pref_ambient_shake">Only show after a shake</string>
@@ -295,30 +302,34 @@
     <string name="pref_ambient_ai_app_disclosure">Off by default. When enabled, the GlyphWorks accessibility service receives window events from all apps. It checks package names and, in the Google app, the window class to tell Gemini from Search.\n\nGlyphWorks can’t read window contents. It never logs, saves or sends which apps you open.</string>
     <string name="pref_ai_app_requirements">Requires the accessibility service and Capture Essential Key, including on Phone (3).</string>
     <string name="pref_ambient_shared_settings">Shared toy settings</string>
-    <string name="pref_visualizer_theme">Visualizer theme</string>
-    <string name="pref_visualizer_tuning">Response speed (1 = calmest, 6 = snappiest)</string>
+    <string name="pref_visualizer_theme">Style</string>
+    <string name="visualizer_bars">Bars</string>
+    <string name="visualizer_mirrored">Mirrored</string>
+    <string name="visualizer_palette">Palette</string>
+    <string name="pref_visualizer_tuning">Response speed</string>
+    <string name="visualizer_slow">Slow</string>
+    <string name="visualizer_fast">Fast</string>
     <string name="pref_custom_design">Design to play</string>
     <string name="pref_custom_none">No designs yet. Designs you create appear here.</string>
     <string name="pref_custom_unnamed">Untitled design</string>
 
     <!-- Creator name (stamped into the `author` field of designs made here) -->
     <string name="pref_creator_name">Creator name</string>
-    <string name="pref_creator_name_summary">Credited as the author on designs you make from now on. Designs you have already made keep the name they were saved with.</string>
-    <string name="pref_creator_name_hint">Leave empty for no credit</string>
+    <string name="pref_creator_name_summary">For new designs only. Leave blank for no credit.</string>
 
     <!-- Create tab -->
     <string name="create_title">Your toys and designs</string>
-    <string name="create_hint">Open a toy or animation to edit it. Use its ⋮ menu to show it on the matrix or add it to Glyph Toys.</string>
+    <string name="create_hint">Tap a card to edit. Use ⋮ to show it on your matrix or add it to Glyph Toys.</string>
 
     <string name="create_new">New design</string>
     <string name="create_empty_title">No toys or animations yet</string>
-    <string name="create_empty_body">Make an interactive toy, draw an animation or import one from a file.</string>
-    <string name="create_empty_action">Start your first design</string>
+    <string name="create_empty_body">Draw a still image, animate a sequence or build an interactive toy.</string>
+    <string name="create_empty_action">Start a design</string>
     <string name="create_name_label">Name</string>
     <string name="create_kind_static">Static</string>
     <string name="create_kind_dynamic">Dynamic</string>
-    <string name="create_kind_hint_static">One still frame.</string>
-    <string name="create_kind_hint_dynamic">Several frames, played in order with their own timings.</string>
+    <string name="create_kind_hint_static">One still frame. To animate it later, choose Dynamic now.</string>
+    <string name="create_kind_hint_dynamic">Animate a sequence and set the duration of each frame.</string>
     <string name="create_kind_hint_toy">Build an interactive 13×13 toy with blocks and animation frames.</string>
     <string name="create_toy_name_limit">Use at most %1$d characters for a toy name.</string>
     <!-- New-design dialog · which panel(s) to start a drawing for. The two device
@@ -326,8 +337,8 @@
          the format's codenames — see ui/DeviceNames.kt. -->
     <string name="create_target_label">Draw for</string>
     <string name="create_target_both">Both sizes</string>
-    <string name="create_target_hint_one">Each size is a separate drawing. You can add the other one later in Design settings.</string>
-    <string name="create_target_hint_both">Each size is a separate drawing — nothing is scaled between them.</string>
+    <string name="create_target_hint_one">Add a separate drawing for the other size later in Design settings.</string>
+    <string name="create_target_hint_both">Draw each size separately. Artwork won’t scale between sizes.</string>
     <string name="create_create">Create</string>
     <string name="create_cancel">Cancel</string>
     <string name="create_more">More options for %1$s</string>
@@ -359,14 +370,14 @@
     <string name="create_share">Share</string>
     <string name="create_share_chooser">Share design</string>
     <string name="toy_share_chooser">Share toy</string>
-    <string name="create_import">Import a design</string>
+    <string name="create_import">Import a toy or design</string>
     <string name="create_exported">Exported “%1$s”.</string>
     <string name="create_export_failed">That design could not be exported.</string>
     <string name="create_shared_failed">That design could not be shared.</string>
     <string name="toy_shared_failed">That toy could not be shared.</string>
     <string name="create_imported">Imported “%1$s”.</string>
     <string name="create_import_failed_title">Cannot import this file</string>
-    <string name="create_import_save_failed">That design is valid, but it could not be saved to this phone.</string>
+    <string name="create_import_save_failed">This file is valid, but it couldn’t be saved to this phone.</string>
     <string name="create_import_dismiss">OK</string>
 
     <!-- Create tab · putting a design on the matrix.
@@ -375,14 +386,11 @@
          what to do about it. See ui/CreateTab.kt's ShowOnMatrix. -->
     <!-- Create tab · the one-off offer to watch the guided demo, put up the first
          time the user lands on this tab and never again (PrefKeys.CREATE_TOUR_PROMPTED,
-         written when it is SHOWN). The second pair is what a "not now" gets. -->
+         written when it is SHOWN). -->
     <string name="create_tour_title">Watch the editor demo?</string>
-    <string name="create_tour_body">Drawing here is mostly gestures, and they are easier shown than written down. There is a guided demo that acts every one of them out on the real editor — a minute or two, and nothing it does is saved or sent to the matrix.</string>
-    <string name="create_tour_watch">Watch it</string>
+    <string name="create_tour_body">See how to draw, adjust shades and animate frames. Nothing is saved or sent to your Glyph Matrix. You can also watch later in Tutorials.</string>
+    <string name="create_tour_watch">Watch demo</string>
     <string name="create_tour_skip">Not now</string>
-    <string name="create_tour_later_title">No problem</string>
-    <string name="create_tour_later_body">It is waiting in the Tutorials tab whenever you want it.</string>
-    <string name="create_tour_later_dismiss">OK</string>
 
     <string name="create_show">Show on Glyph Matrix</string>
     <string name="create_shown">Now showing on the Glyph Matrix.</string>

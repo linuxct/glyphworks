@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Remove
@@ -66,6 +67,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -428,27 +430,26 @@ private fun FrameThumbnail(
             // Before the padding, so the recorded width is the full item pitch. That is what
             // the reorder threshold and the offset rebase are measured in.
             .onSizeChanged { drag.itemWidthPx = it.width }
+            .selectable(
+                selected = selected,
+                interactionSource = null,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = { state.select(index) },
+            )
+            .clearAndSetSemantics { contentDescription = label }
+            .reorderDragGesture(state, entry, drag, sign, onRelease = ::release)
             .padding(horizontal = THUMB_GAP, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        NoRipple {
-            Surface(
-                modifier = Modifier
-                    .size(THUMB_SIZE)
-                    .selectable(
-                        selected = selected,
-                        role = Role.RadioButton,
-                        onClick = { state.select(index) },
-                    )
-                    .semantics { contentDescription = label }
-                    .reorderDragGesture(state, entry, drag, sign, onRelease = ::release),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(borderWidth.coerceAtLeast(0.dp), borderColor),
-                shadowElevation = shadow.coerceAtLeast(0.dp),
-            ) {
-                FrameThumbnailArt(entry)
-            }
+        Surface(
+            modifier = Modifier.size(THUMB_SIZE),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(borderWidth.coerceAtLeast(0.dp), borderColor),
+            shadowElevation = shadow.coerceAtLeast(0.dp),
+        ) {
+            FrameThumbnailArt(entry)
         }
         Text(
             text = "${index + 1}",
@@ -520,7 +521,7 @@ private fun FrameThumbnailArt(entry: TimelineEntry) {
 private fun FrameActionRow(state: EditorState, onChanged: () -> Unit) {
     val duration = state.selected.durationMs
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -552,7 +553,7 @@ private fun FrameActionRow(state: EditorState, onChanged: () -> Unit) {
                 modifier = Modifier.demoTarget(DemoTarget.FRAME_ACTIONS, 0),
                 enabled = !state.atFrameLimit,
             ) {
-                Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.editor_frame_add))
+                Icon(Icons.Outlined.AddBox, contentDescription = stringResource(R.string.editor_frame_add))
             }
             IconButton(
                 onClick = { if (state.duplicateFrame()) onChanged() },

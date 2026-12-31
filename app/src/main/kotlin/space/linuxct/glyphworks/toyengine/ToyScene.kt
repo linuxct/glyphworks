@@ -1,6 +1,13 @@
 package space.linuxct.glyphworks.toyengine
 
+import space.linuxct.glyphworks.core.design.MarqueeFont
+import space.linuxct.glyphworks.matrix.Font3x5
+import space.linuxct.glyphworks.matrix.MatrixCanvas
 import space.linuxct.glyphworks.matrix.PanelMask
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The two layers on the full 13x13 logical grid: a base frame, then poly objects on top in
@@ -28,6 +35,55 @@ class ToyScene {
     fun setBase(buffer: IntArray) {
         require(buffer.size == CELLS)
         base = buffer.copyOf()
+        markDirty()
+    }
+
+    /** Draw a compact number, or return the full text for scrolling if even the integer won't fit. */
+    internal fun showNumber(number: Number, decimals: Int): String? {
+        val value = number.toDouble()
+        val precision = decimals.coerceIn(0, 2)
+        var text = "?"
+        if (value.isFinite()) {
+            if (value <= -999.5 || value >= 9999.5) {
+                // Don't route large phone counters through Double or use scientific notation.
+                val exact = if (number is Long) BigDecimal.valueOf(number) else BigDecimal.valueOf(value)
+                return exact.setScale(precision, RoundingMode.HALF_UP).toPlainString()
+            }
+            for (places in precision downTo 0) {
+                val factor = when (places) { 2 -> 100; 1 -> 10; else -> 1 }
+                val rounded = (abs(value) * factor).roundToInt()
+                val sign = if (value < 0 && rounded != 0) "-" else ""
+                text = sign + (rounded / factor) +
+                    if (places > 0) "." + (rounded % factor).toString().padStart(places, '0') else ""
+                if (Font3x5.stringWidth(text) <= GRID) break
+            }
+        }
+        val canvas = MatrixCanvas(GRID)
+        if (text.length == 4 && '.' !in text) {
+            Font3x5.drawStringCentered(canvas, text.take(2), 1, 100)
+            Font3x5.drawStringCentered(canvas, text.takeLast(2), 7, 100)
+        } else {
+            Font3x5.drawStringCentered(canvas, text, 4, 100)
+        }
+        base = canvas.buf
+        markDirty()
+        return null
+    }
+
+    /** The base is private to the scene. Update only its visible window, never a list of frames. */
+    internal fun showMarquee(columns: IntArray, step: Int, period: Int) {
+        base.fill(0)
+        val top = (GRID - MarqueeFont.HEIGHT) / 2
+        // Centre short messages; start longer ones just inside the rounded edge of the disc.
+        val inset = maxOf(1, (GRID - columns.size) / 2)
+        for (x in 0 until GRID) {
+            val column = (x + step + period - inset) % period
+            if (column >= columns.size) continue
+            val bits = columns[column]
+            for (row in 0 until MarqueeFont.HEIGHT) {
+                if (bits and (1 shl row) != 0) base[cellId(x, top + row)] = 100
+            }
+        }
         markDirty()
     }
 

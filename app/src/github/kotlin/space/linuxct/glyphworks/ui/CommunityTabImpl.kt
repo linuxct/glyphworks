@@ -11,14 +11,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,16 +85,20 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -121,6 +126,7 @@ import space.linuxct.glyphworks.ui.theme.GlyphSegmentedRow
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedColors
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedIcon
 import space.linuxct.glyphworks.ui.theme.glyphSegmentedShape
+import space.linuxct.glyphworks.ui.theme.lucent
 
 private sealed interface Panel {
     data object Profile : Panel
@@ -314,12 +320,14 @@ private fun CommunityBrowser(
                 items(controller.items, key = { it.id }) { t ->
                     GalleryCard(t, installed = t.id in controller.installed, onOpen = { selectedId = t.id }, onInstall = { controller.install(t) })
                 }
-                if (controller.skipped > 0) item { Text(stringResource(R.string.community_skipped, controller.skipped), style = MaterialTheme.typography.bodySmall) }
+                if (controller.skipped > 0) item {
+                    Text(pluralStringResource(R.plurals.community_skipped, controller.skipped, controller.skipped), style = MaterialTheme.typography.bodySmall)
+                }
                 if (controller.hasMore) item {
                     OutlinedButton(onClick = controller::loadMore, enabled = !controller.loading, modifier = Modifier.testTag("community-more")) { Text(stringResource(R.string.community_load_more)) }
                 }
             }
-            if (!busy && error == null && controller.items.isEmpty() && !controller.hasMore) {
+            if (!busy && error == null && controller.items.isEmpty() && !controller.hasMore && controller.skipped == 0) {
                 GalleryEmptyMessage(Modifier.matchParentSize())
             }
         }
@@ -384,6 +392,7 @@ private fun prepareSource(context: Context, source: Panel.Prepare, store: ToySto
 }
 
 /** Private metadata includes pending and hidden submissions. Opening a profile never fetches toy files. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfileDialog(controller: CommunityController, open: (Panel?) -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -429,13 +438,15 @@ private fun ProfileDialog(controller: CommunityController, open: (Panel?) -> Uni
                 Text(stringResource(R.string.community_submissions), style = MaterialTheme.typography.titleMedium)
                 when (val r = result) {
                     null -> Text(stringResource(R.string.community_loading))
-                    is Outcome.Failed -> LookupFailure(controller, r) { attempt++ }
+                    is Outcome.Failed -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                        LookupFailure(controller, r) { attempt++ }
+                    }
                     is Outcome.Ok -> if (r.value.isEmpty()) Text(stringResource(R.string.community_no_submissions))
                     else LazyColumn(Modifier.weight(1f, fill = false).testTag("community-submissions"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(r.value, key = { it.id }) { item ->
                             Column {
                                 Text(stringResource(item.moderationStatus.description, item.title))
-                                Row {
+                                FlowRow {
                                     TextButton(onClick = { open(Panel.Pick(item)) }, enabled = !controller.busy) { Text(stringResource(R.string.community_update)) }
                                     TextButton(onClick = { controller.deleteMine(item) { result = Outcome.Ok(r.value.filterNot { it.id == item.id }) } }, enabled = !controller.busy) {
                                         Text(stringResource(R.string.community_delete_mine))
@@ -469,10 +480,18 @@ private fun RecoveryDialog(controller: CommunityController, destination: String,
                 Text(stringResource(R.string.community_recovery_restore_title), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.community_recovery_restore_hint), style = MaterialTheme.typography.bodySmall)
                 if (destination.isNotEmpty()) Text(stringResource(R.string.community_recovery_destination, destination), style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(typed, { typed = it.take(40) }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("recovery-field"))
+                val valid = RecoveryCode.normalize(typed) != null
+                OutlinedTextField(
+                    typed, { typed = it.take(40) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("recovery-field"),
+                    label = { Text(stringResource(R.string.community_recovery_button)) },
+                    supportingText = { Text(stringResource(R.string.community_err_code_shape)) },
+                    isError = typed.isNotBlank() && !valid,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                )
                 Button(
                     onClick = { controller.restore(typed) { onClose() } },
-                    enabled = !controller.busy && RecoveryCode.normalize(typed) != null,
+                    enabled = !controller.busy && valid,
                     modifier = Modifier.testTag("recovery-restore"),
                 ) { Text(stringResource(R.string.community_recovery_restore)) }
             }
@@ -506,24 +525,28 @@ private fun DisplayRecoveryCode(code: String) {
 @Composable
 private fun UsernameDialog(controller: CommunityController, onClose: () -> Unit) {
     var text by remember { mutableStateOf(controller.username.orEmpty()) }
-    val problem = text.isNotEmpty() && ToyGalleryClient.usernameProblem(text.trim()) != null
+    val problem = if (text.isEmpty()) null else ToyGalleryClient.usernameProblem(text.trim())
     CommunityAlertDialog(
         onDismissRequest = { if (!controller.busy) onClose() },
         title = { Text(stringResource(R.string.community_username_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.community_username_hint), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
-                    text, { text = it.take(24) }, singleLine = true, isError = problem,
+                    text, { text = it.take(24) }, singleLine = true, isError = problem != null,
                     modifier = Modifier.fillMaxWidth().testTag("username-field"),
-                    supportingText = { Text(stringResource(R.string.community_username_rules)) },
+                    label = { Text(stringResource(R.string.community_username_label)) },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    supportingText = {
+                        Text(stringResource(if (problem == "official") R.string.community_username_reserved else R.string.community_username_rules))
+                    },
                 )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { controller.setUsername(text.trim(), onClose) },
-                enabled = !controller.busy && text.isNotBlank() && !problem && text.trim() != controller.username,
+                enabled = !controller.busy && text.isNotBlank() && problem == null && text.trim() != controller.username,
                 modifier = Modifier.testTag("username-save"),
             ) { Text(stringResource(R.string.community_username_save)) }
         },
@@ -562,7 +585,7 @@ private fun GallerySearchControls(
     Layout(
         modifier = Modifier.fillMaxWidth(),
         content = {
-            Box(
+            BoxWithConstraints(
                 // Reveal from the original start edge without reflowing the segment labels.
                 Modifier.graphicsLayer {
                     clip = true
@@ -574,7 +597,11 @@ private fun GallerySearchControls(
                 }.then(if (open) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
                 propagateMinConstraints = true,
             ) {
-                if (!open || moving) FilterRow(controller, Modifier.fillMaxWidth(), enabled = !open)
+                if (!open || moving) {
+                    // Material's selected segment also needs room for its check mark.
+                    val labelSpace = maxWidth / GalleryFilter.entries.size - if (MaterialTheme.lucent) 0.dp else 26.dp
+                    FilterRow(controller, compact = labelSpace < 84.dp * LocalDensity.current.fontScale, enabled = !open)
+                }
             }
             GlyphSelectorAction(
                 icon = if (open) Icons.Outlined.Close else Icons.Outlined.Search,
@@ -651,14 +678,14 @@ private fun GallerySearchField(
 }
 
 @Composable
-private fun FilterRow(controller: CommunityController, modifier: Modifier, enabled: Boolean = true) {
+private fun FilterRow(controller: CommunityController, compact: Boolean, enabled: Boolean) {
     val filters = GalleryFilter.entries
     val current = controller.filter
     NoRipple {
         GlyphSegmentedRow(
             selected = filters.indexOfFirst { it.kind == current },
             count = filters.size,
-            modifier = modifier,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             for (filter in filters) {
                 val selected = filter.kind == current
@@ -670,7 +697,17 @@ private fun FilterRow(controller: CommunityController, modifier: Modifier, enabl
                     shape = glyphSegmentedShape(index = filter.ordinal, count = filters.size),
                     colors = glyphSegmentedColors(selected),
                     icon = glyphSegmentedIcon(selected),
-                ) { Text(stringResource(filter.label), maxLines = 1) }
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) {
+                    val label = stringResource(filter.label)
+                    if (compact && filter == GalleryFilter.ANIMATIONS) {
+                        Text(
+                            stringResource(R.string.community_filter_animations_short),
+                            Modifier.clearAndSetSemantics { contentDescription = label },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    } else Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -704,7 +741,7 @@ private fun SharePicker(controller: CommunityController, store: ToyStore, design
         onDismissRequest = ::close,
         title = { Text(stringResource(R.string.library_upload)) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(0.82f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (val lookup = mine) {
                     null -> item { Text(stringResource(R.string.community_checking_submissions)) }
                     is Outcome.Failed -> item { LookupFailure(controller, lookup) { attempt++ } }
@@ -747,15 +784,36 @@ private fun SharePicker(controller: CommunityController, store: ToyStore, design
 
 @Composable
 private fun SharePickerRow(name: String, tag: String, checked: Boolean, alreadyUploaded: Boolean, replacing: Boolean, preview: @Composable () -> Unit, pick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        preview()
-        Text(name, Modifier.weight(1f), maxLines = 2)
+    CommunityItemRow(content = { modifier ->
+        Row(modifier.heightIn(min = 56.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            preview()
+            Text(name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }) {
         OutlinedButton(onClick = pick, enabled = checked && !alreadyUploaded, modifier = Modifier.testTag(tag)) {
             Text(stringResource(when {
                 alreadyUploaded -> R.string.community_uploaded
                 replacing -> R.string.community_update
                 else -> R.string.community_upload
             }))
+        }
+    }
+}
+
+/** Move the action below its item rather than reducing a title to a few characters. */
+@Composable
+private fun CommunityItemRow(content: @Composable (Modifier) -> Unit, action: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth < 280.dp * LocalDensity.current.fontScale) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalAlignment = Alignment.End) {
+                content(Modifier.fillMaxWidth())
+                action()
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                content(Modifier.weight(1f))
+                action()
+            }
         }
     }
 }
@@ -767,14 +825,17 @@ private fun GallerySkeletonRow(announceLoading: Boolean) {
     Card(Modifier.fillMaxWidth().testTag("community-skeleton").then(
         if (loading != null) Modifier.semantics { contentDescription = loading } else Modifier,
     )) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(64.dp).background(tint, CircleShape))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Box(Modifier.fillMaxWidth(0.65f).height(14.dp).background(tint, CircleShape))
-                Box(Modifier.fillMaxWidth(0.88f).height(9.dp).background(tint, CircleShape))
-                Box(Modifier.fillMaxWidth(0.54f).height(9.dp).background(tint, CircleShape))
+        CommunityItemRow(content = { modifier ->
+            Row(modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(64.dp).background(tint, CircleShape))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.fillMaxWidth(0.65f).height(14.dp).background(tint, CircleShape))
+                    Box(Modifier.fillMaxWidth(0.88f).height(9.dp).background(tint, CircleShape))
+                    Box(Modifier.fillMaxWidth(0.54f).height(9.dp).background(tint, CircleShape))
+                }
             }
-            Box(Modifier.size(width = 82.dp, height = 38.dp).background(tint, CircleShape))
+        }) {
+            Box(Modifier.padding(end = 10.dp).size(width = 82.dp, height = 38.dp).background(tint, CircleShape))
         }
     }
 }
@@ -785,20 +846,27 @@ private fun GalleryCard(t: GalleryToy, installed: Boolean, onOpen: () -> Unit, o
     val toy = t.toy
     val thumb = remember(toy) { toy?.let { ToyStill.cells(it) ?: IntArray(CELLS) } }
     val by = stringResource(R.string.community_by, t.author.ifBlank { stringResource(R.string.community_anonymous) })
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen).testTag("gallery-${t.id}")) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (thumb == null) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), CircleShape))
-            else MatrixDisc(thumb, Modifier.size(64.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(by + dateSuffix(t.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Text(
-                    stringResource(if (t.kind == CommunityKind.ANIMATION) R.string.community_kind_animation else R.string.community_kind_toy) +
-                        " \u00b7 " + (toy?.let { ToyBudget.measure(it).label } ?: stringResource(R.string.community_loading)),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    Card(Modifier.fillMaxWidth()) {
+        CommunityItemRow(content = { modifier ->
+            Row(
+                modifier.clickable(onClick = onOpen).testTag("gallery-${t.id}").padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (thumb == null) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), CircleShape))
+                else MatrixDisc(thumb, Modifier.size(64.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(by + dateSuffix(t.createdAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val kind = stringResource(if (t.kind == CommunityKind.ANIMATION) R.string.community_kind_animation else R.string.community_kind_toy)
+                    Text(
+                        if (toy == null) kind else "$kind \u00b7 ${ToyBudget.measure(toy).label}",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            OutlinedButton(onClick = onInstall, enabled = !installed, modifier = Modifier.testTag("install-${t.id}")) {
+        }) {
+            OutlinedButton(onClick = onInstall, enabled = !installed, modifier = Modifier.padding(end = 10.dp).testTag("install-${t.id}")) {
                 Text(stringResource(if (installed) R.string.community_installed else R.string.community_install))
             }
         }
@@ -817,13 +885,14 @@ internal fun animationPreviewToy(toy: Toy): Toy {
     return toy.copy(code = "def on_start():\n $start")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetailDialog(t: GalleryToy, controller: CommunityController, installed: Boolean, mine: Boolean, onReport: () -> Unit, onClose: () -> Unit) {
     CommunityAlertDialog(
         onDismissRequest = onClose,
-        title = { Text(t.title, maxLines = 1) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text(stringResource(R.string.community_by, t.author.ifBlank { stringResource(R.string.community_anonymous) }), style = MaterialTheme.typography.bodySmall)
                 val toy = t.toy
                 // Size the dialog for the preview from its first frame, so the Android window
@@ -840,7 +909,7 @@ private fun DetailDialog(t: GalleryToy, controller: CommunityController, install
             }
         },
         confirmButton = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.End) {
                 if (mine) TextButton(onClick = { controller.deleteMine(t, onClose) }, modifier = Modifier.testTag("detail-delete")) { Text(stringResource(R.string.community_delete_mine)) }
                 else TextButton(onClick = onReport, modifier = Modifier.testTag("detail-report")) { Text(stringResource(R.string.community_report)) }
                 TextButton(onClick = onClose) { Text(stringResource(R.string.community_close)) }
@@ -858,9 +927,9 @@ private fun ReportDialog(t: GalleryToy, controller: CommunityController, onDone:
     var reason by remember { mutableStateOf<String?>(null) }
     CommunityAlertDialog(
         onDismissRequest = onDone,
-        title = { Text(stringResource(R.string.community_report_title)) },
+        title = { Text(stringResource(if (t.kind == CommunityKind.ANIMATION) R.string.community_report_animation_title else R.string.community_report_title)) },
         text = {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.verticalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (r in ToyGalleryClient.REASONS) FilterChip(
                     selected = reason == r, onClick = { reason = r },
                     label = { Text(stringResource(reasonRes(r))) }, modifier = Modifier.testTag("reason-$r"),

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tut_ambient_title">Make Ambient your own</string>
-    <string name="tut_ambient_subtitle">Choose background displays, cycle them, and add notifications and weather</string>
-    <string name="tut_ambient_intro">Ambient keeps useful information on your Glyph display and adapts when music plays or your phone charges.</string>
-    <string name="tut_ambient_step1">In Glyph Toys, swipe to Ambient, enable it in the rotation, then tap Play on Glyph. Press and hold its card, choose Edit order, and drag its handle to the first position. Tap Save order to make Ambient your home toy. For use while locked, open Settings → Initial setup → Always-on Glyph Toy and select “GlyphWorks” in Nothing OS.</string>
-    <string name="tut_ambient_step2">Open Ambient settings and toggle the background displays you want. They cycle in the order shown, independently of the main Glyph Toys list. One selection stays fixed; no selections leave a blank background.</string>
-    <string name="tut_ambient_step3">With Ambient selected and the menu picker closed, press the Essential Key once on Phone (4a) Pro, or the Glyph Button on Phone (3), to show the next background. While the menu picker is open, a single press still navigates toys. Essential Key double and triple presses keep their usual actions.</string>
-    <string name="tut_ambient_step4">Optionally enable “Change automatically every 15 seconds”. It starts off disabled. A manual change restarts the interval; night and shake visibility settings pause it while the background is hidden.</string>
-    <string name="tut_ambient_step5">For Notifications, open its setup row and grant notification access. Choose an envelope, “txt”, notification dot, or bell marquee in the Notifications toy settings; Ambient uses the same choice. All styles count outstanding dismissible notifications: 0–9, then 9+ for ten or more. This access is separate from permission for GlyphWorks to post notifications.</string>
-    <string name="tut_ambient_step6">For Weather, open its setup row, enable weather, and allow approximate location. Open app permissions and choose “Allow all the time” for Location to follow you while locked. Otherwise it uses your last foreground location. Choose Celsius or Fahrenheit. You can also add local atmospheric pressure (hPa) after temperature when Open-Meteo supplies it.</string>
-    <string name="tut_ambient_note">If enabled, the music visualizer takes priority over charging, then the background. Automatic cycling pauses until the background returns. A press changes the background unless you set it to play or pause media while the visualizer is showing.</string>
+    <string name="tut_ambient_title">Set up Ambient</string>
+    <string name="tut_ambient_subtitle">Choose backgrounds, rotate them and add notifications or weather</string>
+    <string name="tut_ambient_intro">Ambient can show a single background or cycle through several. Its rotation is separate from your toy order.</string>
+    <string name="tut_ambient_step1">In Glyph Toys, enable Ambient and tap Play on Glyph. To make it your home toy, hold its card, choose Edit order, drag Ambient to the top and tap Save order.</string>
+    <string name="tut_ambient_step2">In Ambient settings, open Background displays. Select the ones you want. They cycle in the order shown. With none selected, the background stays blank.</string>
+    <string name="tut_ambient_step3">To switch backgrounds, press the Essential Key on Phone (4a) Pro or the Glyph Button on Phone (3) once. Close the toy picker first, or the press previews the next toy instead.</string>
+    <string name="tut_ambient_step4">With two or more backgrounds, you can turn on “Rotate every 15 seconds”. A manual change restarts the timer. Use When to show to set night and shake options.</string>
+    <string name="tut_ambient_step5">If you picked Notifications, go to Shared toy settings → Notifications and allow notification access. This is separate from posting notifications. Choose a display style for the count of dismissible notifications. 9+ means ten or more.</string>
+    <string name="tut_ambient_step6">If you picked Weather, go to Shared toy settings → Weather. Enable weather and allow approximate location for Open-Meteo. To update your location while locked, choose Permissions → Location → Allow all the time in app settings. Otherwise Weather uses your last location.</string>
+    <string name="tut_ambient_note">For use while locked, select GlyphWorks under Settings → Initial setup → Always-on Glyph Toy. Rotation pauses when the background is hidden. Music takes priority over charging and can use a press for play or pause.</string>
     <string name="tut_ambient_action">Ambient settings</string>
 </resources>

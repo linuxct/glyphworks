@@ -2,7 +2,7 @@ package space.linuxct.glyphworks.ui.design
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +17,7 @@ import space.linuxct.glyphworks.ui.theme.GlyphDialogSurface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -59,14 +60,13 @@ internal fun GlyphAiConsentDialog(onAccept: () -> Unit, onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(14.dp))
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                 ) {
                     TextButton(onClick = dismiss) {
                         Text(stringResource(R.string.ai_consent_decline))
                     }
-                    Spacer(Modifier.width(4.dp))
                     // Accepting does not dismiss: the gate moves on to the sign-in in the
                     // same window, with no flicker of the editor in between.
                     Button(onClick = onAccept) {

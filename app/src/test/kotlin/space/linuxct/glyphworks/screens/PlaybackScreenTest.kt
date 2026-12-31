@@ -8,6 +8,7 @@ import space.linuxct.glyphworks.TestHarness
 import space.linuxct.glyphworks.core.Cancelable
 import space.linuxct.glyphworks.core.PlaybackPort
 import space.linuxct.glyphworks.core.Ports
+import space.linuxct.glyphworks.core.PrefKeys
 import space.linuxct.glyphworks.core.ScreenContext
 import space.linuxct.glyphworks.core.design.MarqueeFont
 import space.linuxct.glyphworks.core.preview.ToyPreview
@@ -37,6 +38,22 @@ class PlaybackScreenTest {
             }
             assertArrayEquals(frames.first(), preview.frame)
             writeAnimation(size, frames)
+        }
+    }
+
+    @Test fun `preview presses change only the sample track and respect the shared switch`() {
+        val prefs = FakePrefs()
+        ToyPreview(13, prefs).use { preview ->
+            preview.select("playback")
+            val playing = preview.frame
+            preview.interact()
+            assertArrayEquals(playing, preview.frame)
+            prefs.putBoolean(PrefKeys.VISUALIZER_MEDIA_CONTROL, true)
+            preview.interact()
+            preview.advance(PlaybackMarquee.STEP_MS * 4)
+            assertArrayEquals(PlaybackMarquee(13, "Paused").frame(PlaybackMarquee.STEP_MS * 4), preview.frame)
+            preview.interact()
+            assertArrayEquals(playing, preview.frame)
         }
     }
 

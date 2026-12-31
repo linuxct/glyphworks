@@ -21,6 +21,11 @@ import space.linuxct.glyphworks.FakeSpeed
 import space.linuxct.glyphworks.FakeTimer
 import space.linuxct.glyphworks.FakeTilt
 import space.linuxct.glyphworks.screens.CustomScreen
+import space.linuxct.glyphworks.toyengine.Toy
+import space.linuxct.glyphworks.toyengine.ToyAccess
+import space.linuxct.glyphworks.toyengine.ToyActivation
+import space.linuxct.glyphworks.toyengine.ToyRequests
+import space.linuxct.glyphworks.toyengine.ToyStore
 
 private class ProbeScreen(
     override val id: String,
@@ -85,6 +90,61 @@ class ScreenManagerTest {
         screens.toList(), prefs, ports, scheduler, 13,
     ) { output += it.copyOf() }.also {
         prefs.putString(PrefKeys.SCREEN_ORDER, "ambient,clock,dice")
+    }
+
+    @Test
+    fun `keys menu timeout automation and play once all stop at unapproved downloads`() {
+        val toy = Toy(code = "def on_tick():\n x=system_read(\"android.os.PowerManager.isPowerSaveMode\",False)")
+        val entry = ToyStore.Entry("local", "Downloaded", toy)
+        val downloaded = ProbeScreen("toy:local", 999)
+        var alerts = 0
+        val guard = ToyActivation(prefs, { entry.takeIf { e -> e.id == it } }) { alerts++ }
+        val screens = ScreenManager({ listOf(a, downloaded, b) }, prefs, ports, scheduler, 13,
+            canSelect = guard::canSelect) { output += it }
+        prefs.putString(PrefKeys.SCREEN_ORDER, "ambient,toy:local,clock")
+        prefs.putString(PrefKeys.CURRENT_SCREEN, a.id)
+        screens.startSession()
+        fun blocked(once: Boolean = false) {
+            val request = requireNotNull(guard.pending.value)
+            assertEquals(entry, request.entry)
+            assertEquals(once, request.once)
+            assertEquals(a.id, screens.currentScreen().id)
+            assertEquals(a.id, persistedScreen())
+            assertFalse(screens.inMenu)
+            assertEquals(1000, output.last()[0])
+        }
+        screens.play(downloaded.id)
+        blocked(once = true)
+        screens.selectScreen(downloaded.id)
+        blocked()
+        screens.next()
+        blocked()
+        screens.next()
+        assertEquals(b.id, persistedScreen())
+        assertEquals(null, guard.pending.value)
+        screens.selectScreen(a.id)
+        for (manual in listOf(true, false)) {
+            screens.enterMenu()
+            screens.menuNext()
+            assertTrue(screens.inMenu)
+            if (manual) screens.commitMenu() else scheduler.advanceTime(5000L)
+            blocked()
+        }
+        prefs.putString(PrefKeys.SCREEN_ORDER, "toy:local,ambient,clock")
+        screens.home()
+        blocked()
+        assertEquals(6, alerts)
+        ToyAccess.allow(prefs, entry.id, ToyRequests.from(toy))
+        screens.home()
+        assertEquals(downloaded.id, persistedScreen())
+        assertEquals(999, output.last()[0])
+        assertEquals(null, guard.pending.value)
+        ToyAccess.revoke(prefs, entry.id)
+        screens.selectScreen(a.id)
+        prefs.putBoolean(PrefKeys.screenEnabled(a.id), false)
+        screens.onRotationChanged(a.id)
+        assertEquals(b.id, persistedScreen())
+        assertEquals(entry, guard.pending.value?.entry)
     }
 
     @Test

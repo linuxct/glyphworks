@@ -3,40 +3,42 @@ package space.linuxct.glyphworks.toyengine
 import java.io.File
 import java.security.MessageDigest
 
-/**
- * A starter set of toys, made with nothing but what the Toy builder offers: frames, animations,
- * polygons, tags, collisions, timed loops (Hold and Async), random, Wait, Game Mode and the
- * Essential Key. They are
- * here to play with, and to read: open any of them to see how it is put together.
- */
+/** Playable examples made entirely with the Toy builder. Open any one to see how it works. */
 object ToySamples {
     class Sample(val name: String, val toy: Toy) {
         /** Stable, so seeding twice can never duplicate a toy. */
         val id: String = MessageDigest.getInstance("MD5").digest("glyphworks-sample:$name".toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
-    private const val MARKER = ".samples-v1"
+    private const val MARKER_V1 = ".samples-v1"
     private const val MARKER_V2 = ".samples-v2"
+    private const val MARKER_V3 = ".samples-v3"
     private const val AUTHOR = "GlyphWorks"
 
     /** Writes the starter toys once. Deleting one afterwards is permanent: they are not put back. */
     fun seedOnce(store: ToyStore, dir: File, nowSec: Long = System.currentTimeMillis() / 1000): Int {
-        val first = File(dir, MARKER); val second = File(dir, MARKER_V2)
-        // Somebody who already had the first set gets only the newer toys, once; a toy they deleted stays deleted.
-        val wanted = when { !first.exists() -> all(); !second.exists() -> withPhone(); else -> return 0 }
+        val latest = File(dir, MARKER_V3)
+        if (latest.exists()) return 0
+        val first = File(dir, MARKER_V1); val second = File(dir, MARKER_V2)
+        val wanted = when {
+            second.exists() -> withData()
+            first.exists() -> withPhone() + withData()
+            else -> all()
+        }
+        val existing = store.storedIds()
         var written = 0
-        for (s in wanted) if (store.load(s.id) == null && store.save(s.id, s.name, s.toy.copy(modified = nowSec))) written++
+        for (s in wanted) if (s.id !in existing && store.save(s.id, s.name, s.toy.copy(modified = nowSec))) written++
         dir.mkdirs()
-        runCatching { first.writeText("1"); second.writeText("1") }
+        runCatching { first.writeText("1"); second.writeText("1"); latest.writeText("1") }
         return written
     }
 
-    fun all(): List<Sample> = classic() + withPhone()
+    fun all(): List<Sample> = classic() + withPhone() + withData()
 
     private fun classic() = listOf(hopper(), snake(), rain(), focus(), breathe(), wheel(), heart(), tally())
 
-    /** The toys that use the phone itself: tilt, shake, compass, light, battery, the clock. */
     private fun withPhone() = listOf(marble(), compass(), shakeDice(), batteryRing(), tickTock(), reflex(), fireworks())
+    private fun withData() = listOf(localWeather(), usdToEur(), cellSignal())
 
     // ---- drawing helpers -----------------------------------------------------------------------
 
@@ -381,7 +383,6 @@ def on_press():
 """.trimIndent()),
     ))
 
-    /** Authored for people to read, stored the way the editor stores it. */
     // ---- the toys that use the phone ------------------------------------------------------------
 
     /** Tilt the phone and the marble rolls; shake it and it jumps. Press to bring it back to the middle. */
@@ -641,5 +642,86 @@ def on_press():
 """.trimIndent().let { canonical(it) },
     ))
 
+    // ---- live readings -------------------------------------------------------------------------
+
+    /** Current local temperature in whole degrees. Below freezing is a valid reading. */
+    private fun localWeather() = Sample("Local Weather (°C)", Toy(
+        author = AUTHOR,
+        framedata = mapOf("waiting" to art(
+            "", "", ".....###.....", "....#...#....", "...#.....##..", "..#........#.",
+            ".#.........#.", ".#.........#.", "..#########..", "", "....+.+.+....",
+        )),
+        code = canonical("""
+def on_start():
+ show_frame("waiting")
+ while every_bg(1.0,True):
+  celsius=system_read("weather.temperature_c",-999)
+  if celsius==-999:
+   show_frame("waiting")
+  else:
+   show_number(celsius,0)
+""".trimIndent()),
+    ))
+
+    /** Euros per US dollar. The loop reads the latest result, not a new request each second. */
+    private fun usdToEur() = Sample("USD to EUR", Toy(
+        author = AUTHOR,
+        framedata = mapOf("waiting" to art(
+            "", "", "......####...", ".....#.......", "...######....", "....#........",
+            "...######....", ".....#.......", "......####...", "", "....+.+.+....",
+        )),
+        code = canonical("""
+def on_start():
+ show_frame("waiting")
+ while every_bg(1.0,True):
+  euros=web_json("${ToySources.RATE_URL}","rates.EUR",-1)
+  if euros<0:
+   show_frame("waiting")
+  else:
+   show_number(euros,2)
+""".trimIndent()),
+    ))
+
+    /** Five editable signal levels. Zero bars and an unavailable reading are different states. */
+    private fun cellSignal(): Sample {
+        val scale = art(
+            "", "..........#..", "..........#..", "........#.#..", "........#.#..",
+            "......#.#.#..", "......#.#.#..", "....#.#.#.#..", "....#.#.#.#..",
+            "..#.#.#.#.#..", "..#.#.#.#.#..",
+        )
+        fun bars(n: Int) = scale.copy(overrides = scale.pixels.filter { cellX(it) > 2 * n }.associateWith { 18 })
+        return Sample("Cell Signal", Toy(
+            author = AUTHOR,
+            framedata = mapOf(
+                "waiting" to art(
+                    "", "", "...#.....#...", "..#..#.#..#..", ".#..#...#..#.", ".#..#.#.#..#.",
+                    "..#..###..#..", "...#..#..#...", "......#......", "", "....+.+.+....",
+                ),
+                "one" to bars(1), "two" to bars(2), "three" to bars(3), "four" to bars(4), "five" to scale,
+            ),
+            code = canonical("""
+def on_start():
+ show_frame("waiting")
+ while every_bg(1.0,True):
+  bars=system_read("cell.bars",-1)
+  if bars<0:
+   show_frame("waiting")
+  elif bars==0:
+   show_number(0,0)
+  elif bars==1:
+   show_frame("one")
+  elif bars==2:
+   show_frame("two")
+  elif bars==3:
+   show_frame("three")
+  elif bars==4:
+   show_frame("four")
+  else:
+   show_frame("five")
+""".trimIndent()),
+        ))
+    }
+
+    /** Authored for people to read, stored the way the editor stores it. */
     private fun canonical(code: String): String = ToyCode.serialize(ToyCode.parse(code))
 }

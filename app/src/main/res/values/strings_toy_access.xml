@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toy_data_access">Toy data access</string>
+    <string name="toy_data_request">Allow this toy to read the following data in previews and on the matrix?</string>
+    <string name="toy_data_before_play">This toy needs access to show live values in previews and on the matrix. Without it, the toy uses fallback values.</string>
+    <string name="toy_data_open">Open GlyphWorks to review data access before playing this toy.</string>
+    <string name="toy_data_already_allowed">Already allowed</string>
+    <string name="toy_data_enabled">This toy can read the following data in previews and on the matrix.</string>
+    <string name="toy_data_online">Online data</string>
+    <string name="toy_data_phone">Android queries</string>
+    <string name="toy_data_privacy">Each site sees your IP address. Requests use the exact URLs above, even if the toy skips a step.</string>
+    <string name="toy_data_trust">These queries use permissions already granted to GlyphWorks. Only allow toys you trust.</string>
+    <string name="toy_data_allow">Allow access</string>
+    <string name="toy_data_revoke">Revoke access</string>
+</resources>

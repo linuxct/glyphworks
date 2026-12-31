@@ -2,6 +2,7 @@ package space.linuxct.glyphworks
 
 import android.app.AlarmManager
 import android.content.Context
+import android.widget.Toast
 import com.nothing.ketchum.Common
 import space.linuxct.glyphworks.audio.AndroidMediaControl
 import space.linuxct.glyphworks.audio.AudioVisualizerEngine
@@ -31,6 +32,10 @@ import space.linuxct.glyphworks.designs.DesignStore
 import space.linuxct.glyphworks.key.KeyActionRouter
 import space.linuxct.glyphworks.notifications.AndroidPlayback
 import space.linuxct.glyphworks.screens.CustomScreen
+import space.linuxct.glyphworks.screens.PortToyData
+import space.linuxct.glyphworks.toyengine.LiveToyData
+import space.linuxct.glyphworks.toyengine.ToyAccess
+import space.linuxct.glyphworks.toyengine.ToyActivation
 import space.linuxct.glyphworks.toyengine.ToyStore
 import space.linuxct.glyphworks.toyengine.forApp
 import space.linuxct.glyphworks.screens.ScreenRegistry
@@ -70,6 +75,10 @@ object Core {
         private set
 
     lateinit var toyStore: ToyStore
+        private set
+    internal lateinit var liveToyData: LiveToyData
+        private set
+    internal lateinit var toyActivation: ToyActivation
         private set
 
     /** Which toys and designs have their own place in the feed. Never null, so UI can read it freely. */
@@ -122,6 +131,7 @@ object Core {
 
         weather = AndroidWeatherPort(app, prefs)
         phoneStatus = AndroidPhoneStatusPort(app)
+        liveToyData = LiveToyData(app, prefs) { keys -> PortToyData.previewSampler(ports, keys) }
         ports = Ports(
             clock = SystemClockPort(),
             random = JavaRandomPort(),
@@ -140,12 +150,22 @@ object Core {
             notifications = NotificationSource.initialize(app),
             playback = AndroidPlayback,
             mediaControl = AndroidMediaControl(app),
+            toyData = liveToyData,
             weather = weather,
             phoneStatus = phoneStatus,
             ambientAiApp = AmbientAiAppState(),
         )
 
         toyStore = ToyStore.forApp(app)
+        toyActivation = ToyActivation(prefs, toyStore::load) {
+            // Android forbids starting a dialog over another app. Keep the selection
+            // pending and open the review when GlyphWorks comes to the foreground.
+            app.mainExecutor.execute { Toast.makeText(app, R.string.toy_data_open, Toast.LENGTH_LONG).show() }
+        }
+        toyStore.addDeletionListener { id ->
+            toyActivation.pending.value?.takeIf { it.entry.id == id }?.let(toyActivation::dismiss)
+            ToyAccess.revoke(prefs, id)
+        }
         installOptionalHooks(app, designStore, toyStore)
         feedScreens = FeedScreens(
             toys = { id -> toyStore.load(id)?.toy },
@@ -165,6 +185,7 @@ object Core {
             ports = ports,
             scheduler = scheduler,
             size = glyphLink.size,
+            canSelect = toyActivation::canSelect,
         ) { frame -> arbiter.pushFrame(frame) }
 
         autoBrightness = AutoBrightness(prefs, ports.light, scheduler) {

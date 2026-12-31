@@ -1,3 +1,5 @@
+import java.lang.reflect.Modifier
+import java.net.URLClassLoader
 import java.util.Properties
 
 plugins {
@@ -36,8 +38,8 @@ android {
         applicationId = "space.linuxct.glyphworks"
         minSdk = 33
         targetSdk = 37
-        versionCode = 44
-        versionName = "4.0.1"
+        versionCode = 45
+        versionName = "4.1.0"
     }
 
     signingConfigs {
@@ -130,6 +132,81 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Public on the device's Java class does not necessarily mean public in the Android SDK.
+// Record names from the compile SDK stubs, never values. The phone still supplies the
+// service registry, available overloads and return types through AndroidToyRead.members.
+abstract class AndroidReadCatalog : DefaultTask() {
+    @get:Classpath abstract val bootClasspath: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val roots = listOf(
+            "app.ActivityManager", "app.AlarmManager", "app.GameManager", "app.KeyguardManager",
+            "app.NotificationManager", "app.UiModeManager", "app.usage.UsageStatsManager",
+            "bluetooth.BluetoothManager", "bluetooth.BluetoothAdapter", "content.res.Configuration",
+            "hardware.ConsumerIrManager", "hardware.SensorManager", "hardware.Sensor",
+            "hardware.display.DisplayManager", "hardware.input.InputManager", "location.LocationManager",
+            "media.AudioManager", "media.AudioDeviceInfo", "media.Spatializer",
+            "net.ConnectivityManager", "net.NetworkCapabilities", "net.wifi.WifiManager", "net.wifi.WifiInfo",
+            "net.wifi.aware.WifiAwareManager", "net.wifi.p2p.WifiP2pManager", "net.wifi.rtt.WifiRttManager",
+            "nfc.NfcManager", "nfc.NfcAdapter", "os.BatteryManager", "os.PowerManager",
+            "os.Build", "os.Build\$VERSION", "os.Build\$VERSION_CODES", "os.UserManager",
+            "os.Vibrator", "os.VibratorManager", "telecom.TelecomManager", "telephony.TelephonyManager",
+            "telephony.ServiceState", "telephony.SignalStrength", "telephony.SubscriptionManager",
+            "view.Display", "view.WindowManager", "view.accessibility.AccessibilityManager",
+            "view.accessibility.CaptioningManager", "view.inputmethod.InputMethodManager",
+        )
+        // Only expand a useful, bounded set of no-argument results, one level deep.
+        val expand = setOf(
+            "android.app.AlarmManager\$AlarmClockInfo", "android.bluetooth.BluetoothAdapter",
+            "android.media.AudioDeviceInfo", "android.media.Spatializer", "android.net.NetworkInfo",
+            "android.net.wifi.WifiInfo", "android.nfc.NfcAdapter", "android.os.Vibrator",
+            "android.telephony.ServiceState", "android.telephony.SignalStrength", "android.view.Display",
+            "android.view.WindowMetrics", "java.time.Duration", "java.time.LocalTime",
+        )
+        val urls = bootClasspath.files.map { it.toURI().toURL() }.toTypedArray()
+        URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).use { sdk ->
+            output.file("android-reads.txt").get().asFile.bufferedWriter().use { out ->
+                fun writeScope(prefix: String, type: Class<*>, root: Boolean) {
+                    val names = sortedSetOf<String>()
+                    if (root) for (field in type.fields) {
+                        if (Modifier.isStatic(field.modifiers)) names.add(field.name)
+                    }
+                    for (method in type.methods) {
+                        if (Modifier.isStatic(method.modifiers) || method.isSynthetic) continue
+                        when {
+                            method.parameterCount == 0 -> {
+                                names.add(method.name)
+                                if (root && method.returnType.name in expand) {
+                                    writeScope("$prefix.${method.name}", method.returnType, false)
+                                }
+                            }
+                            method.parameterCount == 1 && method.parameterTypes[0] == Integer.TYPE ->
+                                names.add("${method.name}(int)")
+                        }
+                    }
+                    out.appendLine("$prefix ${names.joinToString(" ")}")
+                }
+                for (root in roots) {
+                    val type = sdk.loadClass("android.$root")
+                    writeScope(type.name, type, true)
+                }
+            }
+        }
+    }
+}
+
+androidComponents {
+    val androidClasspath = sdkComponents.bootClasspath
+    onVariants { variant ->
+        val catalog = tasks.register<AndroidReadCatalog>("generate${variant.name.replaceFirstChar { it.uppercase() }}AndroidReads") {
+            bootClasspath.from(androidClasspath)
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(catalog, AndroidReadCatalog::output)
+    }
+}
+
 // ToySelectorRenderTest runs API 35 on Robolectric 4.17. Resolve its instrumented
 // SDK through Gradle so the test JVM doesn't download a second copy from Maven.
 val robolectricSdk = configurations.create("robolectricSdk") {
@@ -160,13 +237,10 @@ dependencies {
     // `Configuration.Provider` (plus the manifest's WorkManagerInitializer
     // removal, which exists for Direct Boot) is github-only for the same reason.
     "githubImplementation"("androidx.work:work-runtime-ktx:2.10.0")
-    // The only non-AndroidX/Compose runtime dependency in the project, and it earns
-    // its place: the design format is a published interchange format, so hand-rolled
-    // org.json parsing (as update/UpdateChecker does for a three-field API response)
-    // would mean hand-rolling validation for every field of an attacker-controlled
-    // file. 1.9.x is the line built against Kotlin 2.2; the serialization compiler
-    // plugin above must stay pinned to the Kotlin version, this runtime need not.
+    // The design format is a published interchange format. Use a typed decoder for
+    // untrusted files. The compiler plugin, unlike the runtime, tracks Kotlin.
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     // Local Compose renders use Android's native graphics without a phone or emulator.

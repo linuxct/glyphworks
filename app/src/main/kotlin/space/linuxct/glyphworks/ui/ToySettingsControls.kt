@@ -162,17 +162,18 @@ internal fun SettingsSwitch(
 
 /** Non-scrolling grid inside the dialog's scroll area. Labels can wrap and grow with system text. */
 @Composable
-internal fun MatrixChoices(
-    options: List<String>,
-    label: @Composable (String) -> String,
-    selected: (String) -> Boolean,
-    frame: (String) -> IntArray,
+internal fun <T> MatrixChoices(
+    options: List<T>,
+    label: @Composable (T) -> String,
+    selected: (T) -> Boolean,
+    frame: (T) -> IntArray,
     multiple: Boolean = false,
-    onChoose: (String) -> Unit,
+    onChoose: (T) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val columns = when {
+            options.size == 3 && maxWidth >= 262.dp * scale -> 3
             multiple && maxWidth >= 304.dp * scale -> 3
             maxWidth >= 174.dp * scale -> 2
             else -> 1

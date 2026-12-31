@@ -89,11 +89,23 @@ internal fun PlaybackSettings() {
         granted = NotificationAccess.isGranted(context)
         onPauseOrDispose { }
     }
+    NotificationAccessLink(granted)
     SettingsHint(stringResource(R.string.playback_explanation))
-    SetupRow(
-        title = stringResource(R.string.information_notification_access),
-        subtitle = stringResource(if (granted) R.string.information_notification_access_on else R.string.information_notification_access_off),
-        good = granted,
+    SettingsDivider()
+    MediaPressSetting(stringResource(R.string.playback_media_control_hint))
+}
+
+@Composable
+private fun NotificationAccessLink(granted: Boolean, connecting: Boolean = false) {
+    val context = LocalContext.current
+    SettingsLink(
+        stringResource(R.string.information_notification_access),
+        stringResource(when {
+            !granted -> R.string.information_notification_allow
+            connecting -> R.string.information_notification_connecting
+            else -> R.string.checklist_granted
+        }),
+        icon = Icons.AutoMirrored.Outlined.OpenInNew,
     ) { openInformationSettings(context, NotificationAccess.settingsIntent(context)) }
 }
 
@@ -108,15 +120,7 @@ internal fun NotificationsSettings() {
     val frames = remember(size) {
         NotificationPrefs.styles.associateWith { NotificationsRenderer.renderFrame(size, 3, it) }
     }
-    SettingsLink(
-        stringResource(R.string.information_notification_access),
-        stringResource(when {
-            !granted -> R.string.information_notification_allow
-            count == null -> R.string.information_notification_connecting
-            else -> R.string.checklist_granted
-        }),
-        icon = Icons.AutoMirrored.Outlined.OpenInNew,
-    ) { openInformationSettings(context, NotificationAccess.settingsIntent(context)) }
+    NotificationAccessLink(granted, connecting = count == null)
     if (!granted) SettingsHint(stringResource(R.string.information_notification_privacy))
 
     SettingsSection(stringResource(R.string.information_notification_style))
@@ -144,7 +148,7 @@ internal fun NotificationsSettings() {
 }
 
 @Composable
-internal fun WeatherSettings() {
+internal fun WeatherSettings(showDisplayOptions: Boolean = true) {
     val context = LocalContext.current
     val enabled by rememberPref(WeatherPrefs.ENABLED) { it.getBoolean(WeatherPrefs.ENABLED, false) }
     if (!enabled) SettingsHint(stringResource(R.string.information_weather_consent))
@@ -153,7 +157,7 @@ internal fun WeatherSettings() {
     }
     if (enabled) {
         WeatherAccess()
-        WeatherDisplay()
+        if (showDisplayOptions) WeatherDisplay()
     }
     SettingsLink(stringResource(R.string.information_weather_attribution), icon = Icons.AutoMirrored.Outlined.OpenInNew) {
         openInformationSettings(context, Intent(Intent.ACTION_VIEW, "https://open-meteo.com/".toUri()))
@@ -244,7 +248,7 @@ private fun WeatherDisplay() {
     ) { Core.prefs.putString(WeatherPrefs.ICON_STYLE, it) }
 }
 
-private fun appPermissionSettingsIntent(context: Context) =
+internal fun appPermissionSettingsIntent(context: Context) =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
 
 internal fun weatherStatusText(status: WeatherStatus): Int = when (status) {

@@ -20,8 +20,6 @@
          it can post. -->
     <string name="onb_perm_notif_why">The Timer chimes when it runs out.</string>
 
-    <!-- main: "Four buttons…", the fourth being the assistant's sparkles. The
-         editor's top bar has three here. The tour points at the bar and names its
-         icons one by one, so the count and the order both have to be right. -->
-    <string name="demo_cap_top_bar">Three buttons, left to right. Play runs the animation on the real Glyph Matrix, and pause puts the frame you are editing back on it — pressing play, or changing anything at all, also makes this the design the matrix keeps afterwards. The eye hides the preview disc when it sits over what you are drawing. The sliders are Design settings, which we are opening now — repeat, the Essential Key and artwork for the other phone size live behind them, the three easiest things in the editor to miss.</string>
+    <!-- The Play editor has no design assistant. -->
+    <string name="demo_cap_top_bar">Play runs the animation on your Glyph Matrix. Pause shows the frame you’re editing. Playing or editing sets this design as your current toy. The eye hides the preview. The sliders open Design settings.</string>
 </resources>

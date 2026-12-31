@@ -1,6 +1,7 @@
 package space.linuxct.glyphworks.screens
 
 import space.linuxct.glyphworks.core.Events
+import space.linuxct.glyphworks.core.FeedIds
 import space.linuxct.glyphworks.core.GlyphScreen
 import space.linuxct.glyphworks.core.ScreenContext
 import space.linuxct.glyphworks.matrix.MAX_BRIGHTNESS
@@ -8,6 +9,8 @@ import space.linuxct.glyphworks.toyengine.CELLS
 import space.linuxct.glyphworks.toyengine.GRID
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.toyengine.ToyClock
+import space.linuxct.glyphworks.toyengine.ToyData
+import space.linuxct.glyphworks.toyengine.ToyParser
 import space.linuxct.glyphworks.toyengine.ToyRuntime
 import space.linuxct.glyphworks.toyengine.ToyScene
 import space.linuxct.glyphworks.toyengine.ToySensors
@@ -26,6 +29,7 @@ import space.linuxct.glyphworks.core.Ports
  */
 class ToyScreen(
     override val id: String,
+    private val previewData: ToyData? = null,
     private val load: () -> Toy?,
 ) : GlyphScreen {
     override val interactive = true
@@ -34,7 +38,7 @@ class ToyScreen(
 
     /** A toy with a button that draws nothing until it is pressed (a counter) would be a blank card. */
     override val demoPressOnStart: Boolean
-        get() = toy?.code?.contains("def on_press") == true && last?.all { it == 0 } != false
+        get() = runtime?.hasPressAction == true && last?.all { it == 0 } != false
 
     // The same reason as Dino: a game cannot wait out the multi-press window.
     override val instantAction = true
@@ -79,7 +83,13 @@ class ToyScreen(
         runtime = try {
             // seeded from the app's random port: truly random on the phone, repeatable in previews
             val seed = c.ports.random.nextInt(Int.MAX_VALUE)
-            ToyRuntime(t, ToyClock { c.ports.clock.elapsedMillis() }, random = kotlin.random.Random(seed), sensors = PortToySensors(c.ports)).also { it.start() }
+            val parser = ToyParser(t.code)
+            val program = parser.parseProgram()
+            ToyRuntime(
+                t, ToyClock { c.ports.clock.elapsedMillis() }, program, random = kotlin.random.Random(seed),
+                sensors = PortToySensors(c.ports),
+                data = previewData ?: PortToyData(c.ports, FeedIds.rawId(id), parser.requests),
+            ).also { it.start() }
         } catch (_: Exception) {
             c.pushFrame(IntArray(c.size * c.size))   // code that does not parse: a blank panel, not a crash
             null

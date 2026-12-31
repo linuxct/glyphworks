@@ -19,7 +19,7 @@ import space.linuxct.glyphworks.Core
 import space.linuxct.glyphworks.R
 import space.linuxct.glyphworks.core.DebugLog
 import space.linuxct.glyphworks.core.PrefKeys
-import space.linuxct.glyphworks.core.ai.AiPrefKeys
+import space.linuxct.glyphworks.core.ai.aiModel
 import space.linuxct.glyphworks.core.ai.aiMaxRounds
 import space.linuxct.glyphworks.core.ai.aiReasoningEffort
 import space.linuxct.glyphworks.core.ai.ChatInputItem
@@ -29,12 +29,10 @@ import space.linuxct.glyphworks.core.ai.ChatRole
 import space.linuxct.glyphworks.core.ai.ChatToolNote
 import space.linuxct.glyphworks.core.ai.ChatTrace
 import space.linuxct.glyphworks.core.ai.ChatTranscript
-import space.linuxct.glyphworks.core.ai.ChatWire
 import space.linuxct.glyphworks.core.ai.GlyphAiOrchestrator
 import space.linuxct.glyphworks.core.ai.GlyphAiPrompt
 import space.linuxct.glyphworks.core.ai.GlyphAiTools
 import space.linuxct.glyphworks.core.ai.ToyAiPrompt
-import space.linuxct.glyphworks.core.ai.ToyAiTools
 import space.linuxct.glyphworks.toyengine.Toy
 import space.linuxct.glyphworks.core.ai.GlyphChatClient
 import space.linuxct.glyphworks.core.ai.GlyphToolContext
@@ -831,14 +829,12 @@ class GlyphAiSession internal constructor(
                     val toy = request.context.toy
                     GlyphAiOrchestrator(
                         client = client,
-                        tools = if (toy != null) ToyAiTools(toy).build() else GlyphAiTools.build(),
+                        tools = if (toy == null) GlyphAiTools.build() else toyAiTools(app, toy).build(),
                         applyToy = request.applyToy,
                         // All three are read per turn, not once at build: each setting
                         // exists to rescue a turn you just watched go wrong, so it has to
                         // take effect on the very next message.
-                        model = ChatWire.resolveModel(
-                            Core.prefs.getString(AiPrefKeys.MODEL, AiPrefKeys.MODEL_DEF),
-                        ),
+                        model = Core.prefs.aiModel(),
                         maxRounds = Core.prefs.aiMaxRounds(),
                         reasoningEffort = Core.prefs.aiReasoningEffort().wire,
                         applyDesign = request.applyDesign,

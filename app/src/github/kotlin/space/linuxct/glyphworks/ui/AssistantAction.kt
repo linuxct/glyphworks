@@ -2,7 +2,7 @@ package space.linuxct.glyphworks.ui
 
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -100,7 +100,7 @@ private fun AssistantButton(
 ) {
     if (LocalDemoTargets.current != null) {
         // A walkthrough must never register its throwaway document as the live editor.
-        IconButton(onClick = {}) { Icon(Icons.Outlined.AutoAwesome, contentDescription = null) }
+        IconButton(onClick = {}) { Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null) }
         return
     }
     val ai = glyphAiViewModel()
@@ -111,15 +111,13 @@ private fun AssistantButton(
     }
     IconButton(onClick = onOpen, modifier = Modifier.testTag("assistant-action")) {
         Icon(
-            Icons.Outlined.AutoAwesome,
-            contentDescription = stringResource(if (toy != null) R.string.ai_toy_title else R.string.ai_action),
+            Icons.Outlined.ChatBubbleOutline,
+            contentDescription = stringResource(if (toy != null) R.string.ai_toy_action else R.string.ai_action),
         )
     }
-    if (open) {
-        when (aiGate(consented = aiState.consented, signedIn = aiState.signedIn)) {
-            AiGate.CONSENT -> GlyphAiConsentDialog(onAccept = { ai.acceptConsent() }, onDismiss = onDismiss)
-            AiGate.SIGN_IN -> GlyphAiSignInDialog(forToy = toy != null, onDismiss = onDismiss)
-            AiGate.CHAT -> GlyphAiChatSheet(designId = chatId, toy = toy, onDismiss = onDismiss)
-        }
+    when (aiGate(consented = aiState.consented, signedIn = aiState.signedIn)) {
+        AiGate.CONSENT -> if (open) GlyphAiConsentDialog(onAccept = { ai.acceptConsent() }, onDismiss = onDismiss)
+        AiGate.SIGN_IN -> if (open) GlyphAiSignInDialog(forToy = toy != null, onDismiss = onDismiss)
+        AiGate.CHAT -> GlyphAiChatSheet(designId = chatId, toy = toy, open = open, onDismiss = onDismiss)
     }
 }

@@ -2,7 +2,7 @@ package space.linuxct.glyphworks.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,8 +15,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import space.linuxct.glyphworks.R
 
@@ -25,6 +31,7 @@ internal fun AccessibilityDisclosureText(modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
             stringResource(R.string.disclosure_title),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium,
         )
         Spacer(Modifier.height(8.dp))
@@ -37,12 +44,15 @@ internal fun AccessibilityDisclosureText(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun AccessibilityDisclosureActions(onDecline: () -> Unit, onAccept: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+    ) {
         TextButton(onClick = onDecline) {
             Text(stringResource(R.string.disclosure_decline))
         }
         Button(onClick = onAccept) {
-            Text(stringResource(R.string.disclosure_accept))
+            Text(stringResource(R.string.disclosure_accept), textAlign = TextAlign.Center)
         }
     }
 }
@@ -66,6 +76,7 @@ internal fun AccessibilityDisclosureCard(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     stringResource(R.string.disclosure_declined_note),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
